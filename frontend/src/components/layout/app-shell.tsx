@@ -83,7 +83,9 @@ export function AppShell() {
     [user?.role]
   );
 
-  const pageTitle = ROUTE_TITLES[location.pathname] ?? "Trust Dental";
+  const pageTitle = location.pathname.startsWith("/patients/")
+    ? "Patient record"
+    : ROUTE_TITLES[location.pathname] ?? "Trust Dental";
 
   const searchQuery = useQuery({
     queryKey: ["patients", "global-search", globalSearch],
@@ -157,7 +159,7 @@ export function AppShell() {
   return (
     <div className="flex min-h-screen bg-background text-text-primary">
       {/* Desktop fixed 240px sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-surface lg:flex lg:flex-col">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-surface lg:flex lg:flex-col print:hidden">
         {sidebarContent}
       </aside>
 
@@ -178,7 +180,7 @@ export function AppShell() {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar (64px) */}
-        <header className="flex h-16 shrink-0 items-center justify-between gap-lg border-b border-border bg-surface px-lg lg:px-xl">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-lg border-b border-border bg-surface px-lg lg:px-xl print:hidden">
           <div className="flex min-w-0 items-center gap-md">
             <button
               type="button"
@@ -216,7 +218,7 @@ export function AppShell() {
                             type="button"
                             onMouseDown={() => {
                               setGlobalSearch("");
-                              navigate(`/patients?highlight=${patient.id}`);
+                              navigate(`/patients/${patient.id}`);
                             }}
                             className="flex w-full items-center justify-between gap-sm rounded-sm px-md py-sm text-left hover:bg-surface-subtle"
                           >

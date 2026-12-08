@@ -8,6 +8,8 @@ import { ToastProvider } from "@/components/ui/toast";
 import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
 import { AccessDeniedPage, ModulePlaceholderPage } from "@/pages/module-placeholder-page";
+import { PatientDetailPage } from "@/pages/patient-detail-page";
+import { PatientsPage } from "@/pages/patients-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { StyleguidePage } from "@/pages/styleguide-page";
 import { UsersPage } from "@/pages/users-page";
@@ -83,11 +85,15 @@ export function App() {
                   path="/patients"
                   element={
                     <RequirePermission action="patients.view">
-                      <ModulePlaceholderPage
-                        title="Patients"
-                        phase="Phase 2"
-                        description="Patient directory, registration, demographics, emergency contacts, and clinical hub."
-                      />
+                      <PatientsPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/patients/:id"
+                  element={
+                    <RequirePermission action="patients.view">
+                      <PatientDetailPage />
                     </RequirePermission>
                   }
                 />
