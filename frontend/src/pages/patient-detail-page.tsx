@@ -25,6 +25,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { AppointmentDetailModal } from "@/components/appointments/appointment-detail-modal";
 import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
+import { PatientFilesTab } from "@/components/clinical/patient-files-tab";
+import { PatientTreatmentPlansTab } from "@/components/clinical/patient-treatment-plans-tab";
+import { PatientVisitsTab } from "@/components/clinical/patient-visits-tab";
 import { EmergencyContactModal } from "@/components/patients/emergency-contact-modal";
 import { PatientFormModal } from "@/components/patients/patient-form-modal";
 import { PatientHistoryTab } from "@/components/patients/patient-history-tab";
@@ -64,12 +67,16 @@ export function PatientDetailPage() {
   const [bookApptOpen, setBookApptOpen] = React.useState(false);
   const [editingAppt, setEditingAppt] = React.useState<Appointment | null>(null);
   const [selectedAppt, setSelectedAppt] = React.useState<Appointment | null>(null);
+  const [newVisitSignal, setNewVisitSignal] = React.useState(0);
 
   const canEditPatient = can(user?.role, "patients.edit");
   const canViewClinical = can(user?.role, "clinical.history.view");
   const canEditHistory = can(user?.role, "clinical.history.edit");
   const canCreateAppointment = can(user?.role, "appointments.create");
   const canCreateVisit = can(user?.role, "clinical.records.edit");
+  const canUploadClinicalFile = can(user?.role, "files.upload_clinical");
+  const canUploadDocumentFile = can(user?.role, "files.upload_document");
+  const canDeleteFile = can(user?.role, "files.delete");
   const canTakePayment = can(user?.role, "billing.take_payment");
 
   const patientQuery = useQuery({
@@ -197,7 +204,13 @@ export function PatientDetailPage() {
                 </Button>
               ) : null}
               {canCreateVisit ? (
-                <Button variant="primary" onClick={() => setActiveTab("visits")}>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setActiveTab("visits");
+                    setNewVisitSignal((n) => n + 1);
+                  }}
+                >
                   <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>New visit</span>
                 </Button>
@@ -606,26 +619,24 @@ export function PatientDetailPage() {
         ) : null}
 
         {activeTab === "plans" && canViewClinical ? (
-          <TabPlaceholder
-            title="Treatment plans"
-            phase="Phase 4"
-            description="Create treatment plans from clinic services, track completed items, and link completed items to invoices."
-          />
+          <PatientTreatmentPlansTab patientId={patient.id} canEdit={canCreateVisit} />
         ) : null}
 
         {activeTab === "visits" && canViewClinical ? (
-          <TabPlaceholder
-            title="Clinical visits"
-            phase="Phase 4"
-            description="Record visit complaints, diagnoses, treatment notes, teeth treated, and follow-up dates."
+          <PatientVisitsTab
+            patientId={patient.id}
+            upcomingAppointments={patient.upcoming_appointments}
+            canEdit={canCreateVisit}
+            openCreateSignal={newVisitSignal}
           />
         ) : null}
 
         {activeTab === "files" && canViewClinical ? (
-          <TabPlaceholder
-            title="Files & X-rays"
-            phase="Phase 4"
-            description="Upload and view private X-rays, intraoral photos, consent forms, and patient documents."
+          <PatientFilesTab
+            patientId={patient.id}
+            canUploadClinical={canUploadClinicalFile}
+            canUploadDocument={canUploadDocumentFile}
+            canDelete={canDeleteFile}
           />
         ) : null}
 

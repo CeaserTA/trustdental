@@ -69,6 +69,7 @@ export interface DentalHistory {
 export interface VisitSummary {
   id: number;
   patient_id: number;
+  appointment_id: number | null;
   dentist_id: number;
   dentist_name: string;
   visited_at: string;
@@ -77,6 +78,67 @@ export interface VisitSummary {
   treatment_notes: string;
   teeth_treated: string | null;
   follow_up_date: string | null;
+}
+
+export interface ServiceItem {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  default_price: number;
+  is_active: boolean;
+}
+
+export type TreatmentPlanStatus =
+  | "proposed"
+  | "accepted"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+
+export type TreatmentPlanItemStatus = "planned" | "completed" | "cancelled";
+
+export interface TreatmentPlanItem {
+  id: number;
+  treatment_plan_id: number;
+  service_id: number | null;
+  tooth_number: string | null;
+  description: string;
+  quantity: number;
+  unit_price: number;
+  status: TreatmentPlanItemStatus;
+  completed_at: string | null;
+  visit_id: number | null;
+  billed_invoice_id: number | null;
+}
+
+export interface TreatmentPlan {
+  id: number;
+  patient_id: number;
+  dentist_id: number;
+  dentist_name: string;
+  title: string;
+  status: TreatmentPlanStatus;
+  notes: string | null;
+  created_at: string;
+  items: TreatmentPlanItem[];
+}
+
+export type FileCategory = "xray" | "photo" | "document" | "consent" | "other";
+
+export interface PatientFile {
+  id: number;
+  patient_id: number;
+  visit_id: number | null;
+  category: FileCategory;
+  original_name: string;
+  mime_type: string;
+  size: number;
+  uploaded_by: number;
+  uploaded_by_name: string;
+  description: string | null;
+  preview_url: string;
+  created_at: string;
 }
 
 export interface Patient {

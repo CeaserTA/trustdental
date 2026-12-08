@@ -6,6 +6,9 @@ import type {
   Invoice,
   MedicalHistory,
   Patient,
+  PatientFile,
+  ServiceItem,
+  TreatmentPlan,
   User,
   VisitSummary,
 } from "@/api/types";
@@ -32,6 +35,9 @@ export interface MockDatabase {
   medicalHistories: MedicalHistory[];
   dentalHistories: DentalHistory[];
   visits: VisitSummary[];
+  services: ServiceItem[];
+  treatmentPlans: TreatmentPlan[];
+  patientFiles: PatientFile[];
   appointments: Appointment[];
   invoices: Invoice[];
   settings: ClinicSettings;
@@ -40,7 +46,7 @@ export interface MockDatabase {
   passwordResets: PasswordResetToken[];
 }
 
-const STORAGE_KEY = "trust_dental_mock_db_v4";
+const STORAGE_KEY = "trust_dental_mock_db_v5";
 
 export const DEMO_PASSWORD = "Password123!";
 
@@ -472,6 +478,7 @@ export function createInitialSeed(): MockDatabase {
     {
       id: 301,
       patient_id: 101,
+      appointment_id: null,
       dentist_id: 2,
       dentist_name: "Dr. Nabukenya Ruth",
       visited_at: "2026-11-24T10:00:00+03:00",
@@ -484,6 +491,7 @@ export function createInitialSeed(): MockDatabase {
     {
       id: 302,
       patient_id: 101,
+      appointment_id: null,
       dentist_id: 2,
       dentist_name: "Dr. Nabukenya Ruth",
       visited_at: "2026-11-10T11:15:00+03:00",
@@ -496,6 +504,7 @@ export function createInitialSeed(): MockDatabase {
     {
       id: 303,
       patient_id: 101,
+      appointment_id: null,
       dentist_id: 5,
       dentist_name: "Dr. Ssemogerere Paul",
       visited_at: "2025-08-14T09:30:00+03:00",
@@ -504,6 +513,109 @@ export function createInitialSeed(): MockDatabase {
       treatment_notes: "Full-mouth ultrasonic scaling and polishing completed.",
       teeth_treated: null,
       follow_up_date: "2026-02-14",
+    },
+  ];
+
+  const services: ServiceItem[] = [
+    { id: 1, code: "CONS-01", name: "Dental consultation & exam", category: "Consultation", default_price: 50000, is_active: true },
+    { id: 2, code: "DIAG-01", name: "Periapical X-ray", category: "Diagnostics", default_price: 35000, is_active: true },
+    { id: 3, code: "PREV-01", name: "Routine scaling & polishing", category: "Preventive", default_price: 120000, is_active: true },
+    { id: 4, code: "REST-01", name: "Composite filling (single surface)", category: "Restorative", default_price: 150000, is_active: true },
+    { id: 5, code: "ENDO-01", name: "Root canal therapy — Molar", category: "Endodontics", default_price: 450000, is_active: true },
+    { id: 6, code: "ENDO-02", name: "Temporary dressing & medication", category: "Endodontics", default_price: 40000, is_active: true },
+    { id: 7, code: "PROS-01", name: "Porcelain-fused-to-metal crown", category: "Prosthodontics", default_price: 650000, is_active: true },
+    { id: 8, code: "SURG-01", name: "Simple tooth extraction", category: "Oral Surgery", default_price: 100000, is_active: true },
+    { id: 9, code: "ORTH-01", name: "Orthodontic wire adjustment", category: "Orthodontics", default_price: 120000, is_active: true },
+  ];
+
+  const treatmentPlans: TreatmentPlan[] = [
+    {
+      id: 401,
+      patient_id: 101,
+      dentist_id: 2,
+      dentist_name: "Dr. Nabukenya Ruth",
+      title: "Tooth 36 Root Canal & Crown Restoration",
+      status: "in_progress",
+      notes: "Two-stage endodontic therapy followed by permanent crown. Avoid penicillin.",
+      created_at: "2026-11-10T11:30:00+03:00",
+      items: [
+        {
+          id: 4001,
+          treatment_plan_id: 401,
+          service_id: 2,
+          tooth_number: "36",
+          description: "Periapical X-ray",
+          quantity: 2,
+          unit_price: 35000,
+          status: "completed",
+          completed_at: "2026-11-10T11:20:00+03:00",
+          visit_id: 302,
+          billed_invoice_id: 245,
+        },
+        {
+          id: 4002,
+          treatment_plan_id: 401,
+          service_id: 5,
+          tooth_number: "36",
+          description: "Root canal therapy — Stage 1",
+          quantity: 1,
+          unit_price: 450000,
+          status: "completed",
+          completed_at: "2026-11-24T10:10:00+03:00",
+          visit_id: 301,
+          billed_invoice_id: 245,
+        },
+        {
+          id: 4003,
+          treatment_plan_id: 401,
+          service_id: 7,
+          tooth_number: "36",
+          description: "Porcelain-fused-to-metal crown",
+          quantity: 1,
+          unit_price: 650000,
+          status: "planned",
+          completed_at: null,
+          visit_id: null,
+          billed_invoice_id: null,
+        },
+      ],
+    },
+  ];
+
+  const xraySvg =
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" fill="#0F172A"/><rect x="24" y="24" width="432" height="272" rx="4" fill="#1E293B" stroke="#475569"/><text x="240" y="148" fill="#E2E8F0" font-family="Inter,sans-serif" font-size="16" font-weight="600" text-anchor="middle">Periapical Radiograph — Tooth 36</text><text x="240" y="176" fill="#94A3B8" font-family="Inter,sans-serif" font-size="12" text-anchor="middle">Namukasa Grace (TD-000123) · 10 Nov 2026</text></svg>`
+    );
+
+  const patientFiles: PatientFile[] = [
+    {
+      id: 601,
+      patient_id: 101,
+      visit_id: 302,
+      category: "xray",
+      original_name: "tooth-36-periapical-xray.png",
+      mime_type: "image/svg+xml",
+      size: 245760,
+      uploaded_by: 2,
+      uploaded_by_name: "Dr. Nabukenya Ruth",
+      description: "Pre-operative periapical X-ray showing deep caries on lower left first molar (36).",
+      preview_url: xraySvg,
+      created_at: "2026-11-10T11:20:00+03:00",
+    },
+    {
+      id: 602,
+      patient_id: 101,
+      visit_id: 301,
+      category: "consent",
+      original_name: "root-canal-consent-signed.pdf",
+      mime_type: "application/pdf",
+      size: 118400,
+      uploaded_by: 3,
+      uploaded_by_name: "Nakato Brenda",
+      description: "Signed endodontic treatment consent form.",
+      preview_url: "",
+      created_at: "2026-11-24T09:50:00+03:00",
     },
   ];
 
@@ -807,6 +919,9 @@ export function createInitialSeed(): MockDatabase {
     medicalHistories,
     dentalHistories,
     visits,
+    services,
+    treatmentPlans,
+    patientFiles,
     appointments,
     invoices,
     settings,

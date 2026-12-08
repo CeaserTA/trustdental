@@ -1,7 +1,12 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Phase 3: Appointment screens** — Complete (awaiting owner approval before Phase 4).
+**Phase 4: Clinical record screens** — Complete. Moving to Phase 5 (Billing and payment screens).
+
+### Phase 4 (`phase-04-clinical`)
+- **Visits (`PatientVisitsTab`):** Reverse-chronological visit timeline, `Record visit` modal (linkable to a checked-in appointment or manual; complaint, diagnosis, treatment notes, teeth treated, follow-up date).
+- **Treatment Plans (`PatientTreatmentPlansTab`):** Create plans, add procedures from the UGX service price list, track progress (`completed of total`), accept plans, complete items (attaching to visit and flagging as billable), and cancel items.
+- **Files (`PatientFilesTab`):** Thumbnail grid for X-rays, photos, consent forms, and documents with 10 MB validation, image viewer modal, and role limits (Receptionist document/consent-only upload, Accountant blocked `403`).
 
 ## Completed
 

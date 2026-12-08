@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import type { AppointmentStatus } from "@/api/types";
+import type { AppointmentStatus, FileCategory, TreatmentPlanStatus } from "@/api/types";
 import { findDentistConflict, findNextFreeSlot } from "@/lib/appointment-utils";
 import { formatPhoneUG, formatTime } from "@/lib/formatters";
 import { normalizePhoneDigits } from "@/lib/patient-schemas";
@@ -1239,6 +1239,316 @@ export const handlers = [
     }
     saveMockDb(db);
     return HttpResponse.json({ data: appt });
+  }),
+
+  /* ------------------------------------------------------------------------ */
+  /* Clinical Records (Visits, Treatment Plans, Files, Services)              */
+  /* ------------------------------------------------------------------------ */
+  http.get("/api/v1/services", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const db = loadMockDb();
+    return HttpResponse.json({ data: db.services ?? [] });
+  }),
+
+  http.get("/api/v1/patients/:id/visits", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.view")) return forbidden();
+    const db = loadMockDb();
+    const list = (db.visits ?? [])
+      .filter((v) => v.patient_id === Number(params.id))
+      .sort((a, b) => b.visited_at.localeCompare(a.visited_at));
+    return HttpResponse.json({ data: list });
+  }),
+
+  http.post("/api/v1/patients/:id/visits", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.edit")) {
+      return forbidden("Only Dentists and Admins can record clinical visits.");
+    }
+    const patientId = Number(params.id);
+    const body = (await request.json()) as {
+      appointment_id?: number | null;
+      visited_at?: string;
+      chief_complaint?: string;
+      diagnosis?: string;
+      treatment_notes?: string;
+      teeth_treated?: string | null;
+      follow_up_date?: string | null;
+    };
+
+    if (!body.chief_complaint?.trim() || !body.diagnosis?.trim() || !body.treatment_notes?.trim()) {
+      return HttpResponse.json(
+        { message: "Chief complaint, diagnosis, and treatment notes are required." },
+        { status: 422 }
+      );
+    }
+
+    const db = loadMockDb();
+    const nextId = Math.max(300, ...(db.visits ?? []).map((v) => v.id)) + 1;
+    const created = {
+      id: nextId,
+      patient_id: patientId,
+      appointment_id: body.appointment_id ?? null,
+      dentist_id: user.id,
+      dentist_name: user.name,
+      visited_at: body.visited_at || new Date().toISOString(),
+      chief_complaint: body.chief_complaint.trim(),
+      diagnosis: body.diagnosis.trim(),
+      treatment_notes: body.treatment_notes.trim(),
+      teeth_treated: body.teeth_treated?.trim() || null,
+      follow_up_date: body.follow_up_date || null,
+    };
+
+    db.visits = db.visits ?? [];
+    db.visits.unshift(created);
+    const patient = db.patients.find((p) => p.id === patientId);
+    if (patient) {
+      patient.last_visit_at = created.visited_at;
+    }
+    if (created.appointment_id) {
+      const appt = db.appointments.find((a) => a.id === created.appointment_id);
+      if (appt) appt.status = "completed";
+    }
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.get("/api/v1/patients/:id/treatment-plans", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.view")) return forbidden();
+    const db = loadMockDb();
+    const list = (db.treatmentPlans ?? []).filter((p) => p.patient_id === Number(params.id));
+    return HttpResponse.json({ data: list });
+  }),
+
+  http.post("/api/v1/patients/:id/treatment-plans", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.edit")) {
+      return forbidden("Only Dentists and Admins can create treatment plans.");
+    }
+    const patientId = Number(params.id);
+    const body = (await request.json()) as {
+      title?: string;
+      notes?: string | null;
+      items?: Array<{
+        service_id?: number | null;
+        tooth_number?: string | null;
+        description: string;
+        quantity: number;
+        unit_price: number;
+      }>;
+    };
+
+    if (!body.title?.trim()) {
+      return HttpResponse.json({ message: "Enter a treatment plan title." }, { status: 422 });
+    }
+
+    const db = loadMockDb();
+    db.treatmentPlans = db.treatmentPlans ?? [];
+    const nextPlanId = Math.max(400, ...db.treatmentPlans.map((p) => p.id)) + 1;
+    let nextItemId =
+      Math.max(4000, ...db.treatmentPlans.flatMap((p) => p.items.map((i) => i.id))) + 1;
+
+    const created = {
+      id: nextPlanId,
+      patient_id: patientId,
+      dentist_id: user.id,
+      dentist_name: user.name,
+      title: body.title.trim(),
+      status: "proposed" as TreatmentPlanStatus,
+      notes: body.notes?.trim() || null,
+      created_at: new Date().toISOString(),
+      items: (body.items ?? []).map((it) => ({
+        id: nextItemId++,
+        treatment_plan_id: nextPlanId,
+        service_id: it.service_id ?? null,
+        tooth_number: it.tooth_number?.trim() || null,
+        description: it.description.trim(),
+        quantity: Math.max(1, Math.round(it.quantity)),
+        unit_price: Math.max(0, Math.round(it.unit_price)),
+        status: "planned" as const,
+        completed_at: null,
+        visit_id: null,
+        billed_invoice_id: null,
+      })),
+    };
+
+    db.treatmentPlans.unshift(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.put("/api/v1/treatment-plans/:id", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.edit")) return forbidden();
+
+    const db = loadMockDb();
+    const plan = (db.treatmentPlans ?? []).find((p) => p.id === Number(params.id));
+    if (!plan) return HttpResponse.json({ message: "Treatment plan not found." }, { status: 404 });
+
+    const body = (await request.json()) as { status?: TreatmentPlanStatus };
+    if (body.status) plan.status = body.status;
+    saveMockDb(db);
+    return HttpResponse.json({ data: plan });
+  }),
+
+  http.post("/api/v1/treatment-plans/:id/items", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.edit")) return forbidden();
+
+    const db = loadMockDb();
+    const plan = (db.treatmentPlans ?? []).find((p) => p.id === Number(params.id));
+    if (!plan) return HttpResponse.json({ message: "Treatment plan not found." }, { status: 404 });
+
+    const body = (await request.json()) as {
+      service_id?: number | null;
+      tooth_number?: string | null;
+      description?: string;
+      quantity?: number;
+      unit_price?: number;
+    };
+    if (!body.description?.trim()) {
+      return HttpResponse.json({ message: "Enter an item description." }, { status: 422 });
+    }
+
+    const nextItemId =
+      Math.max(4000, ...db.treatmentPlans.flatMap((p) => p.items.map((i) => i.id))) + 1;
+    const item = {
+      id: nextItemId,
+      treatment_plan_id: plan.id,
+      service_id: body.service_id ?? null,
+      tooth_number: body.tooth_number?.trim() || null,
+      description: body.description.trim(),
+      quantity: Math.max(1, Math.round(body.quantity ?? 1)),
+      unit_price: Math.max(0, Math.round(body.unit_price ?? 0)),
+      status: "planned" as const,
+      completed_at: null,
+      visit_id: null,
+      billed_invoice_id: null,
+    };
+    plan.items.push(item);
+    saveMockDb(db);
+    return HttpResponse.json({ data: item }, { status: 201 });
+  }),
+
+  http.patch("/api/v1/treatment-plan-items/:id/complete", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.edit")) return forbidden();
+
+    const db = loadMockDb();
+    const itemId = Number(params.id);
+    const body = (await request.json().catch(() => ({}))) as { visit_id?: number | null };
+
+    for (const plan of db.treatmentPlans ?? []) {
+      const item = plan.items.find((i) => i.id === itemId);
+      if (item) {
+        item.status = "completed";
+        item.completed_at = new Date().toISOString();
+        item.visit_id = body.visit_id ?? null;
+        if (plan.items.every((i) => i.status !== "planned")) {
+          plan.status = "completed";
+        } else if (plan.status === "proposed" || plan.status === "accepted") {
+          plan.status = "in_progress";
+        }
+        saveMockDb(db);
+        return HttpResponse.json({ data: item });
+      }
+    }
+    return HttpResponse.json({ message: "Treatment plan item not found." }, { status: 404 });
+  }),
+
+  http.patch("/api/v1/treatment-plan-items/:id/cancel", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.edit")) return forbidden();
+
+    const db = loadMockDb();
+    const itemId = Number(params.id);
+    for (const plan of db.treatmentPlans ?? []) {
+      const item = plan.items.find((i) => i.id === itemId);
+      if (item) {
+        item.status = "cancelled";
+        saveMockDb(db);
+        return HttpResponse.json({ data: item });
+      }
+    }
+    return HttpResponse.json({ message: "Treatment plan item not found." }, { status: 404 });
+  }),
+
+  http.get("/api/v1/patients/:id/files", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "files.view")) return forbidden();
+    const db = loadMockDb();
+    const list = (db.patientFiles ?? [])
+      .filter((f) => f.patient_id === Number(params.id))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return HttpResponse.json({ data: list });
+  }),
+
+  http.post("/api/v1/patients/:id/files", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const body = (await request.json()) as {
+      category?: FileCategory;
+      original_name?: string;
+      mime_type?: string;
+      size?: number;
+      description?: string | null;
+      visit_id?: number | null;
+      preview_url?: string;
+    };
+
+    const category = body.category ?? "document";
+    const isClinicalUpload = category === "xray" || category === "photo";
+    if (isClinicalUpload && !can(user.role, "files.upload_clinical")) {
+      return forbidden("Only Dentists and Admins can upload X-rays and clinical photos.");
+    }
+    if (!isClinicalUpload && !can(user.role, "files.upload_document")) {
+      return forbidden("You do not have permission to upload patient files.");
+    }
+    if ((body.size ?? 0) > 10 * 1024 * 1024) {
+      return HttpResponse.json({ message: "File exceeds the 10 MB maximum size limit." }, { status: 422 });
+    }
+
+    const db = loadMockDb();
+    db.patientFiles = db.patientFiles ?? [];
+    const nextId = Math.max(600, ...db.patientFiles.map((f) => f.id)) + 1;
+    const created = {
+      id: nextId,
+      patient_id: Number(params.id),
+      visit_id: body.visit_id ?? null,
+      category,
+      original_name: body.original_name || "uploaded-file",
+      mime_type: body.mime_type || "application/octet-stream",
+      size: body.size ?? 0,
+      uploaded_by: user.id,
+      uploaded_by_name: user.name,
+      description: body.description?.trim() || null,
+      preview_url: body.preview_url || "",
+      created_at: new Date().toISOString(),
+    };
+    db.patientFiles.unshift(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.delete("/api/v1/files/:id", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "files.delete")) return forbidden();
+    const db = loadMockDb();
+    db.patientFiles = (db.patientFiles ?? []).filter((f) => f.id !== Number(params.id));
+    saveMockDb(db);
+    return new HttpResponse(null, { status: 204 });
   }),
 
   /* ------------------------------------------------------------------------ */
