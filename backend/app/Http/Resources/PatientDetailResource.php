@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Enums\Role;
+use Illuminate\Http\Request;
+
+class PatientDetailResource extends PatientResource
+{
+    public function toArray(Request $request): array
+    {
+        $base = parent::toArray($request);
+        $isAccountant = $request->user()?->role === Role::Accountant;
+
+        $upcoming = $this->appointments()
+            ->with(['patient', 'dentist'])
+            ->where('starts_at', '>=', now()->startOfDay())
+            ->whereNotIn('status', ['cancelled', 'no_show'])
+            ->orderBy('starts_at')
+            ->limit(10)
+            ->get();
+
+        $base['upcoming_appointments'] = AppointmentResource::collection($upcoming)->resolve($request);
+        $base['latest_invoice'] = null;
+
+        if (! $isAccountant) {
+            $base['emergency_contacts'] = EmergencyContactResource::collection(
+                $this->whenLoaded('emergencyContacts', fn () => $this->emergencyContacts, collect())
+            )->resolve($request);
+            $base['medical_history'] = $this->medicalHistory
+                ? (new MedicalHistoryResource($this->medicalHistory->loadMissing('updatedBy')))->resolve($request)
+                : null;
+            $base['dental_history'] = $this->dentalHistory
+                ? (new DentalHistoryResource($this->dentalHistory))->resolve($request)
+                : null;
+            $base['recent_visits'] = [];
+        }
+
+        return $base;
+    }
+}

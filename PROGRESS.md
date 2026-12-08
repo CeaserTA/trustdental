@@ -1,7 +1,14 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part B — Phase 10 (`phase-10-auth`) Complete.**
+**Part B — Phase 11 (`phase-11-patients-appointments`) Complete.**
+
+### Phase 11 (`phase-11-patients-appointments`)
+- **Migrations & Concurrency-safe Numbering:** Added `sequences`, `patients`, `emergency_contacts`, `medical_histories`, `dental_histories`, and `appointments` tables on MariaDB plus `SequenceService` (`TD-000xxx` using `lockForUpdate()`).
+- **Patients & Histories API:** Implemented `PatientController`, `PatientPolicy`, `PatientResource` / `PatientDetailResource` (strictly omitting allergies and clinical histories for Accountant), live duplicate check (`/patients/check-duplicate`), emergency contacts CRUD, and audited medical/dental history upserts (`403` for Accountant).
+- **Appointments API:** Implemented `AppointmentController`, `AppointmentPolicy`, and `AppointmentService` with dentist overlap rejection (`409 Conflict` + `next_free_slot` skipping clinic lunch `12:30–13:30`), status workflow, and Dentist own-appointment-only edit enforcement.
+- **Seeders & Frontend switch:** Added `PatientSeeder` and `AppointmentSeeder`, and removed `patients,appointments` from `VITE_MOCKED_MODULES` in `frontend/.env.example`.
+- **Tests:** Added `PatientsAndAppointmentsTest.php` — all backend tests passing against MariaDB `trust_dental_test`.
 
 ### Phase 10 (`phase-10-auth`)
 - **Laravel 12 + MariaDB setup:** Created `backend/` with Laravel 12.75.0 and Laravel Sanctum 4.5.0 configured against local MariaDB (`trust_dental` and `trust_dental_test`, no SQLite), CORS with `supports_credentials = true`, stateful API middleware, and consistent JSON error envelopes under `/api/v1`.
