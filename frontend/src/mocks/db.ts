@@ -4,6 +4,17 @@ export interface MockUserRecord extends User {
   password: string;
 }
 
+export interface LoginThrottleRecord {
+  attempts: number;
+  lockedUntil: string | null;
+}
+
+export interface PasswordResetToken {
+  email: string;
+  token: string;
+  expiresAt: string;
+}
+
 export interface MockDatabase {
   users: MockUserRecord[];
   patients: Patient[];
@@ -11,9 +22,11 @@ export interface MockDatabase {
   invoices: Invoice[];
   settings: ClinicSettings;
   currentUserId: number | null;
+  loginThrottle: Record<string, LoginThrottleRecord>;
+  passwordResets: PasswordResetToken[];
 }
 
-const STORAGE_KEY = "trust_dental_mock_db_v1";
+const STORAGE_KEY = "trust_dental_mock_db_v2";
 
 export const DEMO_PASSWORD = "Password123!";
 
@@ -77,6 +90,16 @@ export function createInitialSeed(): MockDatabase {
       role: "dentist",
       is_active: true,
       last_login_at: "2026-12-07T15:20:00+03:00",
+      password: DEMO_PASSWORD,
+    },
+    {
+      id: 7,
+      name: "Nambi Sarah",
+      email: "sarah.nambi@trustdental.ug",
+      phone: "+256 772 200 107",
+      role: "receptionist",
+      is_active: false,
+      last_login_at: "2026-09-18T17:02:00+03:00",
       password: DEMO_PASSWORD,
     },
   ];
@@ -448,6 +471,8 @@ export function createInitialSeed(): MockDatabase {
     invoices,
     settings,
     currentUserId: 3, // Default signed-in user for immediate demo inspection: Receptionist (Nakato Brenda)
+    loginThrottle: {},
+    passwordResets: [],
   };
 }
 
