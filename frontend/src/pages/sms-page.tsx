@@ -33,12 +33,12 @@ function smsStatusVariant(status: SmsStatus): BadgeProps["variant"] {
 
 function renderTemplatePreview(body: string): string {
   return body
-    .replaceAll("{patient_name}", "Namukasa Grace")
-    .replaceAll("{appointment_date}", "08 Dec 2026")
-    .replaceAll("{appointment_time}", "09:00")
-    .replaceAll("{dentist}", "Dr. Nabukenya Ruth")
-    .replaceAll("{clinic_name}", "Trust Dental")
-    .replaceAll("{balance}", "UGX 180,000");
+    .replace(/\{patient_name\}/g, "Namukasa Grace")
+    .replace(/\{appointment_date\}/g, "08 Dec 2026")
+    .replace(/\{appointment_time\}/g, "09:00")
+    .replace(/\{dentist\}/g, "Dr. Nabukenya Ruth")
+    .replace(/\{clinic_name\}/g, "Trust Dental")
+    .replace(/\{balance\}/g, "UGX 180,000");
 }
 
 export function SmsPage() {

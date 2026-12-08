@@ -1,7 +1,10 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Phase 7: SMS, audit log and settings screens** — Complete. Moving to Phase 8 (Dashboards).
+**Phase 8: Dashboards** — Complete. Moving to Phase 9 (Frontend review, polish and sign-off).
+
+### Phase 8 (`phase-08-dashboards`)
+- **Role-specific Dashboards (`/`):** Built `DashboardPage` using the three approved patterns (4 white bordered stat cards, Quick actions grid, Upcoming appointments panel grouped by Today/Tomorrow) plus role-specific tables for Admin, Dentist, Receptionist (with one-click `Check in` matching `docs/design/screens/receptionist_dashboard/code.html`), and Accountant (open invoices & financial metrics only, zero clinical data).
 
 ### Phase 7 (`phase-07-sms-settings`)
 - **SMS (`/sms` + Patient `Messages` tab):** Delivery log with status badges & one-click `Resend` for failed messages, manual send modal (respecting patient opt-out), template editor with live placeholder preview (Admin), automation toggles (Admin), and per-patient SMS opt-out switch.

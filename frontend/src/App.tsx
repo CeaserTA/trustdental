@@ -5,9 +5,10 @@ import { AuthProvider, useAuth } from "@/context/auth-context";
 import { can, type PermissionAction } from "@/lib/permissions";
 import { AppShell } from "@/components/layout/app-shell";
 import { ToastProvider } from "@/components/ui/toast";
+import { DashboardPage } from "@/pages/dashboard-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
-import { AccessDeniedPage, ModulePlaceholderPage } from "@/pages/module-placeholder-page";
+import { AccessDeniedPage } from "@/pages/module-placeholder-page";
 import { AppointmentsPage } from "@/pages/appointments-page";
 import { BillingPage } from "@/pages/billing-page";
 import { InvoiceDetailPage } from "@/pages/invoice-detail-page";
@@ -77,16 +78,7 @@ export function App() {
                   </RequireAuth>
                 }
               >
-                <Route
-                  path="/"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Dashboard"
-                      phase="Phase 8"
-                      description="Role-specific clinic overview with stat cards, quick actions, and upcoming appointments."
-                    />
-                  }
-                />
+                <Route path="/" element={<DashboardPage />} />
                 <Route
                   path="/patients"
                   element={
