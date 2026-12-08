@@ -1,7 +1,11 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part B — Phase 16 (`phase-16-sms`) Complete.**
+**All Phases Complete (Part A Phases 0–9 + Part B Phases 10–17) — Ready for Release (`v1.0`).**
+
+### Phase 17 (`phase-17-handover`)
+- **Handover Documentation:** Created [docs/user-guides.md](docs/user-guides.md) (Receptionist, Dentist, Accountant, Admin guides) and [docs/admin-maintenance-and-rollback.md](docs/admin-maintenance-and-rollback.md) (maintenance, live Uganda SMS provider swap, rollback plan).
+- **Full Verification:** Verified complete Laravel PHPUnit test suite against MariaDB `trust_dental_test` and complete React frontend `typecheck`, `test`, and production `build`.
 
 ### Phase 16 (`phase-16-sms`)
 - **SMS Engine & Provider Architecture:** Added `sms_templates` and `sms_messages` tables, `SmsProvider` contract + `FakeSmsProvider` (swappable for Africa's Talking / EgoSMS in production), and `SmsService` with Uganda `+256` phone normalization, template rendering, patient opt-out enforcement, `dedupe_key` duplicate prevention, and quiet hours (`21:00–07:00 EAT`) queueing.
