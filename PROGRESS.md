@@ -1,7 +1,12 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part B — Phase 14 (`phase-14-hardening-backups`) Complete.**
+**Part B — Phase 15 (`phase-15-staging`) Complete.**
+
+### Phase 15 (`phase-15-staging`)
+- **Production Seeder:** Added `ProductionSeeder.php` (seeds only the initial Admin user via env vars + base Kampala clinic settings, services, insurance providers, and expense categories — zero fake demo patients).
+- **Verpex Shared Hosting Guide:** Created [docs/deployment-verpex.md](docs/deployment-verpex.md) covering React SPA build, Laravel outside `public_html`, `.htaccess` SPA + API rewrite, single cPanel cron for scheduler + database queue (`queue:work --stop-when-empty`) + nightly backups, production `.env` checklist, and update steps.
+- **Shared-Hosting Queue Schedule:** Registered `queue:work --stop-when-empty --max-time=50` in `backend/routes/console.php`.
 
 ### Phase 14 (`phase-14-hardening-backups`)
 - **Role-specific Dashboards API:** Added `DashboardController` (`/dashboards/admin`, `/dashboards/dentist`, `/dashboards/receptionist`, `/dashboards/accountant`) with strict role isolation (`403` on cross-role access) and zero clinical data on Accountant's dashboard.

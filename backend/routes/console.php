@@ -8,5 +8,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Shared-hosting-friendly database queue worker (runs via single cPanel cron)
+Schedule::command('queue:work --stop-when-empty --max-time=50')
+    ->everyMinute()
+    ->withoutOverlapping();
+
 // Automated daily MariaDB + private files backup at 02:00 EAT
 Schedule::command('clinic:backup --keep=14')->dailyAt('02:00');
