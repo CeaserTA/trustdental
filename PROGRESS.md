@@ -1,7 +1,11 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Phase 5: Billing and payment screens** — Complete. Moving to Phase 6 (Expenses and report screens).
+**Phase 6: Expenses and report screens** — Complete. Moving to Phase 7 (SMS, audit log, and settings screens).
+
+### Phase 6 (`phase-06-reports`)
+- **Reports & Expenses (`/reports`, Admin & Accountant only):** Date-range filtered Profit & Loss summary (Total income, Total expenses, Net income, Outstanding balances), Income by payment method, Expenses by category, Billed revenue by service, Expenses CRUD table + modal, Daily cash summary, browser CSV export, and Print/PDF support.
+- **Tests:** Added financial report aggregation unit tests (`report-utils.test.ts` — 32/32 Vitest tests passing).
 
 ### Phase 5 (`phase-05-billing`)
 - **Billing hub (`/billing`):** Invoices list, Outstanding balances list, Clinic Services UGX price list, and Insurance providers directory.

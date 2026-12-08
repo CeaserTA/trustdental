@@ -3,6 +3,8 @@ import type {
   ClinicSettings,
   DentalHistory,
   EmergencyContact,
+  Expense,
+  ExpenseCategory,
   InsuranceProvider,
   Invoice,
   MedicalHistory,
@@ -44,13 +46,15 @@ export interface MockDatabase {
   patientFiles: PatientFile[];
   appointments: Appointment[];
   invoices: Invoice[];
+  expenseCategories: ExpenseCategory[];
+  expenses: Expense[];
   settings: ClinicSettings;
   currentUserId: number | null;
   loginThrottle: Record<string, LoginThrottleRecord>;
   passwordResets: PasswordResetToken[];
 }
 
-const STORAGE_KEY = "trust_dental_mock_db_v6";
+const STORAGE_KEY = "trust_dental_mock_db_v7";
 
 export const DEMO_PASSWORD = "Password123!";
 
@@ -1049,6 +1053,53 @@ export function createInitialSeed(): MockDatabase {
     },
   ];
 
+  const expenseCategories: ExpenseCategory[] = [
+    { id: 1, name: "Dental supplies & consumables" },
+    { id: 2, name: "Dental laboratory fees" },
+    { id: 3, name: "Utilities (UMEME & Water)" },
+    { id: 4, name: "Clinic rent & maintenance" },
+    { id: 5, name: "Sterilization & hygiene" },
+  ];
+
+  const expenses: Expense[] = [
+    {
+      id: 1,
+      expense_category_id: 1,
+      category_name: "Dental supplies & consumables",
+      description: "Composite syringes, local anaesthetic cartridges & nitrile gloves",
+      amount: 240000,
+      expense_date: "2026-12-03",
+      payment_method: "mobile_money",
+      reference: "MTN-EXP-8821",
+      recorded_by: 4,
+      recorded_by_name: "Mugisha Ronald",
+    },
+    {
+      id: 2,
+      expense_category_id: 2,
+      category_name: "Dental laboratory fees",
+      description: "PFM crown fabrication for Tumwine Robert (Tooth 21)",
+      amount: 180000,
+      expense_date: "2026-11-28",
+      payment_method: "cash",
+      reference: "LAB-402",
+      recorded_by: 4,
+      recorded_by_name: "Mugisha Ronald",
+    },
+    {
+      id: 3,
+      expense_category_id: 3,
+      category_name: "Utilities (UMEME & Water)",
+      description: "November electricity prepaid units (Yaka)",
+      amount: 145000,
+      expense_date: "2026-12-01",
+      payment_method: "mobile_money",
+      reference: "YAKA-90124",
+      recorded_by: 1,
+      recorded_by_name: "Kigozi David",
+    },
+  ];
+
   const settings: ClinicSettings = {
     clinic_name: "Trust Dental",
     branch_name: "Kololo, Kampala",
@@ -1075,6 +1126,8 @@ export function createInitialSeed(): MockDatabase {
     patientFiles,
     appointments,
     invoices,
+    expenseCategories,
+    expenses,
     settings,
     currentUserId: 3, // Default signed-in user for immediate demo inspection: Receptionist (Nakato Brenda)
     loginThrottle: {},

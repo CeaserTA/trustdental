@@ -275,6 +275,24 @@ export interface Invoice {
   payments: Payment[];
 }
 
+export interface ExpenseCategory {
+  id: number;
+  name: string;
+}
+
+export interface Expense {
+  id: number;
+  expense_category_id: number;
+  category_name: string;
+  description: string;
+  amount: number;
+  expense_date: string;
+  payment_method: PaymentMethod;
+  reference: string | null;
+  recorded_by: number;
+  recorded_by_name: string;
+}
+
 export interface ClinicSettings {
   clinic_name: string;
   branch_name: string;

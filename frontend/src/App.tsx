@@ -13,6 +13,7 @@ import { BillingPage } from "@/pages/billing-page";
 import { InvoiceDetailPage } from "@/pages/invoice-detail-page";
 import { PatientDetailPage } from "@/pages/patient-detail-page";
 import { PatientsPage } from "@/pages/patients-page";
+import { ReportsPage } from "@/pages/reports-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { StyleguidePage } from "@/pages/styleguide-page";
 import { UsersPage } from "@/pages/users-page";
@@ -128,11 +129,7 @@ export function App() {
                   path="/reports"
                   element={
                     <RequirePermission action="reports.view">
-                      <ModulePlaceholderPage
-                        title="Reports"
-                        phase="Phase 6"
-                        description="Expenses, daily cash summaries, revenue reports, and CSV/print exports."
-                      />
+                      <ReportsPage />
                     </RequirePermission>
                   }
                 />

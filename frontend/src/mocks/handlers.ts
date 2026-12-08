@@ -11,6 +11,7 @@ import {
   calculateLineTotal,
   requiresDiscountApproval,
 } from "@/lib/billing-math";
+import { computeFinancialReports } from "@/lib/report-utils";
 import { formatPhoneUG, formatTime } from "@/lib/formatters";
 import { normalizePhoneDigits } from "@/lib/patient-schemas";
 import { can, type Role } from "@/lib/permissions";
@@ -2012,6 +2013,114 @@ export const handlers = [
       }
     }
     return HttpResponse.json({ message: "Payment not found." }, { status: 404 });
+  }),
+
+  /* ------------------------------------------------------------------------ */
+  /* Expenses & Financial Reports (Admin & Accountant only)                   */
+  /* ------------------------------------------------------------------------ */
+  http.get("/api/v1/expense-categories", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "expenses.manage")) return forbidden();
+    const db = loadMockDb();
+    return HttpResponse.json({ data: db.expenseCategories ?? [] });
+  }),
+
+  http.post("/api/v1/expense-categories", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "expenses.manage")) return forbidden();
+    const body = (await request.json()) as { name?: string };
+    if (!body.name?.trim()) {
+      return HttpResponse.json({ message: "Category name is required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    db.expenseCategories = db.expenseCategories ?? [];
+    const nextId = Math.max(0, ...db.expenseCategories.map((c) => c.id)) + 1;
+    const created = { id: nextId, name: body.name.trim() };
+    db.expenseCategories.push(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.get("/api/v1/expenses", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "expenses.manage")) return forbidden();
+    const url = new URL(request.url);
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    const catId = url.searchParams.get("expense_category_id");
+    const db = loadMockDb();
+    let list = [...(db.expenses ?? [])];
+    if (from) list = list.filter((e) => e.expense_date >= from);
+    if (to) list = list.filter((e) => e.expense_date <= to);
+    if (catId && catId !== "all") {
+      list = list.filter((e) => e.expense_category_id === Number(catId));
+    }
+    list.sort((a, b) => b.expense_date.localeCompare(a.expense_date));
+    return HttpResponse.json({ data: list });
+  }),
+
+  http.post("/api/v1/expenses", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "expenses.manage")) return forbidden();
+    const body = (await request.json()) as {
+      expense_category_id?: number;
+      description?: string;
+      amount?: number;
+      expense_date?: string;
+      payment_method?: PaymentMethod;
+      reference?: string | null;
+    };
+    const db = loadMockDb();
+    const cat = (db.expenseCategories ?? []).find((c) => c.id === Number(body.expense_category_id));
+    if (!cat || !body.description?.trim() || !body.amount || body.amount <= 0) {
+      return HttpResponse.json(
+        { message: "Select a category, enter a description, and provide an amount above UGX 0." },
+        { status: 422 }
+      );
+    }
+    db.expenses = db.expenses ?? [];
+    const nextId = Math.max(0, ...db.expenses.map((e) => e.id)) + 1;
+    const created = {
+      id: nextId,
+      expense_category_id: cat.id,
+      category_name: cat.name,
+      description: body.description.trim(),
+      amount: Math.round(body.amount),
+      expense_date: body.expense_date || "2026-12-08",
+      payment_method: body.payment_method ?? "cash",
+      reference: body.reference?.trim() || null,
+      recorded_by: user.id,
+      recorded_by_name: user.name,
+    };
+    db.expenses.unshift(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.delete("/api/v1/expenses/:id", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "expenses.manage")) return forbidden();
+    const db = loadMockDb();
+    db.expenses = (db.expenses ?? []).filter((e) => e.id !== Number(params.id));
+    saveMockDb(db);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get("/api/v1/reports/profit-loss", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "reports.view")) return forbidden();
+    const url = new URL(request.url);
+    const from = url.searchParams.get("from") ?? "2026-11-01";
+    const to = url.searchParams.get("to") ?? "2026-12-31";
+    const db = loadMockDb();
+    const summary = computeFinancialReports(db.invoices ?? [], db.expenses ?? [], from, to);
+    return HttpResponse.json({ data: summary });
   }),
 
   /* ------------------------------------------------------------------------ */

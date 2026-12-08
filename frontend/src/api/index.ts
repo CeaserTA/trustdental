@@ -6,4 +6,5 @@ export * from "@/api/patients";
 export * from "@/api/appointments";
 export * from "@/api/clinical";
 export * from "@/api/billing";
+export * from "@/api/reports";
 export * from "@/api/settings";
