@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\PatientFileController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ServiceAndInsuranceController;
 use App\Http\Controllers\Api\V1\SettingController;
+use App\Http\Controllers\Api\V1\SmsController;
 use App\Http\Controllers\Api\V1\TreatmentPlanController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VisitController;
@@ -134,5 +135,16 @@ Route::prefix('v1')->group(function () {
         Route::get('/dashboards/dentist', [DashboardController::class, 'dentist']);
         Route::get('/dashboards/receptionist', [DashboardController::class, 'receptionist']);
         Route::get('/dashboards/accountant', [DashboardController::class, 'accountant']);
+
+        // SMS templates, logs, automations & opt-out
+        Route::get('/sms/templates', [SmsController::class, 'templates']);
+        Route::post('/sms/templates', [SmsController::class, 'storeTemplate']);
+        Route::put('/sms/templates/{template}', [SmsController::class, 'updateTemplate']);
+        Route::get('/sms/messages', [SmsController::class, 'messages']);
+        Route::post('/sms/messages', [SmsController::class, 'send']);
+        Route::post('/sms/messages/{message}/resend', [SmsController::class, 'resend']);
+        Route::get('/sms/automations', [SmsController::class, 'getAutomations']);
+        Route::put('/sms/automations', [SmsController::class, 'updateAutomations']);
+        Route::patch('/patients/{patient}/sms-opt-out', [SmsController::class, 'togglePatientOptOut']);
     });
 });

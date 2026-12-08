@@ -33,6 +33,7 @@ class ProductionSeeder extends Seeder
         $this->call([
             SettingSeeder::class,
             BillingSeeder::class,
+            SmsSeeder::class,
         ]);
     }
 }

@@ -1,7 +1,12 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part B — Phase 15 (`phase-15-staging`) Complete.**
+**Part B — Phase 16 (`phase-16-sms`) Complete.**
+
+### Phase 16 (`phase-16-sms`)
+- **SMS Engine & Provider Architecture:** Added `sms_templates` and `sms_messages` tables, `SmsProvider` contract + `FakeSmsProvider` (swappable for Africa's Talking / EgoSMS in production), and `SmsService` with Uganda `+256` phone normalization, template rendering, patient opt-out enforcement, `dedupe_key` duplicate prevention, and quiet hours (`21:00–07:00 EAT`) queueing.
+- **SMS API & Scheduled Automations:** Implemented `SmsController` (templates CRUD, message log, manual send, failed resend, automation toggles, per-patient opt-out toggle) and `clinic:send-sms-reminders` scheduled hourly in `routes/console.php`.
+- **Full Live API Switch:** Cleared `VITE_MOCKED_MODULES=` in `frontend/.env.example` (100% of modules now backed by Laravel + MariaDB) and added `SmsEngineTest.php`.
 
 ### Phase 15 (`phase-15-staging`)
 - **Production Seeder:** Added `ProductionSeeder.php` (seeds only the initial Admin user via env vars + base Kampala clinic settings, services, insurance providers, and expense categories — zero fake demo patients).

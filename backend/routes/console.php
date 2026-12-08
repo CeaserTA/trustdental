@@ -15,3 +15,6 @@ Schedule::command('queue:work --stop-when-empty --max-time=50')
 
 // Automated daily MariaDB + private files backup at 02:00 EAT
 Schedule::command('clinic:backup --keep=14')->dailyAt('02:00');
+
+// Automated SMS appointment & payment reminders (duplicate-safe)
+Schedule::command('clinic:send-sms-reminders')->hourly()->withoutOverlapping();
