@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Trust Dental DESIGN.md tokens — light mode only */
+    --td-background: #F8FAFC;
+    --td-surface: #FFFFFF;
+    --td-surface-subtle: #F1F5F9;
+    --td-border: #E2E8F0;
+    --td-border-strong: #CBD5E1;
+    --td-text-primary: #0F172A;
+    --td-text-secondary: #475569;
+    --td-text-muted: #64748B;
+    --td-primary: #2563EB;
+    --td-primary-hover: #1D4ED8;
+    --td-on-primary: #FFFFFF;
+    --td-primary-tint: #EFF6FF;
+    --td-primary-tint-text: #1D4ED8;
+    --td-primary-tint-border: #BFDBFE;
+
+    /* Semantic status tokens */
+    --td-status-paid-bg: #DCFCE7;
+    --td-status-paid-text: #166534;
+    --td-status-paid-border: #BBF7D0;
+    --td-status-pending-bg: #FEF3C7;
+    --td-status-pending-text: #92400E;
+    --td-status-pending-border: #FDE68A;
+    --td-status-overdue-bg: #FEE2E2;
+    --td-status-overdue-text: #991B1B;
+    --td-status-overdue-border: #FECACA;
+    --td-status-scheduled-bg: #DBEAFE;
+    --td-status-scheduled-text: #1E40AF;
+    --td-status-scheduled-border: #BFDBFE;
+    --td-alert-danger-bg: #FEF2F2;
+    --td-alert-danger-border: #FECACA;
+    --td-alert-danger-text: #991B1B;
+
+    /* Dental chart tokens */
+    --td-tooth-healthy: #FFFFFF;
+    --td-tooth-cavity: #FEE2E2;
+    --td-tooth-cavity-border: #DC2626;
+    --td-tooth-filled: #DBEAFE;
+    --td-tooth-filled-border: #2563EB;
+    --td-tooth-missing: #F1F5F9;
+    --td-tooth-missing-border: #94A3B8;
+    --td-tooth-planned: #FEF3C7;
+    --td-tooth-planned-border: #D97706;
+
+    /* Radius */
+    --radius: 6px;
+  }
+
+  * {
+    border-color: var(--td-border);
+  }
+
+  html,
+  body {
+    background-color: var(--td-background);
+    color: var(--td-text-primary);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+}

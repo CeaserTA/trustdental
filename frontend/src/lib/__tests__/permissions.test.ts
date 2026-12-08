@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { can } from "../permissions";
+
+describe("can(role, action) permission matrix", () => {
+  it("grants Admin full access across modules", () => {
+    expect(can("admin", "users.manage")).toBe(true);
+    expect(can("admin", "settings.manage")).toBe(true);
+    expect(can("admin", "clinical.records.edit")).toBe(true);
+    expect(can("admin", "audit.view_all")).toBe(true);
+    expect(can("admin", "billing.void_refund")).toBe(true);
+  });
+
+  it("blocks Accountant from clinical records, medical history, and files", () => {
+    expect(can("accountant", "clinical.history.view")).toBe(false);
+    expect(can("accountant", "clinical.records.view")).toBe(false);
+    expect(can("accountant", "files.view")).toBe(false);
+    expect(can("accountant", "patients.create")).toBe(false);
+    expect(can("accountant", "patients.view")).toBe(true);
+    expect(can("accountant", "billing.void_refund")).toBe(true);
+    expect(can("accountant", "reports.view")).toBe(true);
+    expect(can("accountant", "audit.view_financial")).toBe(true);
+    expect(can("accountant", "audit.view_all")).toBe(false);
+  });
+
+  it("allows Dentist full clinical access but blocks billing mutations and admin modules", () => {
+    expect(can("dentist", "clinical.history.edit")).toBe(true);
+    expect(can("dentist", "clinical.records.edit")).toBe(true);
+    expect(can("dentist", "files.upload_clinical")).toBe(true);
+    expect(can("dentist", "appointments.edit_own")).toBe(true);
+    expect(can("dentist", "appointments.edit_all")).toBe(false);
+    expect(can("dentist", "billing.view")).toBe(true);
+    expect(can("dentist", "billing.take_payment")).toBe(false);
+    expect(can("dentist", "reports.view")).toBe(false);
+    expect(can("dentist", "sms.view_logs")).toBe(false);
+  });
+
+  it("allows Receptionist front-desk tasks and document upload, but blocks clinical edits and voids", () => {
+    expect(can("receptionist", "patients.create")).toBe(true);
+    expect(can("receptionist", "appointments.create")).toBe(true);
+    expect(can("receptionist", "clinical.history.view")).toBe(true);
+    expect(can("receptionist", "clinical.history.edit")).toBe(false);
+    expect(can("receptionist", "files.upload_document")).toBe(true);
+    expect(can("receptionist", "files.upload_clinical")).toBe(false);
+    expect(can("receptionist", "billing.take_payment")).toBe(true);
+    expect(can("receptionist", "billing.request_discount")).toBe(true);
+    expect(can("receptionist", "billing.void_refund")).toBe(false);
+    expect(can("receptionist", "sms.send")).toBe(true);
+    expect(can("receptionist", "sms.manage_templates")).toBe(false);
+  });
+
+  it("returns false when role is missing", () => {
+    expect(can(null, "patients.view")).toBe(false);
+    expect(can(undefined, "patients.view")).toBe(false);
+  });
+});
