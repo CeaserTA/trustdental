@@ -75,10 +75,30 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
 }
 
+let csrfInitialized = false;
+
+async function ensureCsrfCookie(baseUrl: string): Promise<void> {
+  if (csrfInitialized || getCsrfToken()) {
+    csrfInitialized = true;
+    return;
+  }
+  const rootOrigin = new URL(baseUrl, window.location.origin).origin;
+  await fetch(`${rootOrigin}/sanctum/csrf-cookie`, {
+    method: "GET",
+    credentials: "include",
+  });
+  csrfInitialized = true;
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions): Promise<T> {
   const { method = "GET", module, body, query } = options;
+  const mocked = isModuleMocked(module);
   const baseUrl = getBaseUrl(module).replace(/\/$/, "");
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
+
+  if (!mocked && method !== "GET") {
+    await ensureCsrfCookie(baseUrl);
+  }
 
   const url = new URL(`${baseUrl}${cleanPath}`, window.location.origin);
   if (query) {

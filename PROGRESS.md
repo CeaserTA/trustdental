@@ -1,7 +1,15 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part A (Phases 0–9) Complete — Ready for Frontend Sign-Off before Part B (Laravel Backend).**
+**Part B — Phase 10 (`phase-10-auth`) Complete.**
+
+### Phase 10 (`phase-10-auth`)
+- **Laravel 12 + MariaDB setup:** Created `backend/` with Laravel 12.75.0 and Laravel Sanctum 4.5.0 configured against local MariaDB (`trust_dental` and `trust_dental_test`, no SQLite), CORS with `supports_credentials = true`, stateful API middleware, and consistent JSON error envelopes under `/api/v1`.
+- **Migrations & Seeders:** Added clinic columns to `users` (`phone`, `role`, `is_active`, `last_login_at`, soft deletes), created `audit_logs` and `settings` tables, and seeded the four Ugandan demo staff accounts plus default Kampala clinic settings.
+- **Auth, Users, Settings & Audit Log API:** Implemented `AuthController` (login with 5-attempt `429` lockout, deactivated `403`, audit logging, logout, `/auth/me`, password change/forgot/reset), `UserController` (Admin CRUD, deactivate/activate with self-deactivation guard, password reset, `/users/dentists`), `SettingController` (Admin update, audited), and `AuditLogController` (Admin full view, Accountant financial-only view, Dentist/Receptionist `403`).
+- **Auditable trait & Policies:** Added `Auditable` model trait (recording `created`/`updated`/`deleted` changes excluding password/tokens) and `UserPolicy`, `SettingPolicy`, `AuditLogPolicy`.
+- **Frontend integration:** Updated `frontend/src/api/client.ts` to auto-fetch `/sanctum/csrf-cookie` before mutating requests for non-mocked modules, and removed `auth,users,audit,settings` from `frontend/.env.example` `VITE_MOCKED_MODULES`.
+- **Tests:** Added `backend/tests/Feature/AuthAndUsersTest.php` — 9/9 tests (59 assertions) passing against MariaDB `trust_dental_test`.
 
 ### Phase 9 (`phase-09-polish`)
 - Reconciled [docs/api-contract.md](docs/api-contract.md) with all implemented frontend modules and marked it **Version 1.0 (Frozen)**.
@@ -49,5 +57,4 @@
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- Wait for owner review and approval of Phase 3.
-- Phase 4: Clinical record screens (`phase-04-clinical`).
+- Phase 11: Patients & Appointments backend (`phase-11-patients-appointments`).
