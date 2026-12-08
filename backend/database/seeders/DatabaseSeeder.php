@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             SettingSeeder::class,
             PatientSeeder::class,
             AppointmentSeeder::class,
+            ClinicalSeeder::class,
         ]);
     }
 }

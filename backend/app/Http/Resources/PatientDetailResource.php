@@ -33,7 +33,13 @@ class PatientDetailResource extends PatientResource
             $base['dental_history'] = $this->dentalHistory
                 ? (new DentalHistoryResource($this->dentalHistory))->resolve($request)
                 : null;
-            $base['recent_visits'] = [];
+            $recentVisits = $this->visits()
+                ->with('dentist')
+                ->orderByDesc('visited_at')
+                ->limit(5)
+                ->get();
+            $base['recent_visits'] = VisitResource::collection($recentVisits)->resolve($request);
+            $base['last_visit_at'] = $recentVisits->first()?->visited_at?->toIso8601String();
         }
 
         return $base;

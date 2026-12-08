@@ -4,8 +4,11 @@ use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\PatientController;
+use App\Http\Controllers\Api\V1\PatientFileController;
 use App\Http\Controllers\Api\V1\SettingController;
+use App\Http\Controllers\Api\V1\TreatmentPlanController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\VisitController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -64,5 +67,23 @@ Route::prefix('v1')->group(function () {
         Route::get('/appointments/{appointment}', [AppointmentController::class, 'show']);
         Route::put('/appointments/{appointment}', [AppointmentController::class, 'update']);
         Route::patch('/appointments/{appointment}/status', [AppointmentController::class, 'updateStatus']);
+
+        // Clinical records: Visits, Treatment Plans, Patient Files (Accountant gets 403)
+        Route::get('/patients/{patient}/visits', [VisitController::class, 'index']);
+        Route::post('/patients/{patient}/visits', [VisitController::class, 'store']);
+        Route::get('/visits/{visit}', [VisitController::class, 'show']);
+        Route::put('/visits/{visit}', [VisitController::class, 'update']);
+
+        Route::get('/patients/{patient}/treatment-plans', [TreatmentPlanController::class, 'index']);
+        Route::post('/patients/{patient}/treatment-plans', [TreatmentPlanController::class, 'store']);
+        Route::put('/treatment-plans/{treatmentPlan}', [TreatmentPlanController::class, 'update']);
+        Route::post('/treatment-plans/{treatmentPlan}/items', [TreatmentPlanController::class, 'addItem']);
+        Route::patch('/treatment-plan-items/{item}/complete', [TreatmentPlanController::class, 'completeItem']);
+        Route::patch('/treatment-plan-items/{item}/cancel', [TreatmentPlanController::class, 'cancelItem']);
+
+        Route::get('/patients/{patient}/files', [PatientFileController::class, 'index']);
+        Route::post('/patients/{patient}/files', [PatientFileController::class, 'store']);
+        Route::get('/files/{file}/download', [PatientFileController::class, 'download']);
+        Route::delete('/files/{file}', [PatientFileController::class, 'destroy']);
     });
 });

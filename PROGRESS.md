@@ -1,7 +1,14 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part B — Phase 11 (`phase-11-patients-appointments`) Complete.**
+**Part B — Phase 12 (`phase-12-clinical`) Complete.**
+
+### Phase 12 (`phase-12-clinical`)
+- **Migrations & Models:** Added `visits`, `treatment_plans`, `treatment_plan_items`, and `patient_files` tables + `Auditable` models (`Visit`, `TreatmentPlan`, `TreatmentPlanItem`, `PatientFile`).
+- **Clinical API & Policies:** Implemented `VisitController`, `TreatmentPlanController` (completing an item attaches `visit_id`, marks billable, and syncs plan status), and `PatientFileController` (private `local` disk storage with randomized UUID filenames, MIME sniffing, 10 MB limit, Receptionist restricted to `document|consent|other`, authenticated download streaming with `AuditLog` entry).
+- **Privacy Enforcement:** Accountant receives `403 Forbidden` on all visits, treatment plans, and files endpoints.
+- **Seeders & Frontend switch:** Added `ClinicalSeeder` and removed `clinical` from `VITE_MOCKED_MODULES` in `frontend/.env.example`.
+- **Tests:** Added `ClinicalRecordsTest.php` verifying visits, treatment plan completion, role upload limits, private file auth, and download auditing on MariaDB.
 
 ### Phase 11 (`phase-11-patients-appointments`)
 - **Migrations & Concurrency-safe Numbering:** Added `sequences`, `patients`, `emergency_contacts`, `medical_histories`, `dental_histories`, and `appointments` tables on MariaDB plus `SequenceService` (`TD-000xxx` using `lockForUpdate()`).

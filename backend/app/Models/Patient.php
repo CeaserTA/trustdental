@@ -68,4 +68,19 @@ class Patient extends Model
     {
         return $this->hasMany(Appointment::class);
     }
+
+    public function visits(): HasMany
+    {
+        return $this->hasMany(Visit::class);
+    }
+
+    public function treatmentPlans(): HasMany
+    {
+        return $this->hasMany(TreatmentPlan::class);
+    }
+
+    public function files(): HasMany
+    {
+        return $this->hasMany(PatientFile::class);
+    }
 }
