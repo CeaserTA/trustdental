@@ -1,0 +1,170 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\Role;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\AppointmentResource;
+use App\Http\Resources\AuditLogResource;
+use App\Http\Resources\ExpenseResource;
+use App\Http\Resources\InvoiceResource;
+use App\Http\Resources\PaymentResource;
+use App\Models\Appointment;
+use App\Models\AuditLog;
+use App\Models\Expense;
+use App\Models\Invoice;
+use App\Models\Patient;
+use App\Models\Payment;
+use App\Models\TreatmentPlan;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class DashboardController extends Controller
+{
+    public function admin(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Admin, 403);
+
+        $today = now()->toDateString();
+        $monthStart = now()->startOfMonth()->toDateString();
+
+        $upcoming = Appointment::with(['patient', 'dentist'])
+            ->where('starts_at', '>=', now()->startOfDay())
+            ->where('starts_at', '<=', now()->addDays(2)->endOfDay())
+            ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
+            ->orderBy('starts_at')
+            ->limit(15)
+            ->get();
+
+        $recentActivity = AuditLog::with('user')
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'todays_appointments_count' => Appointment::whereDate('starts_at', $today)
+                    ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
+                    ->count(),
+                'todays_revenue' => (int) Payment::whereDate('paid_at', $today)->sum('amount'),
+                'outstanding_balances' => (int) Invoice::where('status', '!=', 'void')
+                    ->where('balance', '>', 0)
+                    ->sum('balance'),
+                'new_patients_this_month' => Patient::whereDate('created_at', '>=', $monthStart)->count(),
+                'upcoming_appointments' => AppointmentResource::collection($upcoming)->resolve($request),
+                'recent_activity' => AuditLogResource::collection($recentActivity)->resolve($request),
+            ],
+        ]);
+    }
+
+    public function dentist(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Dentist, 403);
+
+        $today = now()->toDateString();
+        $dentistId = $request->user()->id;
+
+        $queue = Appointment::with(['patient', 'dentist'])
+            ->where('dentist_id', $dentistId)
+            ->whereDate('starts_at', $today)
+            ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
+            ->orderBy('starts_at')
+            ->get();
+
+        $upcoming = Appointment::with(['patient', 'dentist'])
+            ->where('dentist_id', $dentistId)
+            ->where('starts_at', '>=', now()->startOfDay())
+            ->where('starts_at', '<=', now()->addDays(2)->endOfDay())
+            ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
+            ->orderBy('starts_at')
+            ->limit(15)
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'todays_queue_count' => $queue->count(),
+                'patients_waiting' => $queue->where('status', 'checked_in')->count(),
+                'in_progress_count' => $queue->where('status', 'in_progress')->count(),
+                'pending_treatment_plans' => TreatmentPlan::where('dentist_id', $dentistId)
+                    ->whereIn('status', ['proposed', 'accepted', 'in_progress'])
+                    ->count(),
+                'todays_queue' => AppointmentResource::collection($queue)->resolve($request),
+                'upcoming_appointments' => AppointmentResource::collection($upcoming)->resolve($request),
+            ],
+        ]);
+    }
+
+    public function receptionist(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Receptionist, 403);
+
+        $today = now()->toDateString();
+        $weekStart = now()->startOfWeek()->toDateString();
+
+        $todaysAppts = Appointment::with(['patient', 'dentist'])
+            ->whereDate('starts_at', $today)
+            ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
+            ->orderBy('starts_at')
+            ->get();
+
+        $upcoming = Appointment::with(['patient', 'dentist'])
+            ->where('starts_at', '>=', now()->startOfDay())
+            ->where('starts_at', '<=', now()->addDays(2)->endOfDay())
+            ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
+            ->orderBy('starts_at')
+            ->limit(15)
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'todays_appointments_count' => $todaysAppts->count(),
+                'checked_in_count' => $todaysAppts->where('status', 'checked_in')->count(),
+                'awaiting_payment_count' => Invoice::where('status', '!=', 'void')
+                    ->where('balance', '>', 0)
+                    ->count(),
+                'new_patients_this_week' => Patient::whereDate('created_at', '>=', $weekStart)->count(),
+                'todays_appointments' => AppointmentResource::collection($todaysAppts)->resolve($request),
+                'upcoming_appointments' => AppointmentResource::collection($upcoming)->resolve($request),
+            ],
+        ]);
+    }
+
+    public function accountant(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Accountant, 403);
+
+        $today = now()->toDateString();
+        $monthStart = now()->startOfMonth()->toDateString();
+
+        $recentPayments = Payment::with('receivedBy')
+            ->orderByDesc('paid_at')
+            ->limit(10)
+            ->get();
+
+        $recentExpenses = Expense::with(['category', 'recordedBy'])
+            ->orderByDesc('expense_date')
+            ->limit(10)
+            ->get();
+
+        $openInvoices = Invoice::with(['patient', 'items', 'payments.receivedBy'])
+            ->where('status', '!=', 'void')
+            ->where('balance', '>', 0)
+            ->orderByDesc('balance')
+            ->limit(10)
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'todays_income' => (int) Payment::whereDate('paid_at', $today)->sum('amount'),
+                'this_months_income' => (int) Payment::whereDate('paid_at', '>=', $monthStart)->sum('amount'),
+                'this_months_expenses' => (int) Expense::whereDate('expense_date', '>=', $monthStart)->sum('amount'),
+                'outstanding_balances' => (int) Invoice::where('status', '!=', 'void')
+                    ->where('balance', '>', 0)
+                    ->sum('balance'),
+                'open_invoices' => InvoiceResource::collection($openInvoices)->resolve($request),
+                'recent_payments' => PaymentResource::collection($recentPayments)->resolve($request),
+                'recent_expenses' => ExpenseResource::collection($recentExpenses)->resolve($request),
+            ],
+        ]);
+    }
+}

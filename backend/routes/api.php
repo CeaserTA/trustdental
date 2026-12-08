@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\PatientController;
@@ -127,5 +128,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/outstanding-balances', [ReportController::class, 'outstandingBalances']);
         Route::get('/reports/expenses-by-category', [ReportController::class, 'expensesByCategory']);
         Route::get('/reports/daily-cash-summary', [ReportController::class, 'dailyCashSummary']);
+
+        // Role-specific dashboards
+        Route::get('/dashboards/admin', [DashboardController::class, 'admin']);
+        Route::get('/dashboards/dentist', [DashboardController::class, 'dentist']);
+        Route::get('/dashboards/receptionist', [DashboardController::class, 'receptionist']);
+        Route::get('/dashboards/accountant', [DashboardController::class, 'accountant']);
     });
 });

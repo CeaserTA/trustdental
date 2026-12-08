@@ -36,6 +36,7 @@ class Patient extends Model
         return [
             'date_of_birth' => 'date:Y-m-d',
             'sms_opt_out' => 'boolean',
+            'national_id' => 'encrypted',
         ];
     }
 

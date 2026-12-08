@@ -1,7 +1,13 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part B — Phase 13 (`phase-13-billing`) Complete.**
+**Part B — Phase 14 (`phase-14-hardening-backups`) Complete.**
+
+### Phase 14 (`phase-14-hardening-backups`)
+- **Role-specific Dashboards API:** Added `DashboardController` (`/dashboards/admin`, `/dashboards/dentist`, `/dashboards/receptionist`, `/dashboards/accountant`) with strict role isolation (`403` on cross-role access) and zero clinical data on Accountant's dashboard.
+- **Security Hardening:** Added Laravel `encrypted` cast on `Patient.national_id` (AES-256-CBC at rest in MariaDB) and global `SecurityHeadersMiddleware` (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS over HTTPS).
+- **Automated Backups:** Implemented `php artisan clinic:backup --keep=14` (MariaDB dump + private patient files ZIP archive + retention pruning + `AuditLog` entry), scheduled daily at `02:00 EAT` in `backend/routes/console.php`, and documented restore steps in [docs/backup-and-restore.md](docs/backup-and-restore.md).
+- **Frontend switch & Tests:** Removed `dashboards` from `VITE_MOCKED_MODULES` in `frontend/.env.example` (only `sms` remains) and added `DashboardsAndHardeningTest.php`.
 
 ### Phase 13 (`phase-13-billing`)
 - **Migrations & Models (Whole-shilling integer money):** Added `services`, `insurance_providers`, `patient_insurances`, `invoices`, `invoice_items`, `payments`, `expense_categories`, and `expenses` tables + `Auditable` financial models (`$isFinancialAudit = true`).
