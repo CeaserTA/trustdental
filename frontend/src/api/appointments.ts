@@ -1,13 +1,35 @@
 import { apiRequest } from "@/api/client";
-import type { Appointment, PaginatedResponse } from "@/api/types";
+import type {
+  Appointment,
+  AppointmentStatus,
+  PaginatedResponse,
+  SingleResponse,
+} from "@/api/types";
 
 export interface AppointmentListParams {
   page?: number;
   per_page?: number;
   date?: string;
+  from?: string;
+  to?: string;
   dentist_id?: number;
+  patient_id?: number;
   status?: string;
   search?: string;
+}
+
+export interface DentistOption {
+  id: number;
+  name: string;
+}
+
+export interface AppointmentUpsertPayload {
+  patient_id: number;
+  dentist_id: number;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
+  notes?: string | null;
 }
 
 export const appointmentsApi = {
@@ -16,6 +38,33 @@ export const appointmentsApi = {
       method: "GET",
       module: "appointments",
       query: { ...params },
+    });
+  },
+  dentists() {
+    return apiRequest<{ data: DentistOption[] }>("/dentists", {
+      method: "GET",
+      module: "appointments",
+    });
+  },
+  create(payload: AppointmentUpsertPayload) {
+    return apiRequest<SingleResponse<Appointment>>("/appointments", {
+      method: "POST",
+      module: "appointments",
+      body: payload,
+    });
+  },
+  update(id: number, payload: AppointmentUpsertPayload) {
+    return apiRequest<SingleResponse<Appointment>>(`/appointments/${id}`, {
+      method: "PUT",
+      module: "appointments",
+      body: payload,
+    });
+  },
+  updateStatus(id: number, status: AppointmentStatus, notes?: string) {
+    return apiRequest<SingleResponse<Appointment>>(`/appointments/${id}/status`, {
+      method: "PATCH",
+      module: "appointments",
+      body: { status, notes },
     });
   },
 };

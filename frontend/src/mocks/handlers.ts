@@ -1,5 +1,7 @@
 import { http, HttpResponse } from "msw";
-import { formatPhoneUG } from "@/lib/formatters";
+import type { AppointmentStatus } from "@/api/types";
+import { findDentistConflict, findNextFreeSlot } from "@/lib/appointment-utils";
+import { formatPhoneUG, formatTime } from "@/lib/formatters";
 import { normalizePhoneDigits } from "@/lib/patient-schemas";
 import { can, type Role } from "@/lib/permissions";
 import { loadMockDb, resetMockDb, saveMockDb, stripPassword } from "@/mocks/db";
@@ -974,8 +976,18 @@ export const handlers = [
   }),
 
   /* ------------------------------------------------------------------------ */
-  /* Appointments                                                             */
+  /* Appointments & Dentists                                                  */
   /* ------------------------------------------------------------------------ */
+  http.get("/api/v1/dentists", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const db = loadMockDb();
+    const dentists = db.users
+      .filter((u) => u.role === "dentist" && u.is_active)
+      .map((u) => ({ id: u.id, name: u.name }));
+    return HttpResponse.json({ data: dentists });
+  }),
+
   http.get("/api/v1/appointments", ({ request }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
@@ -983,14 +995,47 @@ export const handlers = [
 
     const url = new URL(request.url);
     const status = url.searchParams.get("status");
+    const date = url.searchParams.get("date");
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    const dentistId = url.searchParams.get("dentist_id");
+    const patientId = url.searchParams.get("patient_id");
+    const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
     const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
-    const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
+    const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get("per_page") ?? 50)));
 
     const db = loadMockDb();
     let list = [...db.appointments];
+
     if (status && status !== "all") {
       list = list.filter((a) => a.status === status);
     }
+    if (date) {
+      list = list.filter((a) => a.starts_at.slice(0, 10) === date);
+    }
+    if (from) {
+      list = list.filter((a) => a.starts_at.slice(0, 10) >= from);
+    }
+    if (to) {
+      list = list.filter((a) => a.starts_at.slice(0, 10) <= to);
+    }
+    if (dentistId && dentistId !== "all") {
+      list = list.filter((a) => a.dentist_id === Number(dentistId));
+    }
+    if (patientId) {
+      list = list.filter((a) => a.patient_id === Number(patientId));
+    }
+    if (search) {
+      list = list.filter(
+        (a) =>
+          a.patient_name.toLowerCase().includes(search) ||
+          a.patient_number.toLowerCase().includes(search) ||
+          a.dentist_name.toLowerCase().includes(search) ||
+          a.reason.toLowerCase().includes(search)
+      );
+    }
+
+    list.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
 
     const total = list.length;
     const start = (page - 1) * perPage;
@@ -1004,6 +1049,196 @@ export const handlers = [
         last_page: Math.max(1, Math.ceil(total / perPage)),
       },
     });
+  }),
+
+  http.post("/api/v1/appointments", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "appointments.create")) return forbidden();
+
+    const body = (await request.json()) as {
+      patient_id?: number;
+      dentist_id?: number;
+      starts_at?: string;
+      ends_at?: string;
+      reason?: string;
+      notes?: string | null;
+    };
+
+    const db = loadMockDb();
+    const patient = db.patients.find((p) => p.id === Number(body.patient_id));
+    const dentist = db.users.find(
+      (u) => u.id === Number(body.dentist_id) && u.role === "dentist" && u.is_active
+    );
+
+    const errors: Record<string, string[]> = {};
+    if (!patient) errors.patient_id = ["Select a valid patient."];
+    if (!dentist) errors.dentist_id = ["Select an active dentist."];
+    if (!body.starts_at || !body.ends_at) errors.starts_at = ["Select a valid date and time."];
+    if (!body.reason?.trim()) errors.reason = ["Enter the reason for the appointment."];
+
+    if (Object.keys(errors).length > 0) {
+      return HttpResponse.json(
+        { message: "Please fix the highlighted fields.", errors },
+        { status: 422 }
+      );
+    }
+
+    const durationMins = Math.max(
+      15,
+      Math.round(
+        (new Date(body.ends_at!).getTime() - new Date(body.starts_at!).getTime()) / 60_000
+      )
+    );
+    const conflict = findDentistConflict(db.appointments, dentist!.id, body.starts_at!, body.ends_at!);
+    if (conflict) {
+      const nextSlot = findNextFreeSlot(db.appointments, dentist!.id, body.starts_at!, durationMins);
+      return HttpResponse.json(
+        {
+          message: `${dentist!.name} already has an appointment with ${conflict.patient_name} from ${formatTime(conflict.starts_at)} to ${formatTime(conflict.ends_at)}.`,
+          errors: { starts_at: ["Selected time overlaps with an existing booking."] },
+          ...(nextSlot ? { next_free_slot: nextSlot } : {}),
+        },
+        { status: 409 }
+      );
+    }
+
+    const nextId = Math.max(500, ...db.appointments.map((a) => a.id)) + 1;
+    const created = {
+      id: nextId,
+      patient_id: patient!.id,
+      patient_name: patient!.full_name,
+      patient_number: patient!.patient_number,
+      dentist_id: dentist!.id,
+      dentist_name: dentist!.name,
+      starts_at: body.starts_at!,
+      ends_at: body.ends_at!,
+      status: "scheduled" as AppointmentStatus,
+      reason: body.reason!.trim(),
+      notes: body.notes?.trim() || null,
+      created_by: user.id,
+    };
+
+    db.appointments.push(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.put("/api/v1/appointments/:id", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+
+    const db = loadMockDb();
+    const id = Number(params.id);
+    const appt = db.appointments.find((a) => a.id === id);
+    if (!appt) {
+      return HttpResponse.json({ message: "Appointment not found." }, { status: 404 });
+    }
+
+    const canEdit =
+      can(user.role, "appointments.edit_all") ||
+      (can(user.role, "appointments.edit_own") && appt.dentist_id === user.id);
+    if (!canEdit) {
+      return forbidden("You do not have permission to edit this appointment.");
+    }
+
+    const body = (await request.json()) as {
+      patient_id?: number;
+      dentist_id?: number;
+      starts_at?: string;
+      ends_at?: string;
+      reason?: string;
+      notes?: string | null;
+    };
+
+    const patient = db.patients.find((p) => p.id === Number(body.patient_id ?? appt.patient_id));
+    const dentist = db.users.find(
+      (u) => u.id === Number(body.dentist_id ?? appt.dentist_id) && u.role === "dentist"
+    );
+    if (!patient || !dentist || !body.starts_at || !body.ends_at || !body.reason?.trim()) {
+      return HttpResponse.json(
+        { message: "Please complete all required appointment fields." },
+        { status: 422 }
+      );
+    }
+
+    const durationMins = Math.max(
+      15,
+      Math.round(
+        (new Date(body.ends_at).getTime() - new Date(body.starts_at).getTime()) / 60_000
+      )
+    );
+    const conflict = findDentistConflict(db.appointments, dentist.id, body.starts_at, body.ends_at, id);
+    if (conflict) {
+      const nextSlot = findNextFreeSlot(
+        db.appointments,
+        dentist.id,
+        body.starts_at,
+        durationMins,
+        id
+      );
+      return HttpResponse.json(
+        {
+          message: `${dentist.name} already has an appointment with ${conflict.patient_name} from ${formatTime(conflict.starts_at)} to ${formatTime(conflict.ends_at)}.`,
+          errors: { starts_at: ["Selected time overlaps with an existing booking."] },
+          ...(nextSlot ? { next_free_slot: nextSlot } : {}),
+        },
+        { status: 409 }
+      );
+    }
+
+    appt.patient_id = patient.id;
+    appt.patient_name = patient.full_name;
+    appt.patient_number = patient.patient_number;
+    appt.dentist_id = dentist.id;
+    appt.dentist_name = dentist.name;
+    appt.starts_at = body.starts_at;
+    appt.ends_at = body.ends_at;
+    appt.reason = body.reason.trim();
+    appt.notes = body.notes?.trim() || null;
+
+    saveMockDb(db);
+    return HttpResponse.json({ data: appt });
+  }),
+
+  http.patch("/api/v1/appointments/:id/status", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+
+    const db = loadMockDb();
+    const id = Number(params.id);
+    const appt = db.appointments.find((a) => a.id === id);
+    if (!appt) {
+      return HttpResponse.json({ message: "Appointment not found." }, { status: 404 });
+    }
+
+    const canEdit =
+      can(user.role, "appointments.edit_all") ||
+      (can(user.role, "appointments.edit_own") && appt.dentist_id === user.id);
+    if (!canEdit) {
+      return forbidden("You do not have permission to update this appointment's status.");
+    }
+
+    const body = (await request.json()) as { status?: AppointmentStatus; notes?: string };
+    const allowed: AppointmentStatus[] = [
+      "scheduled",
+      "confirmed",
+      "checked_in",
+      "in_progress",
+      "completed",
+      "cancelled",
+      "no_show",
+    ];
+    if (!body.status || !allowed.includes(body.status)) {
+      return HttpResponse.json({ message: "Invalid appointment status." }, { status: 422 });
+    }
+
+    appt.status = body.status;
+    if (body.notes !== undefined) {
+      appt.notes = body.notes || null;
+    }
+    saveMockDb(db);
+    return HttpResponse.json({ data: appt });
   }),
 
   /* ------------------------------------------------------------------------ */
