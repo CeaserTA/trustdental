@@ -1,25 +1,26 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Phase 2: Patient screens (Golden Screens)** — Complete (awaiting owner approval before Phase 3).
+**Phase 3: Appointment screens** — Complete (awaiting owner approval before Phase 4).
 
 ## Completed
 
 ### Phase 0 (`phase-00-setup`)
-- Initialized repository layout, Vite + React + TypeScript + Tailwind + shadcn/ui theme from `DESIGN.md`, shared UI components, formatters, `can(role, action)` permission matrix, responsive app shell, `docs/api-contract.md`, MSW Ugandan demo mocks, and `/styleguide` gate.
+- Repo setup, Vite + React + TypeScript + Tailwind + shadcn/ui theme from `DESIGN.md`, shared UI components, formatters, `can(role, action)` permission matrix, app shell, `docs/api-contract.md`, MSW Ugandan demo mocks, and `/styleguide` gate.
 
 ### Phase 1 (`phase-01-auth`)
-- Built `/login`, `/forgot-password`, `/reset-password`, `ChangePasswordModal`, `SessionTimeoutWarning`, role-filtered route guards + `"You do not have access"` page, Admin `/users` management module, and mock security rules (deactivated user `403`, 5-attempt lockout `429`).
+- `/login`, `/forgot-password`, `/reset-password`, `ChangePasswordModal`, `SessionTimeoutWarning`, role-filtered route guards + `"You do not have access"`, Admin `/users` management module, and mock security rules (deactivated user `403`, 5-attempt lockout `429`).
 
 ### Phase 2 (`phase-02-patients`)
-- **Patients list (`/patients` — Golden Screen #1):** Search by name/phone/`TD-` number, Balance & Last visit filters, sortable & paginated dense table (12 seeded Ugandan patients), global top-bar search jumping straight to `/patients/:id`, and role-gated `Register patient` button.
-- **Register & Edit Patient modal:** Fast registration with only essential fields required (`Surname`, `First name`, `Phone`, `Date of birth`, `Gender`), optional demographics/contact fields, and live duplicate warning (matching phone or similar name) with direct links to existing records.
-- **Patient hub (`/patients/:id` — Golden Screen #2):** Header card with `TD-` badge, demographics, `Print registration summary`, red clinical alert strip highlighting allergies and chronic conditions, and Section 4 tabs (`Overview`, `Medical History`, `Treatment Plans`, `Visits`, `Files`, `Billing`, `Messages`).
-- **Overview & History:** Personal details, Emergency contacts (add, edit, remove with confirmation), Recent visits, Outstanding balance card, Upcoming appointments, and Medical & Dental history forms (editable by Admin/Dentist, read-only for Receptionist).
-- **Accountant privacy boundary:** Strictly limited to demographics, billing, and messages — no clinical alert strip, no emergency contacts, no medical/dental history, no visits/plans/files tabs (enforced in both UI and MSW mock API).
-- **Printable registration summary:** Clean A4 `@media print` summary hiding sidebar/topbar.
-- **Tests:** Added patient schema & duplicate normalization tests (5 test files, 21/21 Vitest tests passing).
+- Golden Screens `/patients` and `/patients/:id`, fast registration with live duplicate warning, emergency contacts CRUD, medical & dental history forms, Accountant clinical privacy boundary, and printable registration summary.
+
+### Phase 3 (`phase-03-appointments`)
+- **Appointments page (`/appointments`):** Four integrated views — **Week View** (Mon–Sat `08:00–16:00`, Today column highlight, lunch break row, status legend, dentist filter), **Day View** (per-dentist columns), **List View** (Today/Upcoming/All + dentist, status & search filters + one-click `Check in`), and **Dentist's Today's Queue** (ordered patient queue with one-click `Check in`, `Start visit`, `Complete`).
+- **Booking, rescheduling & conflict detection:** `AppointmentFormModal` (patient picker, dentist select, date/time/duration) enforcing dentist overlap checks (`409 Conflict`) in MSW with clear conflict details and a one-click `Use suggested slot` action (skipping clinic lunch `12:30–13:30`).
+- **Status workflow:** `AppointmentDetailModal` with one-click transitions (`Confirm`, `Check in`, `Start visit`, `Complete`, `No-show`, `Cancel` with confirmation dialog) obeying Admin/Receptionist vs Dentist own-appointment permissions.
+- **Patient hub integration:** Added `Appointments` tab and pre-filled `Book appointment` modal to `/patients/:id`.
+- **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- Wait for owner review and Golden Screen approval of Phase 2.
-- Phase 3: Appointment screens (`phase-03-appointments`).
+- Wait for owner review and approval of Phase 3.
+- Phase 4: Clinical record screens (`phase-04-clinical`).

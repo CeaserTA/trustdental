@@ -11,7 +11,7 @@ import {
   Printer,
   Trash2,
 } from "lucide-react";
-import { patientsApi, type EmergencyContact } from "@/api";
+import { appointmentsApi, patientsApi, type Appointment, type EmergencyContact } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { calculateAge, formatDate, formatTime, formatUGX } from "@/lib/formatters";
@@ -20,8 +20,11 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DataTable, type TableColumn } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { AppointmentDetailModal } from "@/components/appointments/appointment-detail-modal";
+import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
 import { EmergencyContactModal } from "@/components/patients/emergency-contact-modal";
 import { PatientFormModal } from "@/components/patients/patient-form-modal";
 import { PatientHistoryTab } from "@/components/patients/patient-history-tab";
@@ -58,6 +61,9 @@ export function PatientDetailPage() {
   const [contactModalOpen, setContactModalOpen] = React.useState(false);
   const [editingContact, setEditingContact] = React.useState<EmergencyContact | null>(null);
   const [deletingContact, setDeletingContact] = React.useState<EmergencyContact | null>(null);
+  const [bookApptOpen, setBookApptOpen] = React.useState(false);
+  const [editingAppt, setEditingAppt] = React.useState<Appointment | null>(null);
+  const [selectedAppt, setSelectedAppt] = React.useState<Appointment | null>(null);
 
   const canEditPatient = can(user?.role, "patients.edit");
   const canViewClinical = can(user?.role, "clinical.history.view");
@@ -70,6 +76,12 @@ export function PatientDetailPage() {
     queryKey: ["patients", patientId],
     queryFn: () => patientsApi.get(patientId),
     enabled: Number.isFinite(patientId) && patientId > 0,
+  });
+
+  const patientApptsQuery = useQuery({
+    queryKey: ["appointments", "patient", patientId],
+    queryFn: () => appointmentsApi.list({ patient_id: patientId, per_page: 50 }),
+    enabled: Number.isFinite(patientId) && patientId > 0 && activeTab === "appointments",
   });
 
   const deleteContactMutation = useMutation({
@@ -173,11 +185,15 @@ export function PatientDetailPage() {
 
             <div className="flex flex-wrap items-center gap-sm">
               {canCreateAppointment ? (
-                <Button variant="secondary" asChild>
-                  <Link to="/appointments">
-                    <Calendar className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Book appointment</span>
-                  </Link>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setEditingAppt(null);
+                    setBookApptOpen(true);
+                  }}
+                >
+                  <Calendar className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Book appointment</span>
                 </Button>
               ) : null}
               {canCreateVisit ? (
@@ -216,6 +232,7 @@ export function PatientDetailPage() {
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="-mx-xl px-xl">
               <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="appointments">Appointments</TabsTrigger>
               {canViewClinical ? <TabsTrigger value="medical">Medical History</TabsTrigger> : null}
               {canViewClinical ? <TabsTrigger value="plans">Treatment Plans</TabsTrigger> : null}
               {canViewClinical ? <TabsTrigger value="visits">Visits</TabsTrigger> : null}
@@ -493,6 +510,91 @@ export function PatientDetailPage() {
           </section>
         ) : null}
 
+        {activeTab === "appointments" ? (
+          <div className="flex flex-col gap-md">
+            <div className="flex items-center justify-between gap-md">
+              <h3 className="font-title text-section-title text-text-primary">
+                Patient appointments
+              </h3>
+              {canCreateAppointment ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditingAppt(null);
+                    setBookApptOpen(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Book appointment</span>
+                </Button>
+              ) : null}
+            </div>
+            <DataTable<Appointment>
+              columns={
+                [
+                  {
+                    key: "date",
+                    header: "Date & Time",
+                    className: "whitespace-nowrap",
+                    render: (row) => (
+                      <span className="font-body text-body-medium tabular-nums text-text-primary">
+                        {formatDate(row.starts_at)} · {formatTime(row.starts_at)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "dentist",
+                    header: "Dentist",
+                    className: "whitespace-nowrap",
+                    render: (row) => (
+                      <span className="font-body text-body-md text-text-secondary">
+                        {row.dentist_name}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "reason",
+                    header: "Reason",
+                    render: (row) => (
+                      <span className="font-body text-body-md text-text-primary">{row.reason}</span>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    className: "whitespace-nowrap",
+                    render: (row) => (
+                      <Badge variant={appointmentBadgeVariant(row.status)}>
+                        {appointmentStatusLabel(row.status)}
+                      </Badge>
+                    ),
+                  },
+                  {
+                    key: "action",
+                    header: "Action",
+                    align: "right",
+                    className: "whitespace-nowrap",
+                    render: (row) => (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setSelectedAppt(row)}
+                      >
+                        Details
+                      </Button>
+                    ),
+                  },
+                ] satisfies TableColumn<Appointment>[]
+              }
+              data={patientApptsQuery.data?.data ?? []}
+              rowKey={(r) => r.id}
+              dense
+              emptyTitle="No appointments yet"
+              emptyDescription="Book an appointment for this patient to schedule their next visit."
+            />
+          </div>
+        ) : null}
+
         {activeTab === "medical" && canViewClinical ? (
           <PatientHistoryTab
             patientId={patient.id}
@@ -658,6 +760,29 @@ export function PatientDetailPage() {
         isLoading={deleteContactMutation.isPending}
         onConfirm={() => {
           if (deletingContact) deleteContactMutation.mutate(deletingContact.id);
+        }}
+      />
+
+      <AppointmentFormModal
+        open={bookApptOpen}
+        onOpenChange={(open) => {
+          setBookApptOpen(open);
+          if (!open) setEditingAppt(null);
+        }}
+        appointment={editingAppt}
+        lockedPatient={{
+          id: patient.id,
+          full_name: patient.full_name,
+          patient_number: patient.patient_number,
+        }}
+      />
+
+      <AppointmentDetailModal
+        appointment={selectedAppt}
+        onClose={() => setSelectedAppt(null)}
+        onReschedule={(appt) => {
+          setEditingAppt(appt);
+          setBookApptOpen(true);
         }}
       />
     </div>

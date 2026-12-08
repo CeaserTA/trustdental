@@ -8,6 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
 import { AccessDeniedPage, ModulePlaceholderPage } from "@/pages/module-placeholder-page";
+import { AppointmentsPage } from "@/pages/appointments-page";
 import { PatientDetailPage } from "@/pages/patient-detail-page";
 import { PatientsPage } from "@/pages/patients-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
@@ -101,11 +102,7 @@ export function App() {
                   path="/appointments"
                   element={
                     <RequirePermission action="appointments.view">
-                      <ModulePlaceholderPage
-                        title="Appointments"
-                        phase="Phase 3"
-                        description="Clinic schedule, dentist calendar views, conflict detection, and check-in workflow."
-                      />
+                      <AppointmentsPage />
                     </RequirePermission>
                   }
                 />
