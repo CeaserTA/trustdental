@@ -1,22 +1,16 @@
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { LogIn, UserCheck } from "lucide-react";
-import { ApiError } from "@/api";
+import { AlertCircle, LogIn, UserCheck } from "lucide-react";
+import { hasAnyMockedModule } from "@/api";
 import { useAuth } from "@/context/auth-context";
+import { getPlainErrorMessage } from "@/lib/api-errors";
+import { loginSchema, type LoginFormValues } from "@/lib/auth-schemas";
 import { DEMO_PASSWORD } from "@/mocks/db";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-
-const loginSchema = z.object({
-  email: z.string().email("Enter a valid staff email address."),
-  password: z.string().min(1, "Enter your password."),
-});
-
-type LoginFormValues = z.infer<typeof loginSchema>;
 
 const DEMO_ACCOUNTS = [
   { role: "Admin", name: "Kigozi David", email: "admin@trustdental.ug" },
@@ -28,7 +22,11 @@ const DEMO_ACCOUNTS = [
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [serverError, setServerError] = React.useState<string | null>(null);
+
+  const fromPath = (location.state as { from?: string } | null)?.from || "/";
+  const timedOut = new URLSearchParams(location.search).get("reason") === "timeout";
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -42,13 +40,9 @@ export function LoginPage() {
     setServerError(null);
     try {
       await login(values.email, values.password);
-      navigate("/", { replace: true });
+      navigate(fromPath, { replace: true });
     } catch (err) {
-      if (err instanceof ApiError) {
-        setServerError(err.message);
-      } else {
-        setServerError("Unable to sign in right now. Please try again.");
-      }
+      setServerError(getPlainErrorMessage(err, "Unable to sign in right now. Please try again."));
     }
   };
 
@@ -81,12 +75,23 @@ export function LoginPage() {
           </div>
         </header>
 
+        {timedOut && !serverError ? (
+          <div
+            role="status"
+            className="mb-lg flex items-start gap-sm rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>You were signed out after a period of inactivity. Sign in again to continue.</span>
+          </div>
+        ) : null}
+
         {serverError ? (
           <div
             role="alert"
-            className="mb-lg rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
+            className="mb-lg flex items-start gap-sm rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
           >
-            {serverError}
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>{serverError}</span>
           </div>
         ) : null}
 
@@ -112,6 +117,14 @@ export function LoginPage() {
             htmlFor="login-password"
             required
             error={form.formState.errors.password?.message}
+            action={
+              <Link
+                to="/forgot-password"
+                className="font-label text-label-sm text-primary hover:text-primary-hover hover:underline"
+              >
+                Forgot password?
+              </Link>
+            }
           >
             <Input
               id="login-password"
@@ -129,40 +142,41 @@ export function LoginPage() {
           </Button>
         </form>
 
-        {/* Mock-mode demo role switcher for Phase 0 testing */}
-        <section className="mt-xl border-t border-border pt-lg">
-          <p className="mb-sm font-label text-label-sm text-text-secondary">
-            Demo accounts (mock mode · password: <span className="tabular-nums">{DEMO_PASSWORD}</span>)
-          </p>
-          <div className="grid grid-cols-2 gap-sm">
-            {DEMO_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.email}
-                type="button"
-                onClick={() => quickFill(acct.email)}
-                className="flex items-center gap-xs rounded border border-border bg-background px-md py-sm text-left transition-colors duration-state-change hover:bg-surface-subtle"
-              >
-                <UserCheck
-                  className="h-4 w-4 shrink-0 text-text-secondary"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate font-label text-label-sm text-text-primary">
-                    {acct.role}
-                  </span>
-                  <span className="truncate font-caption text-caption text-text-secondary">
-                    {acct.name}
-                  </span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
+        {hasAnyMockedModule() ? (
+          <section className="mt-xl border-t border-border pt-lg">
+            <p className="mb-sm font-label text-label-sm text-text-secondary">
+              Demo accounts (mock mode · password: <span className="tabular-nums">{DEMO_PASSWORD}</span>)
+            </p>
+            <div className="grid grid-cols-2 gap-sm">
+              {DEMO_ACCOUNTS.map((acct) => (
+                <button
+                  key={acct.email}
+                  type="button"
+                  onClick={() => quickFill(acct.email)}
+                  className="flex items-center gap-xs rounded border border-border bg-background px-md py-sm text-left transition-colors duration-state-change hover:bg-surface-subtle"
+                >
+                  <UserCheck
+                    className="h-4 w-4 shrink-0 text-text-secondary"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <div className="flex min-w-0 flex-col">
+                    <span className="truncate font-label text-label-sm text-text-primary">
+                      {acct.role}
+                    </span>
+                    <span className="truncate font-caption text-caption text-text-secondary">
+                      {acct.name}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <footer className="mt-xl flex items-center justify-between border-t border-border pt-lg text-text-secondary">
           <span className="font-caption text-caption">Trust Dental Clinic — Kololo, Kampala</span>
-          <span className="font-caption text-caption">Phase 0</span>
+          <span className="font-caption text-caption">v1.0</span>
         </footer>
       </div>
     </main>

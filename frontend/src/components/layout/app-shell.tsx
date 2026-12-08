@@ -5,6 +5,7 @@ import {
   BarChart3,
   Calendar,
   ChevronDown,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   type LucideIcon,
@@ -23,6 +24,8 @@ import { useAuth } from "@/context/auth-context";
 import { can, ROLE_LABELS, type PermissionAction } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { SearchInput } from "@/components/ui/search-input";
+import { ChangePasswordModal } from "@/components/auth/change-password-modal";
+import { SessionTimeoutWarning } from "@/components/auth/session-timeout-warning";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +70,7 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = React.useState(false);
   const [globalSearch, setGlobalSearch] = React.useState("");
   const [searchFocused, setSearchFocused] = React.useState(false);
 
@@ -271,6 +275,10 @@ export function AppShell() {
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setChangePasswordOpen(true)}>
+                    <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Change password</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => navigate("/styleguide")}>
                     <Palette className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
                     <span>Style guide</span>
@@ -291,6 +299,9 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+
+      <ChangePasswordModal open={changePasswordOpen} onOpenChange={setChangePasswordOpen} />
+      <SessionTimeoutWarning />
     </div>
   );
 }

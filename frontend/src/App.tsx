@@ -1,13 +1,16 @@
 import * as React from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import { can, type PermissionAction } from "@/lib/permissions";
 import { AppShell } from "@/components/layout/app-shell";
 import { ToastProvider } from "@/components/ui/toast";
+import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
 import { AccessDeniedPage, ModulePlaceholderPage } from "@/pages/module-placeholder-page";
+import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { StyleguidePage } from "@/pages/styleguide-page";
+import { UsersPage } from "@/pages/users-page";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,6 +23,8 @@ const queryClient = new QueryClient({
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
+  const location = useLocation();
+
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -28,7 +33,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
     );
   }
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
   return <>{children}</>;
 }
@@ -55,6 +60,8 @@ export function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route
                 element={
                   <RequireAuth>
@@ -136,11 +143,7 @@ export function App() {
                   path="/users"
                   element={
                     <RequirePermission action="users.manage">
-                      <ModulePlaceholderPage
-                        title="Users"
-                        phase="Phase 1"
-                        description="Staff accounts, role assignments, deactivation, and password resets."
-                      />
+                      <UsersPage />
                     </RequirePermission>
                   }
                 />
