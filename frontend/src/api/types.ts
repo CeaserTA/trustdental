@@ -233,6 +233,25 @@ export interface Payment {
   notes: string | null;
 }
 
+export interface InsuranceProvider {
+  id: number;
+  name: string;
+  contact: string;
+  notes: string | null;
+  is_active: boolean;
+}
+
+export interface PatientInsurance {
+  id: number;
+  patient_id: number;
+  insurance_provider_id: number;
+  provider_name: string;
+  member_number: string;
+  policy_number: string | null;
+  coverage_notes: string | null;
+  is_active: boolean;
+}
+
 export interface Invoice {
   id: number;
   invoice_number: string;
@@ -246,10 +265,12 @@ export interface Invoice {
   discount_amount: number;
   discount_reason: string | null;
   insurance_amount: number;
+  insurance_provider_name?: string | null;
   total: number;
   amount_paid: number;
   balance: number;
   status: InvoiceStatus;
+  void_reason?: string | null;
   items: InvoiceItem[];
   payments: Payment[];
 }

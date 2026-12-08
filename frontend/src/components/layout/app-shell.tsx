@@ -85,7 +85,9 @@ export function AppShell() {
 
   const pageTitle = location.pathname.startsWith("/patients/")
     ? "Patient record"
-    : ROUTE_TITLES[location.pathname] ?? "Trust Dental";
+    : location.pathname.startsWith("/billing/invoices/")
+      ? "Billing"
+      : ROUTE_TITLES[location.pathname] ?? "Trust Dental";
 
   const searchQuery = useQuery({
     queryKey: ["patients", "global-search", globalSearch],

@@ -9,6 +9,8 @@ import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
 import { AccessDeniedPage, ModulePlaceholderPage } from "@/pages/module-placeholder-page";
 import { AppointmentsPage } from "@/pages/appointments-page";
+import { BillingPage } from "@/pages/billing-page";
+import { InvoiceDetailPage } from "@/pages/invoice-detail-page";
 import { PatientDetailPage } from "@/pages/patient-detail-page";
 import { PatientsPage } from "@/pages/patients-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
@@ -110,11 +112,15 @@ export function App() {
                   path="/billing"
                   element={
                     <RequirePermission action="billing.view">
-                      <ModulePlaceholderPage
-                        title="Billing"
-                        phase="Phase 5"
-                        description="Invoices, discounts, insurance portions, payments, and printable receipts."
-                      />
+                      <BillingPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/billing/invoices/:id"
+                  element={
+                    <RequirePermission action="billing.view">
+                      <InvoiceDetailPage />
                     </RequirePermission>
                   }
                 />

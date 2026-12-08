@@ -1,6 +1,16 @@
 import { http, HttpResponse } from "msw";
-import type { AppointmentStatus, FileCategory, TreatmentPlanStatus } from "@/api/types";
+import type {
+  AppointmentStatus,
+  FileCategory,
+  PaymentMethod,
+  TreatmentPlanStatus,
+} from "@/api/types";
 import { findDentistConflict, findNextFreeSlot } from "@/lib/appointment-utils";
+import {
+  calculateInvoiceTotals,
+  calculateLineTotal,
+  requiresDiscountApproval,
+} from "@/lib/billing-math";
 import { formatPhoneUG, formatTime } from "@/lib/formatters";
 import { normalizePhoneDigits } from "@/lib/patient-schemas";
 import { can, type Role } from "@/lib/permissions";
@@ -1549,6 +1559,459 @@ export const handlers = [
     db.patientFiles = (db.patientFiles ?? []).filter((f) => f.id !== Number(params.id));
     saveMockDb(db);
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  /* ------------------------------------------------------------------------ */
+  /* Billing, Invoices, Payments, Services & Insurance                        */
+  /* ------------------------------------------------------------------------ */
+  http.post("/api/v1/services", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.manage_catalog")) return forbidden();
+    const body = (await request.json()) as {
+      code?: string;
+      name?: string;
+      category?: string;
+      default_price?: number;
+      is_active?: boolean;
+    };
+    if (!body.name?.trim() || !body.code?.trim()) {
+      return HttpResponse.json({ message: "Service code and name are required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const nextId = Math.max(0, ...(db.services ?? []).map((s) => s.id)) + 1;
+    const created = {
+      id: nextId,
+      code: body.code.trim().toUpperCase(),
+      name: body.name.trim(),
+      category: body.category?.trim() || "General",
+      default_price: Math.max(0, Math.round(body.default_price ?? 0)),
+      is_active: body.is_active ?? true,
+    };
+    db.services.push(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.get("/api/v1/insurance-providers", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const db = loadMockDb();
+    return HttpResponse.json({ data: db.insuranceProviders ?? [] });
+  }),
+
+  http.post("/api/v1/insurance-providers", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.manage_catalog")) return forbidden();
+    const body = (await request.json()) as {
+      name?: string;
+      contact?: string;
+      notes?: string | null;
+      is_active?: boolean;
+    };
+    if (!body.name?.trim()) {
+      return HttpResponse.json({ message: "Provider name is required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    db.insuranceProviders = db.insuranceProviders ?? [];
+    const nextId = Math.max(0, ...db.insuranceProviders.map((p) => p.id)) + 1;
+    const created = {
+      id: nextId,
+      name: body.name.trim(),
+      contact: body.contact?.trim() || "",
+      notes: body.notes?.trim() || null,
+      is_active: body.is_active ?? true,
+    };
+    db.insuranceProviders.push(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.get("/api/v1/patients/:id/insurances", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const db = loadMockDb();
+    const list = (db.patientInsurances ?? []).filter((pi) => pi.patient_id === Number(params.id));
+    return HttpResponse.json({ data: list });
+  }),
+
+  http.post("/api/v1/patients/:id/insurances", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.create_invoice")) return forbidden();
+    const body = (await request.json()) as {
+      insurance_provider_id?: number;
+      member_number?: string;
+      policy_number?: string | null;
+      coverage_notes?: string | null;
+    };
+    const db = loadMockDb();
+    const provider = (db.insuranceProviders ?? []).find(
+      (p) => p.id === Number(body.insurance_provider_id)
+    );
+    if (!provider || !body.member_number?.trim()) {
+      return HttpResponse.json(
+        { message: "Select an insurance provider and enter a member number." },
+        { status: 422 }
+      );
+    }
+    db.patientInsurances = db.patientInsurances ?? [];
+    const nextId = Math.max(0, ...db.patientInsurances.map((pi) => pi.id)) + 1;
+    const created = {
+      id: nextId,
+      patient_id: Number(params.id),
+      insurance_provider_id: provider.id,
+      provider_name: provider.name,
+      member_number: body.member_number.trim(),
+      policy_number: body.policy_number?.trim() || null,
+      coverage_notes: body.coverage_notes?.trim() || null,
+      is_active: true,
+    };
+    db.patientInsurances.push(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.get("/api/v1/invoices", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.view")) return forbidden();
+
+    const url = new URL(request.url);
+    const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
+    const patientId = url.searchParams.get("patient_id");
+    const status = url.searchParams.get("status") ?? "all";
+    const outstandingOnly = url.searchParams.get("outstanding_only") === "true";
+    const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
+    const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
+
+    const db = loadMockDb();
+    let list = [...db.invoices];
+    if (patientId) list = list.filter((i) => i.patient_id === Number(patientId));
+    if (status !== "all") list = list.filter((i) => i.status === status);
+    if (outstandingOnly) list = list.filter((i) => i.balance > 0 && i.status !== "void");
+    if (search) {
+      list = list.filter(
+        (i) =>
+          i.invoice_number.toLowerCase().includes(search) ||
+          i.patient_name.toLowerCase().includes(search) ||
+          i.patient_number.toLowerCase().includes(search)
+      );
+    }
+    list.sort((a, b) => b.issued_at.localeCompare(a.issued_at));
+
+    const total = list.length;
+    const start = (page - 1) * perPage;
+    return HttpResponse.json({
+      data: list.slice(start, start + perPage),
+      meta: {
+        current_page: page,
+        per_page: perPage,
+        total,
+        last_page: Math.max(1, Math.ceil(total / perPage)),
+      },
+    });
+  }),
+
+  http.get("/api/v1/invoices/:id", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.view")) return forbidden();
+    const db = loadMockDb();
+    const inv = db.invoices.find((i) => i.id === Number(params.id));
+    if (!inv) return HttpResponse.json({ message: "Invoice not found." }, { status: 404 });
+    return HttpResponse.json({ data: inv });
+  }),
+
+  http.post("/api/v1/invoices", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.create_invoice")) return forbidden();
+
+    const body = (await request.json()) as {
+      patient_id?: number;
+      due_date?: string;
+      discount_amount?: number;
+      discount_reason?: string | null;
+      insurance_amount?: number;
+      insurance_provider_name?: string | null;
+      items?: Array<{
+        service_id?: number | null;
+        treatment_plan_item_id?: number | null;
+        description: string;
+        tooth_number?: string | null;
+        quantity: number;
+        unit_price: number;
+      }>;
+    };
+
+    const db = loadMockDb();
+    const patient = db.patients.find((p) => p.id === Number(body.patient_id));
+    if (!patient || !body.items || body.items.length === 0) {
+      return HttpResponse.json(
+        { message: "Select a patient and add at least one line item." },
+        { status: 422 }
+      );
+    }
+
+    // Prevent double billing of any treatment plan item
+    for (const item of body.items) {
+      if (item.treatment_plan_item_id) {
+        const alreadyBilled = db.invoices.some(
+          (inv) =>
+            inv.status !== "void" &&
+            inv.items.some((li) => li.treatment_plan_item_id === item.treatment_plan_item_id)
+        );
+        if (alreadyBilled) {
+          return HttpResponse.json(
+            {
+              message: `Treatment plan item "${item.description}" has already been billed on another invoice.`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
+    const discountAmt = Math.max(0, Math.round(body.discount_amount ?? 0));
+    if (discountAmt > 0 && !body.discount_reason?.trim()) {
+      return HttpResponse.json(
+        { message: "Enter a reason when applying a discount." },
+        { status: 422 }
+      );
+    }
+    if (requiresDiscountApproval(discountAmt, db.settings.discount_approval_limit, user.role)) {
+      return HttpResponse.json(
+        {
+          message: `Discounts above UGX ${db.settings.discount_approval_limit.toLocaleString("en-UG")} require Admin or Accountant approval.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    const math = calculateInvoiceTotals({
+      items: body.items,
+      discountAmount: discountAmt,
+      insuranceAmount: body.insurance_amount ?? 0,
+      amountPaid: 0,
+    });
+
+    const nextId = Math.max(248, ...db.invoices.map((i) => i.id)) + 1;
+    const invoiceNumber = `INV-${String(nextId).padStart(6, "0")}`;
+    let nextLineId = Math.max(10, ...db.invoices.flatMap((i) => i.items.map((l) => l.id))) + 1;
+
+    const created = {
+      id: nextId,
+      invoice_number: invoiceNumber,
+      patient_id: patient.id,
+      patient_name: patient.full_name,
+      patient_number: patient.patient_number,
+      visit_id: null,
+      issued_at: new Date().toISOString(),
+      due_date: body.due_date || "2026-12-22",
+      subtotal: math.subtotal,
+      discount_amount: math.discount_amount,
+      discount_reason: body.discount_reason?.trim() || null,
+      insurance_amount: math.insurance_amount,
+      insurance_provider_name: body.insurance_provider_name || null,
+      total: math.total,
+      amount_paid: 0,
+      balance: math.balance,
+      status: math.status,
+      items: body.items.map((li) => ({
+        id: nextLineId++,
+        service_id: li.service_id ?? null,
+        treatment_plan_item_id: li.treatment_plan_item_id ?? null,
+        description: li.description.trim(),
+        tooth_number: li.tooth_number?.trim() || null,
+        quantity: Math.max(1, Math.round(li.quantity)),
+        unit_price: Math.max(0, Math.round(li.unit_price)),
+        line_total: calculateLineTotal(li.quantity, li.unit_price),
+      })),
+      payments: [],
+    };
+
+    // Mark billed treatment plan items
+    for (const li of created.items) {
+      if (li.treatment_plan_item_id) {
+        for (const plan of db.treatmentPlans ?? []) {
+          const found = plan.items.find((pi) => pi.id === li.treatment_plan_item_id);
+          if (found) found.billed_invoice_id = created.id;
+        }
+      }
+    }
+
+    db.invoices.unshift(created);
+    patient.outstanding_balance = db.invoices
+      .filter((i) => i.patient_id === patient.id && i.status !== "void")
+      .reduce((sum, i) => sum + i.balance, 0);
+    saveMockDb(db);
+
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.post("/api/v1/invoices/:id/void", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.void_refund")) {
+      return forbidden("Only Admin or Accountant users can void an invoice.");
+    }
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason?.trim()) {
+      return HttpResponse.json({ message: "Enter a reason for voiding this invoice." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const inv = db.invoices.find((i) => i.id === Number(params.id));
+    if (!inv) return HttpResponse.json({ message: "Invoice not found." }, { status: 404 });
+
+    inv.status = "void";
+    inv.balance = 0;
+    inv.void_reason = body.reason.trim();
+
+    // Release billed plan items so they can be re-billed if needed
+    for (const li of inv.items) {
+      if (li.treatment_plan_item_id) {
+        for (const plan of db.treatmentPlans ?? []) {
+          const found = plan.items.find((pi) => pi.id === li.treatment_plan_item_id);
+          if (found && found.billed_invoice_id === inv.id) found.billed_invoice_id = null;
+        }
+      }
+    }
+
+    const patient = db.patients.find((p) => p.id === inv.patient_id);
+    if (patient) {
+      patient.outstanding_balance = db.invoices
+        .filter((i) => i.patient_id === patient.id && i.status !== "void")
+        .reduce((sum, i) => sum + i.balance, 0);
+    }
+    saveMockDb(db);
+    return HttpResponse.json({ data: inv });
+  }),
+
+  http.post("/api/v1/invoices/:id/payments", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.take_payment")) return forbidden();
+
+    const db = loadMockDb();
+    const inv = db.invoices.find((i) => i.id === Number(params.id));
+    if (!inv) return HttpResponse.json({ message: "Invoice not found." }, { status: 404 });
+    if (inv.status === "void") {
+      return HttpResponse.json({ message: "Cannot record payment on a voided invoice." }, { status: 422 });
+    }
+
+    const body = (await request.json()) as {
+      amount?: number;
+      method?: PaymentMethod;
+      reference?: string | null;
+      paid_at?: string;
+      notes?: string | null;
+    };
+    const amount = Math.round(body.amount ?? 0);
+    if (amount <= 0) {
+      return HttpResponse.json({ message: "Enter a payment amount greater than UGX 0." }, { status: 422 });
+    }
+    if (amount > inv.balance) {
+      return HttpResponse.json(
+        { message: `Payment cannot exceed the remaining balance of UGX ${inv.balance.toLocaleString("en-UG")}.` },
+        { status: 422 }
+      );
+    }
+
+    const allPayments = db.invoices.flatMap((i) => i.payments);
+    const nextPayId = Math.max(814, ...allPayments.map((p) => p.id)) + 1;
+    const payment = {
+      id: nextPayId,
+      receipt_number: `RCP-${String(nextPayId).padStart(6, "0")}`,
+      invoice_id: inv.id,
+      patient_id: inv.patient_id,
+      amount,
+      method: body.method ?? "cash",
+      reference: body.reference?.trim() || null,
+      paid_at: body.paid_at || new Date().toISOString(),
+      received_by: user.id,
+      received_by_name: user.name,
+      notes: body.notes?.trim() || null,
+    };
+
+    inv.payments.push(payment);
+    const totalPaid = inv.payments.reduce((sum, p) => sum + p.amount, 0);
+    const math = calculateInvoiceTotals({
+      items: inv.items,
+      discountAmount: inv.discount_amount,
+      insuranceAmount: inv.insurance_amount,
+      amountPaid: totalPaid,
+    });
+    inv.amount_paid = math.amount_paid;
+    inv.balance = math.balance;
+    inv.status = math.status;
+
+    const patient = db.patients.find((p) => p.id === inv.patient_id);
+    if (patient) {
+      patient.outstanding_balance = db.invoices
+        .filter((i) => i.patient_id === patient.id && i.status !== "void")
+        .reduce((sum, i) => sum + i.balance, 0);
+    }
+    saveMockDb(db);
+    return HttpResponse.json({ data: { invoice: inv, payment } }, { status: 201 });
+  }),
+
+  http.post("/api/v1/payments/:id/reverse", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.void_refund")) {
+      return forbidden("Only Admin or Accountant users can reverse payments.");
+    }
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason?.trim()) {
+      return HttpResponse.json({ message: "Enter a reason for the payment reversal." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const targetPayId = Number(params.id);
+
+    for (const inv of db.invoices) {
+      const orig = inv.payments.find((p) => p.id === targetPayId && p.amount > 0);
+      if (orig) {
+        const allPayments = db.invoices.flatMap((i) => i.payments);
+        const nextPayId = Math.max(814, ...allPayments.map((p) => p.id)) + 1;
+        inv.payments.push({
+          id: nextPayId,
+          receipt_number: `REV-${String(nextPayId).padStart(6, "0")}`,
+          invoice_id: inv.id,
+          patient_id: inv.patient_id,
+          amount: -orig.amount,
+          method: orig.method,
+          reference: `Reversal of ${orig.receipt_number}: ${body.reason.trim()}`,
+          paid_at: new Date().toISOString(),
+          received_by: user.id,
+          received_by_name: user.name,
+          notes: body.reason.trim(),
+        });
+
+        const totalPaid = inv.payments.reduce((sum, p) => sum + p.amount, 0);
+        const math = calculateInvoiceTotals({
+          items: inv.items,
+          discountAmount: inv.discount_amount,
+          insuranceAmount: inv.insurance_amount,
+          amountPaid: totalPaid,
+          isVoid: inv.status === "void",
+        });
+        inv.amount_paid = math.amount_paid;
+        inv.balance = math.balance;
+        inv.status = math.status;
+
+        const patient = db.patients.find((p) => p.id === inv.patient_id);
+        if (patient) {
+          patient.outstanding_balance = db.invoices
+            .filter((i) => i.patient_id === patient.id && i.status !== "void")
+            .reduce((sum, i) => sum + i.balance, 0);
+        }
+        saveMockDb(db);
+        return HttpResponse.json({ data: inv });
+      }
+    }
+    return HttpResponse.json({ message: "Payment not found." }, { status: 404 });
   }),
 
   /* ------------------------------------------------------------------------ */

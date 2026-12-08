@@ -25,6 +25,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { AppointmentDetailModal } from "@/components/appointments/appointment-detail-modal";
 import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
+import { PatientBillingTab } from "@/components/billing/patient-billing-tab";
 import { PatientFilesTab } from "@/components/clinical/patient-files-tab";
 import { PatientTreatmentPlansTab } from "@/components/clinical/patient-treatment-plans-tab";
 import { PatientVisitsTab } from "@/components/clinical/patient-visits-tab";
@@ -641,10 +642,13 @@ export function PatientDetailPage() {
         ) : null}
 
         {activeTab === "billing" ? (
-          <TabPlaceholder
-            title="Patient billing & payments"
-            phase="Phase 5"
-            description="Patient invoices, insurance portions, discounts, payment receipts, and balance ledger."
+          <PatientBillingTab
+            patient={{
+              id: patient.id,
+              full_name: patient.full_name,
+              patient_number: patient.patient_number,
+            }}
+            canCreateInvoice={can(user?.role, "billing.create_invoice")}
           />
         ) : null}
 

@@ -1,7 +1,13 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Phase 4: Clinical record screens** — Complete. Moving to Phase 5 (Billing and payment screens).
+**Phase 5: Billing and payment screens** — Complete. Moving to Phase 6 (Expenses and report screens).
+
+### Phase 5 (`phase-05-billing`)
+- **Billing hub (`/billing`):** Invoices list, Outstanding balances list, Clinic Services UGX price list, and Insurance providers directory.
+- **Invoice detail (`/billing/invoices/:id`):** Matches `docs/design/screens/invoice_inv_000245/code.html` — line items, subtotal/discount/insurance/patient-total/paid/balance summary, payment history, Record Payment modal, Void Invoice (with reason), Reverse Payment (with reason; payments never deleted), and A4 Invoice + 80mm Receipt print views.
+- **Create Invoice & Patient Billing tab:** Supports billing unbilled completed treatment plan items (blocks double-billing with `409 Conflict`), manual services, discounts with approval limit enforcement, insurance portions, and patient insurance policy management.
+- **Tests:** Added integer money math unit tests (`billing-math.test.ts` — 30/30 Vitest tests passing).
 
 ### Phase 4 (`phase-04-clinical`)
 - **Visits (`PatientVisitsTab`):** Reverse-chronological visit timeline, `Record visit` modal (linkable to a checked-in appointment or manual; complaint, diagnosis, treatment notes, teeth treated, follow-up date).

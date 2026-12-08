@@ -3,10 +3,12 @@ import type {
   ClinicSettings,
   DentalHistory,
   EmergencyContact,
+  InsuranceProvider,
   Invoice,
   MedicalHistory,
   Patient,
   PatientFile,
+  PatientInsurance,
   ServiceItem,
   TreatmentPlan,
   User,
@@ -36,6 +38,8 @@ export interface MockDatabase {
   dentalHistories: DentalHistory[];
   visits: VisitSummary[];
   services: ServiceItem[];
+  insuranceProviders: InsuranceProvider[];
+  patientInsurances: PatientInsurance[];
   treatmentPlans: TreatmentPlan[];
   patientFiles: PatientFile[];
   appointments: Appointment[];
@@ -46,7 +50,7 @@ export interface MockDatabase {
   passwordResets: PasswordResetToken[];
 }
 
-const STORAGE_KEY = "trust_dental_mock_db_v5";
+const STORAGE_KEY = "trust_dental_mock_db_v6";
 
 export const DEMO_PASSWORD = "Password123!";
 
@@ -832,6 +836,26 @@ export function createInitialSeed(): MockDatabase {
     },
   ];
 
+  const insuranceProviders: InsuranceProvider[] = [
+    { id: 1, name: "AAR Health Uganda", contact: "+256 312 261 318", notes: "50%–80% dental cover depending on plan", is_active: true },
+    { id: 2, name: "UAP Old Mutual", contact: "+256 414 332 700", notes: "Requires pre-authorization for crowns & orthodontics", is_active: true },
+    { id: 3, name: "Jubilee Health Insurance", contact: "+256 312 216 100", notes: "Direct billing for corporate members", is_active: true },
+    { id: 4, name: "Prudential Uganda", contact: "+256 312 225 500", notes: "Standard dental benefit limit UGX 1,500,000/yr", is_active: true },
+  ];
+
+  const patientInsurances: PatientInsurance[] = [
+    {
+      id: 1,
+      patient_id: 101,
+      insurance_provider_id: 1,
+      provider_name: "AAR Health Uganda",
+      member_number: "AAR-UG-448210",
+      policy_number: "CORP-2026-91",
+      coverage_notes: "50% covered on restorative & endodontic procedures",
+      is_active: true,
+    },
+  ];
+
   const invoices: Invoice[] = [
     {
       id: 245,
@@ -846,6 +870,7 @@ export function createInitialSeed(): MockDatabase {
       discount_amount: 0,
       discount_reason: null,
       insurance_amount: 280000,
+      insurance_provider_name: "AAR Health Uganda (50% covered)",
       total: 280000,
       amount_paid: 100000,
       balance: 180000,
@@ -853,8 +878,8 @@ export function createInitialSeed(): MockDatabase {
       items: [
         {
           id: 1,
-          service_id: 1,
-          treatment_plan_item_id: null,
+          service_id: 5,
+          treatment_plan_item_id: 4002,
           description: "Root canal therapy — Stage 1",
           tooth_number: "36",
           quantity: 1,
@@ -864,7 +889,7 @@ export function createInitialSeed(): MockDatabase {
         {
           id: 2,
           service_id: 2,
-          treatment_plan_item_id: null,
+          treatment_plan_item_id: 4001,
           description: "Periapical X-ray",
           tooth_number: "36",
           quantity: 2,
@@ -873,7 +898,7 @@ export function createInitialSeed(): MockDatabase {
         },
         {
           id: 3,
-          service_id: 3,
+          service_id: 6,
           treatment_plan_item_id: null,
           description: "Temporary dressing & medication",
           tooth_number: "36",
@@ -898,6 +923,130 @@ export function createInitialSeed(): MockDatabase {
         },
       ],
     },
+    {
+      id: 246,
+      invoice_number: "INV-000246",
+      patient_id: 103,
+      patient_name: "Kato Emmanuel",
+      patient_number: "TD-000118",
+      visit_id: null,
+      issued_at: "2026-12-08T09:05:00+03:00",
+      due_date: "2026-12-22",
+      subtotal: 120000,
+      discount_amount: 0,
+      discount_reason: null,
+      insurance_amount: 0,
+      insurance_provider_name: null,
+      total: 120000,
+      amount_paid: 120000,
+      balance: 0,
+      status: "paid",
+      items: [
+        {
+          id: 4,
+          service_id: 3,
+          treatment_plan_item_id: null,
+          description: "Routine scaling & polishing",
+          tooth_number: null,
+          quantity: 1,
+          unit_price: 120000,
+          line_total: 120000,
+        },
+      ],
+      payments: [
+        {
+          id: 813,
+          receipt_number: "RCP-000813",
+          invoice_id: 246,
+          patient_id: 103,
+          amount: 120000,
+          method: "cash",
+          reference: "Cash desk",
+          paid_at: "2026-12-08T09:10:00+03:00",
+          received_by: 3,
+          received_by_name: "Nakato Brenda",
+          notes: null,
+        },
+      ],
+    },
+    {
+      id: 247,
+      invoice_number: "INV-000247",
+      patient_id: 105,
+      patient_name: "Tumwine Robert",
+      patient_number: "TD-000095",
+      visit_id: null,
+      issued_at: "2026-11-11T15:40:00+03:00",
+      due_date: "2026-11-25",
+      subtotal: 650000,
+      discount_amount: 0,
+      discount_reason: null,
+      insurance_amount: 0,
+      insurance_provider_name: null,
+      total: 650000,
+      amount_paid: 300000,
+      balance: 350000,
+      status: "partially_paid",
+      items: [
+        {
+          id: 5,
+          service_id: 7,
+          treatment_plan_item_id: null,
+          description: "Porcelain-fused-to-metal crown",
+          tooth_number: "21",
+          quantity: 1,
+          unit_price: 650000,
+          line_total: 650000,
+        },
+      ],
+      payments: [
+        {
+          id: 814,
+          receipt_number: "RCP-000814",
+          invoice_id: 247,
+          patient_id: 105,
+          amount: 300000,
+          method: "card",
+          reference: "POS #44219",
+          paid_at: "2026-11-11T15:45:00+03:00",
+          received_by: 4,
+          received_by_name: "Mugisha Ronald",
+          notes: "Deposit for lab crown",
+        },
+      ],
+    },
+    {
+      id: 248,
+      invoice_number: "INV-000248",
+      patient_id: 104,
+      patient_name: "Achieng Sarah",
+      patient_number: "TD-000109",
+      visit_id: null,
+      issued_at: "2026-10-19T11:30:00+03:00",
+      due_date: "2026-11-02",
+      subtotal: 100000,
+      discount_amount: 5000,
+      discount_reason: "Returning patient courtesy",
+      insurance_amount: 0,
+      insurance_provider_name: null,
+      total: 95000,
+      amount_paid: 0,
+      balance: 95000,
+      status: "issued",
+      items: [
+        {
+          id: 6,
+          service_id: 8,
+          treatment_plan_item_id: null,
+          description: "Simple tooth extraction",
+          tooth_number: "48",
+          quantity: 1,
+          unit_price: 100000,
+          line_total: 100000,
+        },
+      ],
+      payments: [],
+    },
   ];
 
   const settings: ClinicSettings = {
@@ -920,6 +1069,8 @@ export function createInitialSeed(): MockDatabase {
     dentalHistories,
     visits,
     services,
+    insuranceProviders,
+    patientInsurances,
     treatmentPlans,
     patientFiles,
     appointments,
