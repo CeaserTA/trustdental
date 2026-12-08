@@ -1,0 +1,159 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in — Trust Dental</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-strong': '#CBD5E1',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#64748B',
+        'primary': '#2563EB',
+        'primary-hover': '#1D4ED8',
+        'on-primary': '#FFFFFF',
+        'primary-tint': '#EFF6FF',
+        'primary-tint-text': '#1D4ED8',
+        'primary-tint-border': '#BFDBFE',
+        'status-paid-bg': '#DCFCE7',
+        'status-paid-text': '#166534',
+        'status-paid-border': '#BBF7D0',
+        'status-pending-bg': '#FEF3C7',
+        'status-pending-text': '#92400E',
+        'status-pending-border': '#FDE68A',
+        'status-overdue-bg': '#FEE2E2',
+        'status-overdue-text': '#991B1B',
+        'status-overdue-border': '#FECACA',
+        'status-scheduled-bg': '#DBEAFE',
+        'status-scheduled-text': '#1E40AF',
+        'status-scheduled-border': '#BFDBFE',
+        'alert-danger-bg': '#FEF2F2',
+        'alert-danger-border': '#FECACA',
+        'alert-danger-text': '#991B1B',
+        'tooth-healthy': '#FFFFFF',
+        'tooth-cavity': '#FEE2E2',
+        'tooth-cavity-border': '#DC2626',
+        'tooth-filled': '#DBEAFE',
+        'tooth-filled-border': '#2563EB',
+        'tooth-missing': '#F1F5F9',
+        'tooth-missing-border': '#94A3B8',
+        'tooth-planned': '#FEF3C7',
+        'tooth-planned-border': '#D97706',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '6px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'page-title': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'section-title': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'card-title': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'metric-value': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-medium': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-semibold': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-toggle': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <main class="min-h-[1024px] flex flex-col items-center justify-center px-lg py-2xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="w-full max-w-md bg-surface border border-border rounded p-2xl">
+      <header class="mb-xl flex flex-col gap-sm">
+        <div class="flex items-center gap-md">
+          <div class="w-9 h-9 rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span data-design-text-token="body-semibold" class="font-title text-body-semibold tracking-tight">TD</span>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Trust Dental</span>
+            <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">Kampala Clinic Records System</span>
+          </div>
+        </div>
+        <div class="pt-md border-t border-border">
+          <h1 data-design-text-token="page-title" class="font-title text-page-title text-text-primary">Sign in</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-xs">Enter your staff credentials to access clinic records.</p>
+        </div>
+      </header>
+
+      <form action="#" method="post" class="flex flex-col gap-lg" onsubmit="event.preventDefault();">
+        <!-- COMPONENT: input-field-text -->
+        <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-xs">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Email address</span>
+          <input type="email" name="email" autocomplete="email" value="brenda.nakato@trustdental.ug" placeholder="name@trustdental.ug" class="h-10 w-full rounded border border-border bg-surface px-md text-body-md text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+        </label>
+
+        <!-- COMPONENT: input-field-password -->
+        <div class="flex flex-col gap-xs">
+          <div class="flex items-center justify-between">
+            <label for="login-password" data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Password</label>
+            <a href="#" class="font-label text-label-sm text-primary hover:text-primary-hover hover:underline">
+              <span data-design-text-token="label-sm">Forgot password?</span>
+            </a>
+          </div>
+          <input id="login-password" type="password" name="password" autocomplete="current-password" value="••••••••••••" placeholder="Enter your password" data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="h-10 w-full rounded border border-border bg-surface px-md text-body-md text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+        </div>
+
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="inline-flex items-center justify-center gap-sm h-10 w-full px-lg rounded bg-primary hover:bg-primary-hover text-on-primary transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 mt-xs">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" x2="3" y1="12" y2="12"></line>
+          </svg>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Sign in</span>
+        </button>
+      </form>
+
+      <footer class="mt-xl pt-lg border-t border-border flex items-center justify-between text-text-secondary">
+        <span data-design-text-token="caption" class="font-caption text-caption">Trust Dental Clinic — Kololo, Kampala</span>
+        <span data-design-text-token="caption" class="font-caption text-caption">v2.4</span>
+      </footer>
+    </div>
+  </main>
+
+
+</body></html>

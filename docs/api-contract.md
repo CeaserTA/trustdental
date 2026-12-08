@@ -1,0 +1,295 @@
+# Trust Dental Record System — API Contract
+
+**Version:** 0.1 (Phase 0 Draft — subject to refinement during Part A; frozen at v1.0 after Phase 9 sign-off)  
+**Base URL:** `/api/v1`  
+**Authentication:** Laravel Sanctum cookie-based SPA authentication (`GET /sanctum/csrf-cookie` before mutating requests).  
+**Content-Type:** `application/json` (except file uploads: `multipart/form-data`, and PDF downloads: `application/pdf`).
+
+---
+
+## 1. Global Conventions
+
+### Money & Numbers
+- All monetary amounts are **integers** in whole Ugandan Shillings (`UGX`), with no decimal places (e.g., `150000` for `UGX 150,000`). Floats are never used.
+- Timestamps are ISO 8601 strings with timezone offset (e.g., `2026-12-08T09:00:00+03:00`). Dates without time use `YYYY-MM-DD`.
+
+### Pagination Envelope (all list endpoints)
+Default `per_page=20` (max `100`). Query parameters: `page`, `per_page`, `search`, `sort` (e.g. `created_at` or `-created_at`), plus endpoint-specific filters.
+
+```json
+{
+  "data": [ /* resource items */ ],
+  "meta": {
+    "current_page": 1,
+    "per_page": 20,
+    "total": 48,
+    "last_page": 3
+  }
+}
+```
+
+### Standard Error Envelope
+Used for `400`, `401`, `403`, `404`, `409`, `422`, `423`, `429`:
+
+```json
+{
+  "message": "The given data was invalid.",
+  "errors": {
+    "phone": ["Enter a valid Ugandan phone number (+256...)."]
+  }
+}
+```
+
+- `401 Unauthenticated`: session missing or expired. Frontend redirects to `/login`.
+- `403 Forbidden`: authenticated user's role lacks permission for the resource/action.
+- `409 Conflict`: business-rule conflict (e.g. overlapping dentist appointment, already-billed plan item).
+- `422 Unprocessable Entity`: validation error with per-field `errors`.
+- `429 Too Many Requests`: login throttle / temporary lockout.
+
+---
+
+## 2. Authentication (`/auth`)
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `POST` | `/auth/login` | Public | Authenticate with email + password; sets session cookie. |
+| `POST` | `/auth/logout` | Any authenticated | Ends session. |
+| `GET` | `/auth/me` | Any authenticated | Returns current authenticated user. |
+| `PUT` | `/auth/password` | Any authenticated | Change own password (`current_password`, `password`, `password_confirmation`). |
+| `POST` | `/auth/forgot-password` | Public | Request password reset link (`email`). |
+| `POST` | `/auth/reset-password` | Public | Complete reset (`token`, `email`, `password`, `password_confirmation`). |
+
+**`POST /auth/login` Request:**
+```json
+{ "email": "brenda.nakato@trustdental.ug", "password": "Password123!" }
+```
+**`POST /auth/login` Response (`200`):**
+```json
+{
+  "data": {
+    "id": 3,
+    "name": "Nakato Brenda",
+    "email": "brenda.nakato@trustdental.ug",
+    "phone": "+256 772 200 103",
+    "role": "receptionist",
+    "is_active": true,
+    "last_login_at": "2026-12-08T08:05:00+03:00"
+  }
+}
+```
+**Errors:** `422` invalid credentials, `403` account deactivated, `429` locked out after repeated failed logins.
+
+---
+
+## 3. Users (`/users`) — Admin only
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/users` | Admin | Paginated user list (`search`, `role`, `is_active`, `sort`). |
+| `POST` | `/users` | Admin | Create staff account (`name`, `email`, `phone`, `role`, `password`). |
+| `GET` | `/users/:id` | Admin | Get single user. |
+| `PUT` | `/users/:id` | Admin | Update user details or role. |
+| `POST` | `/users/:id/deactivate` | Admin | Deactivate user (cannot deactivate self). |
+| `POST` | `/users/:id/activate` | Admin | Reactivate user. |
+| `POST` | `/users/:id/reset-password` | Admin | Set temporary password for user. |
+| `GET` | `/dentists` | Any authenticated | Lightweight list of active dentists (`id`, `name`) for scheduling dropdowns. |
+
+---
+
+## 4. Patients (`/patients`)
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/patients` | Admin, Dentist, Receptionist, Accountant (limited fields) | Paginated list. Filters: `search` (name, phone, `patient_number`), `balance` (`all\|outstanding\|clear`), `last_visit` (`any\|30d\|6m`), `sort`. |
+| `POST` | `/patients/check-duplicate` | Admin, Receptionist | Check potential duplicate by `phone` and `first_name`/`last_name`. Returns `{ matches: PatientSummary[] }`. |
+| `POST` | `/patients` | Admin, Receptionist | Register patient. Auto-generates `patient_number` (`TD-000123`). |
+| `GET` | `/patients/:id` | Admin, Dentist, Receptionist, Accountant (limited) | Patient details + summary (`outstanding_balance`, `allergies_summary`, `upcoming_appointments`, `recent_visits`). Accountant receives demographics + billing summary only (no clinical/allergy fields). |
+| `PUT` | `/patients/:id` | Admin, Dentist, Receptionist | Update demographics & contacts. |
+| `DELETE` | `/patients/:id` | Admin | Soft-delete patient. |
+| `GET` | `/patients/:id/emergency-contacts` | Admin, Dentist, Receptionist | List emergency contacts. |
+| `POST` | `/patients/:id/emergency-contacts` | Admin, Dentist, Receptionist | Add emergency contact (`name`, `relationship`, `phone`). |
+| `PUT` | `/patients/:id/emergency-contacts/:contactId` | Admin, Dentist, Receptionist | Update emergency contact. |
+| `DELETE` | `/patients/:id/emergency-contacts/:contactId` | Admin, Dentist, Receptionist | Remove emergency contact. |
+| `GET` | `/patients/:id/medical-history` | Admin, Dentist, Receptionist | Get current medical history (403 for Accountant). |
+| `PUT` | `/patients/:id/medical-history` | Admin, Dentist | Upsert medical history (`allergies`, `current_medications`, `chronic_conditions`, `previous_surgeries`, `is_pregnant`, `smoker`, `other_notes`). Audited. |
+| `GET` | `/patients/:id/dental-history` | Admin, Dentist, Receptionist | Get dental history (403 for Accountant). |
+| `PUT` | `/patients/:id/dental-history` | Admin, Dentist | Upsert dental history (`last_dental_visit`, `chief_complaint_at_registration`, `previous_treatments`, `habits`, `notes`). Audited. |
+
+**Patient Resource Shape:**
+```json
+{
+  "id": 101,
+  "patient_number": "TD-000123",
+  "first_name": "Grace",
+  "last_name": "Namukasa",
+  "full_name": "Namukasa Grace",
+  "date_of_birth": "1992-03-12",
+  "gender": "female",
+  "phone": "+256 772 123 456",
+  "alternative_phone": null,
+  "email": "grace.namukasa@gmail.com",
+  "address": "Plot 18, Ntinda Stretcher Road, Kampala",
+  "occupation": "Accountant",
+  "national_id": "CF92014102941K",
+  "notes": null,
+  "sms_opt_out": false,
+  "last_visit_at": "2026-11-24T10:00:00+03:00",
+  "outstanding_balance": 180000,
+  "allergies": "Penicillin",
+  "registered_by": 3,
+  "created_at": "2025-08-14T09:12:00+03:00"
+}
+```
+
+---
+
+## 5. Appointments (`/appointments`)
+
+Statuses: `scheduled`, `confirmed`, `checked_in`, `in_progress`, `completed`, `cancelled`, `no_show`.
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/appointments` | All authenticated | List appointments. Filters: `date`, `from`, `to`, `dentist_id`, `patient_id`, `status`, `search`, `sort`. |
+| `POST` | `/appointments` | Admin, Receptionist | Book appointment (`patient_id`, `dentist_id`, `starts_at`, `ends_at`, `reason`, `notes`). Returns `409` with `next_free_slot` if dentist is double-booked. |
+| `GET` | `/appointments/:id` | All authenticated | Single appointment details. |
+| `PUT` | `/appointments/:id` | Admin, Receptionist, Dentist (own only) | Edit or reschedule appointment. Enforces overlap check. |
+| `PATCH` | `/appointments/:id/status` | Admin, Receptionist, Dentist (own only) | Transition status (`status`, optional `notes`). |
+| `GET` | `/appointments/next-free-slot` | Admin, Receptionist, Dentist | Query `dentist_id`, `date`, `duration_minutes`. Returns `{ starts_at, ends_at }`. |
+
+**`409 Conflict` Response on Double-Booking:**
+```json
+{
+  "message": "Dr. Nabukenya Ruth already has an appointment from 09:00 to 09:45.",
+  "errors": {
+    "starts_at": ["Selected time overlaps with an existing appointment."]
+  },
+  "next_free_slot": {
+    "starts_at": "2026-12-08T09:45:00+03:00",
+    "ends_at": "2026-12-08T10:15:00+03:00"
+  }
+}
+```
+
+---
+
+## 6. Clinical Records (`/visits`, `/treatment-plans`, `/files`)
+
+Accountant receives `403 Forbidden` on all clinical endpoints.
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/patients/:id/visits` | Admin, Dentist, Receptionist | Paginated visit history for a patient. |
+| `POST` | `/patients/:id/visits` | Admin, Dentist | Create visit (`appointment_id?`, `dentist_id`, `visited_at`, `chief_complaint`, `diagnosis`, `treatment_notes`, `teeth_treated`, `follow_up_date`). |
+| `GET` | `/visits/:id` | Admin, Dentist, Receptionist | Get single visit. |
+| `PUT` | `/visits/:id` | Admin, Dentist | Update visit notes. Audited. |
+| `GET` | `/patients/:id/treatment-plans` | Admin, Dentist, Receptionist | List treatment plans with nested `items`. |
+| `POST` | `/patients/:id/treatment-plans` | Admin, Dentist | Create plan (`title`, `notes`, `items[]`). |
+| `PUT` | `/treatment-plans/:id` | Admin, Dentist | Update plan status (`proposed\|accepted\|in_progress\|completed\|cancelled`) or details. |
+| `POST` | `/treatment-plans/:id/items` | Admin, Dentist | Add item (`service_id`, `tooth_number?`, `description`, `quantity`, `unit_price`). |
+| `PATCH` | `/treatment-plan-items/:id/complete` | Admin, Dentist | Mark item `completed` and attach `visit_id`; flags item as billable. |
+| `PATCH` | `/treatment-plan-items/:id/cancel` | Admin, Dentist | Cancel a planned item. |
+| `GET` | `/patients/:id/files` | Admin, Dentist, Receptionist | List uploaded files (`category`: `xray\|photo\|document\|consent\|other`). |
+| `POST` | `/patients/:id/files` | Admin, Dentist (all categories), Receptionist (`document\|consent\|other` only) | Multipart upload (`file`, `category`, `description`, `visit_id?`). Enforces MIME type and max size (10 MB). |
+| `GET` | `/files/:id/download` | Admin, Dentist, Receptionist | Authenticated binary stream of private file; logs audit entry. |
+| `DELETE` | `/files/:id` | Admin, Dentist | Soft-delete file. |
+
+---
+
+## 7. Services & Insurance (`/services`, `/insurance-providers`)
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/services` | All authenticated | List clinic services (`search`, `category`, `is_active`). |
+| `POST` | `/services` | Admin, Accountant | Create service (`name`, `code`, `category`, `default_price`, `is_active`). |
+| `PUT` | `/services/:id` | Admin, Accountant | Update service. |
+| `GET` | `/insurance-providers` | All authenticated | List insurance providers. |
+| `POST` | `/insurance-providers` | Admin, Accountant | Create provider (`name`, `contact`, `notes`, `is_active`). |
+| `PUT` | `/insurance-providers/:id` | Admin, Accountant | Update provider. |
+| `GET` | `/patients/:id/insurances` | All authenticated | List patient's insurance policies. |
+| `POST` | `/patients/:id/insurances` | Admin, Receptionist, Accountant | Attach insurance to patient (`insurance_provider_id`, `member_number`, `policy_number`, `coverage_notes`). |
+| `PUT` | `/patients/:id/insurances/:insId` | Admin, Receptionist, Accountant | Update or deactivate policy. |
+
+---
+
+## 8. Billing, Invoices & Payments (`/invoices`, `/payments`)
+
+Invoice statuses: `draft`, `issued`, `partially_paid`, `paid`, `void`.  
+Payment methods: `cash`, `card`, `mobile_money`, `insurance`, `other`.
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/invoices` | All authenticated | Paginated invoices (`search`, `patient_id`, `status`, `from`, `to`, `outstanding_only`, `sort`). |
+| `POST` | `/invoices` | Admin, Receptionist, Accountant | Create invoice from manual lines, a `visit_id`, or completed `treatment_plan_item_ids`. Returns `409` if any plan item was already billed. Enforces discount approval limit. |
+| `GET` | `/invoices/:id` | All authenticated | Invoice with `items[]` and `payments[]`. |
+| `PUT` | `/invoices/:id` | Admin, Accountant | Update draft invoice or apply approved discount. |
+| `POST` | `/invoices/:id/void` | Admin, Accountant | Void invoice with required `reason`. |
+| `GET` | `/invoices/:id/pdf` | All authenticated | Server-side PDF invoice (`application/pdf`). |
+| `POST` | `/invoices/:id/payments` | Admin, Receptionist, Accountant | Record payment (`amount`, `method`, `reference?`, `paid_at`, `notes?`). Auto-generates `receipt_number` (`RCP-000812`) and recalculates `amount_paid`, `balance`, `status`. |
+| `GET` | `/payments` | Admin, Receptionist, Accountant | Paginated payments (`from`, `to`, `method`, `patient_id`). |
+| `POST` | `/payments/:id/reverse` | Admin, Accountant | Record a payment reversal with required `reason` (payments are never deleted). |
+| `GET` | `/payments/:id/receipt-pdf` | All authenticated | Server-side PDF receipt (`format=a4\|narrow`). |
+
+---
+
+## 9. Expenses & Financial Reports (`/expenses`, `/reports`) — Admin & Accountant only
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/expense-categories` | Admin, Accountant | List expense categories. |
+| `POST` | `/expense-categories` | Admin, Accountant | Create category (`name`). |
+| `GET` | `/expenses` | Admin, Accountant | Paginated expenses (`from`, `to`, `expense_category_id`, `payment_method`, `search`). |
+| `POST` | `/expenses` | Admin, Accountant | Record expense (`expense_category_id`, `description`, `amount`, `expense_date`, `payment_method`, `reference?`). |
+| `PUT` | `/expenses/:id` | Admin, Accountant | Update expense. |
+| `DELETE` | `/expenses/:id` | Admin, Accountant | Soft-delete expense. |
+| `GET` | `/reports/revenue` | Admin, Accountant | Daily/monthly revenue summary (`from`, `to`, `group_by=day\|month`). |
+| `GET` | `/reports/income-by-method` | Admin, Accountant | Payments grouped by payment method (`from`, `to`). |
+| `GET` | `/reports/income-by-service` | Admin, Accountant | Revenue grouped by service (`from`, `to`). |
+| `GET` | `/reports/outstanding-balances` | Admin, Accountant | Patients with unpaid balances. |
+| `GET` | `/reports/expenses-by-category` | Admin, Accountant | Expenses grouped by category (`from`, `to`). |
+| `GET` | `/reports/profit-loss` | Admin, Accountant | Total income minus total expenses (`from`, `to`). |
+| `GET` | `/reports/daily-cash-summary` | Admin, Accountant | End-of-day cash reconciliation (`date`). |
+
+---
+
+## 10. SMS (`/sms`)
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/sms/templates` | Admin, Receptionist | List SMS templates. |
+| `POST` | `/sms/templates` | Admin | Create template (`name`, `event_type`, `body`, `is_active`). |
+| `PUT` | `/sms/templates/:id` | Admin | Update template. |
+| `GET` | `/sms/messages` | Admin, Receptionist, Accountant | Paginated SMS log (`patient_id`, `status`, `event_type`, `from`, `to`, `search`). |
+| `POST` | `/sms/messages` | Admin, Receptionist | Send manual SMS (`patient_id?`, `phone`, `body`). Respects patient opt-out. |
+| `POST` | `/sms/messages/:id/resend` | Admin, Receptionist | Retry a `failed` SMS message. |
+| `GET` | `/sms/automations` | Admin | Get automation toggles (confirmation, reminder, payment reminder, follow-up). |
+| `PUT` | `/sms/automations` | Admin | Update automation toggles. |
+
+---
+
+## 11. Audit Logs (`/audit-logs`)
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/audit-logs` | Admin (all), Accountant (financial models only) | Paginated audit entries (`user_id`, `action`, `auditable_type`, `from`, `to`). Returns `old_values` and `new_values`. |
+
+---
+
+## 12. Settings (`/settings`)
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/settings` | All authenticated (public clinic info), Admin (full) | Clinic name, address, phone, logo URL, currency (`UGX`), working hours, default appointment duration, invoice footer, reminder timing, discount approval limit. |
+| `PUT` | `/settings` | Admin | Update settings. |
+| `POST` | `/settings/logo` | Admin | Upload clinic logo (`multipart/form-data`). |
+| `POST` | `/mock/reset` | Admin (mock mode only) | Resets localStorage demo database to initial Ugandan seed data. |
+
+---
+
+## 13. Dashboards (`/dashboards`)
+
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/dashboards/admin` | Admin | Today's appointments count, today's revenue, outstanding balances, new patients this month, upcoming appointments grouped by day, recent activity. |
+| `GET` | `/dashboards/dentist` | Dentist | Today's queue, next patient, patients waiting, pending treatment plans, upcoming appointments. |
+| `GET` | `/dashboards/receptionist` | Receptionist | Today's appointments (with check-in status), checked-in count, awaiting payment count, new patients this week, upcoming appointments grouped by day. |
+| `GET` | `/dashboards/accountant` | Accountant | Today's income, this month's income, outstanding balances, recent payments, recent expenses. |
