@@ -35,6 +35,50 @@ export interface User {
   last_login_at: string | null;
 }
 
+export interface EmergencyContact {
+  id: number;
+  patient_id: number;
+  name: string;
+  relationship: string;
+  phone: string;
+}
+
+export interface MedicalHistory {
+  patient_id: number;
+  allergies: string | null;
+  current_medications: string | null;
+  chronic_conditions: string | null;
+  previous_surgeries: string | null;
+  is_pregnant: boolean;
+  smoker: boolean;
+  other_notes: string | null;
+  updated_at: string;
+  updated_by_name: string | null;
+}
+
+export interface DentalHistory {
+  patient_id: number;
+  last_dental_visit: string | null;
+  chief_complaint_at_registration: string | null;
+  previous_treatments: string | null;
+  habits: string | null;
+  notes: string | null;
+  updated_at: string;
+}
+
+export interface VisitSummary {
+  id: number;
+  patient_id: number;
+  dentist_id: number;
+  dentist_name: string;
+  visited_at: string;
+  chief_complaint: string;
+  diagnosis: string;
+  treatment_notes: string;
+  teeth_treated: string | null;
+  follow_up_date: string | null;
+}
+
 export interface Patient {
   id: number;
   patient_number: string;
@@ -54,8 +98,25 @@ export interface Patient {
   last_visit_at: string | null;
   outstanding_balance: number;
   allergies?: string | null;
+  chronic_conditions?: string | null;
+  primary_dentist_name?: string | null;
   registered_by: number;
   created_at: string;
+}
+
+export interface PatientDetail extends Patient {
+  emergency_contacts?: EmergencyContact[];
+  medical_history?: MedicalHistory | null;
+  dental_history?: DentalHistory | null;
+  recent_visits?: VisitSummary[];
+  upcoming_appointments: Appointment[];
+  latest_invoice?: {
+    id: number;
+    invoice_number: string;
+    due_date: string;
+    balance: number;
+    status: InvoiceStatus;
+  } | null;
 }
 
 export type AppointmentStatus =

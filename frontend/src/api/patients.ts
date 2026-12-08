@@ -1,12 +1,68 @@
 import { apiRequest } from "@/api/client";
-import type { PaginatedResponse, Patient, SingleResponse } from "@/api/types";
+import type {
+  DentalHistory,
+  EmergencyContact,
+  MedicalHistory,
+  PaginatedResponse,
+  Patient,
+  PatientDetail,
+  SingleResponse,
+} from "@/api/types";
 
 export interface PatientListParams {
   page?: number;
   per_page?: number;
   search?: string;
   balance?: "all" | "outstanding" | "clear";
+  last_visit?: "any" | "30d" | "6m";
   sort?: string;
+}
+
+export interface PatientUpsertPayload {
+  first_name: string;
+  last_name: string;
+  date_of_birth: string;
+  gender: "male" | "female" | "other";
+  phone: string;
+  alternative_phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  occupation?: string | null;
+  national_id?: string | null;
+  notes?: string | null;
+}
+
+export interface DuplicateMatch {
+  id: number;
+  patient_number: string;
+  full_name: string;
+  phone: string;
+  date_of_birth: string;
+  reason: string;
+}
+
+export interface EmergencyContactPayload {
+  name: string;
+  relationship: string;
+  phone: string;
+}
+
+export interface MedicalHistoryPayload {
+  allergies: string | null;
+  current_medications: string | null;
+  chronic_conditions: string | null;
+  previous_surgeries: string | null;
+  is_pregnant: boolean;
+  smoker: boolean;
+  other_notes: string | null;
+}
+
+export interface DentalHistoryPayload {
+  last_dental_visit: string | null;
+  chief_complaint_at_registration: string | null;
+  previous_treatments: string | null;
+  habits: string | null;
+  notes: string | null;
 }
 
 export const patientsApi = {
@@ -18,9 +74,74 @@ export const patientsApi = {
     });
   },
   get(id: number) {
-    return apiRequest<SingleResponse<Patient>>(`/patients/${id}`, {
+    return apiRequest<SingleResponse<PatientDetail>>(`/patients/${id}`, {
       method: "GET",
       module: "patients",
+    });
+  },
+  checkDuplicate(payload: { first_name: string; last_name: string; phone: string }) {
+    return apiRequest<{ matches: DuplicateMatch[] }>("/patients/check-duplicate", {
+      method: "POST",
+      module: "patients",
+      body: payload,
+    });
+  },
+  create(payload: PatientUpsertPayload) {
+    return apiRequest<SingleResponse<Patient>>("/patients", {
+      method: "POST",
+      module: "patients",
+      body: payload,
+    });
+  },
+  update(id: number, payload: PatientUpsertPayload) {
+    return apiRequest<SingleResponse<Patient>>(`/patients/${id}`, {
+      method: "PUT",
+      module: "patients",
+      body: payload,
+    });
+  },
+  addEmergencyContact(patientId: number, payload: EmergencyContactPayload) {
+    return apiRequest<SingleResponse<EmergencyContact>>(
+      `/patients/${patientId}/emergency-contacts`,
+      {
+        method: "POST",
+        module: "patients",
+        body: payload,
+      }
+    );
+  },
+  updateEmergencyContact(
+    patientId: number,
+    contactId: number,
+    payload: EmergencyContactPayload
+  ) {
+    return apiRequest<SingleResponse<EmergencyContact>>(
+      `/patients/${patientId}/emergency-contacts/${contactId}`,
+      {
+        method: "PUT",
+        module: "patients",
+        body: payload,
+      }
+    );
+  },
+  deleteEmergencyContact(patientId: number, contactId: number) {
+    return apiRequest<void>(`/patients/${patientId}/emergency-contacts/${contactId}`, {
+      method: "DELETE",
+      module: "patients",
+    });
+  },
+  updateMedicalHistory(patientId: number, payload: MedicalHistoryPayload) {
+    return apiRequest<SingleResponse<MedicalHistory>>(`/patients/${patientId}/medical-history`, {
+      method: "PUT",
+      module: "patients",
+      body: payload,
+    });
+  },
+  updateDentalHistory(patientId: number, payload: DentalHistoryPayload) {
+    return apiRequest<SingleResponse<DentalHistory>>(`/patients/${patientId}/dental-history`, {
+      method: "PUT",
+      module: "patients",
+      body: payload,
     });
   },
 };

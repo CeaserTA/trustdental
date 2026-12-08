@@ -1,4 +1,6 @@
 import { http, HttpResponse } from "msw";
+import { formatPhoneUG } from "@/lib/formatters";
+import { normalizePhoneDigits } from "@/lib/patient-schemas";
 import { can, type Role } from "@/lib/permissions";
 import { loadMockDb, resetMockDb, saveMockDb, stripPassword } from "@/mocks/db";
 
@@ -514,6 +516,8 @@ export const handlers = [
     const url = new URL(request.url);
     const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
     const balance = url.searchParams.get("balance") ?? "all";
+    const lastVisit = url.searchParams.get("last_visit") ?? "any";
+    const sort = url.searchParams.get("sort") ?? "name";
     const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
     const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
 
@@ -525,7 +529,8 @@ export const handlers = [
         (p) =>
           p.full_name.toLowerCase().includes(search) ||
           p.patient_number.toLowerCase().includes(search) ||
-          p.phone.toLowerCase().includes(search)
+          p.phone.toLowerCase().includes(search) ||
+          normalizePhoneDigits(p.phone).includes(normalizePhoneDigits(search))
       );
     }
 
@@ -535,9 +540,33 @@ export const handlers = [
       list = list.filter((p) => p.outstanding_balance === 0);
     }
 
+    if (lastVisit === "30d" || lastVisit === "6m") {
+      const refNow = new Date("2026-12-08T23:59:59+03:00").getTime();
+      const windowDays = lastVisit === "30d" ? 30 : 180;
+      const cutoff = refNow - windowDays * 24 * 60 * 60 * 1000;
+      list = list.filter((p) => p.last_visit_at && new Date(p.last_visit_at).getTime() >= cutoff);
+    }
+
+    const desc = sort.startsWith("-");
+    const field = desc ? sort.slice(1) : sort;
+    list.sort((a, b) => {
+      const dir = desc ? -1 : 1;
+      if (field === "patient_number") return a.patient_number.localeCompare(b.patient_number) * dir;
+      if (field === "outstanding_balance") return (a.outstanding_balance - b.outstanding_balance) * dir;
+      if (field === "last_visit_at") {
+        return (a.last_visit_at ?? "").localeCompare(b.last_visit_at ?? "") * dir;
+      }
+      return a.full_name.localeCompare(b.full_name) * dir;
+    });
+
     const sanitized = list.map((p) => {
       if (user.role === "accountant") {
-        const { allergies: _allergies, notes: _notes, ...limited } = p;
+        const {
+          allergies: _allergies,
+          chronic_conditions: _cc,
+          notes: _notes,
+          ...limited
+        } = p;
         return limited;
       }
       return p;
@@ -558,10 +587,198 @@ export const handlers = [
     });
   }),
 
+  http.post("/api/v1/patients/check-duplicate", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "patients.create")) return forbidden();
+
+    const body = (await request.json()) as {
+      first_name?: string;
+      last_name?: string;
+      phone?: string;
+    };
+    const normPhone = normalizePhoneDigits(body.phone ?? "");
+    const first = (body.first_name ?? "").trim().toLowerCase();
+    const last = (body.last_name ?? "").trim().toLowerCase();
+
+    const db = loadMockDb();
+    const matches = db.patients
+      .map((p) => {
+        const samePhone = normPhone.length >= 9 && normalizePhoneDigits(p.phone) === normPhone;
+        const similarName =
+          last.length >= 2 &&
+          p.last_name.toLowerCase() === last &&
+          (first.length < 2 || p.first_name.toLowerCase().startsWith(first.slice(0, 2)));
+
+        if (samePhone && similarName) {
+          return {
+            id: p.id,
+            patient_number: p.patient_number,
+            full_name: p.full_name,
+            phone: p.phone,
+            date_of_birth: p.date_of_birth,
+            reason: "Matching phone number and similar name",
+          };
+        }
+        if (samePhone) {
+          return {
+            id: p.id,
+            patient_number: p.patient_number,
+            full_name: p.full_name,
+            phone: p.phone,
+            date_of_birth: p.date_of_birth,
+            reason: "Matching phone number",
+          };
+        }
+        if (similarName && first.length >= 2 && p.first_name.toLowerCase() === first) {
+          return {
+            id: p.id,
+            patient_number: p.patient_number,
+            full_name: p.full_name,
+            phone: p.phone,
+            date_of_birth: p.date_of_birth,
+            reason: "Same full name",
+          };
+        }
+        return null;
+      })
+      .filter((m): m is NonNullable<typeof m> => m !== null);
+
+    return HttpResponse.json({ matches });
+  }),
+
+  http.post("/api/v1/patients", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "patients.create")) return forbidden();
+
+    const body = (await request.json()) as Record<string, string | null | undefined>;
+    const firstName = (body.first_name ?? "").trim();
+    const lastName = (body.last_name ?? "").trim();
+    const phone = (body.phone ?? "").trim();
+    const dob = (body.date_of_birth ?? "").trim();
+    const gender = (body.gender ?? "") as "male" | "female" | "other";
+
+    const errors: Record<string, string[]> = {};
+    if (firstName.length < 2) errors.first_name = ["Enter the patient's first name."];
+    if (lastName.length < 2) errors.last_name = ["Enter the patient's surname."];
+    if (!dob) errors.date_of_birth = ["Enter the patient's date of birth."];
+    if (!["male", "female", "other"].includes(gender)) errors.gender = ["Select gender."];
+    if (phone.length < 9) errors.phone = ["Enter a valid Ugandan phone number (+256...)."];
+
+    if (Object.keys(errors).length > 0) {
+      return HttpResponse.json(
+        { message: "Please fix the highlighted fields.", errors },
+        { status: 422 }
+      );
+    }
+
+    const db = loadMockDb();
+    const nextId = Math.max(100, ...db.patients.map((p) => p.id)) + 1;
+    const maxNum = Math.max(
+      151,
+      ...db.patients.map((p) => Number(p.patient_number.replace(/\D/g, "")) || 0)
+    );
+    const patientNumber = `TD-${String(maxNum + 1).padStart(6, "0")}`;
+
+    const created = {
+      id: nextId,
+      patient_number: patientNumber,
+      first_name: firstName,
+      last_name: lastName,
+      full_name: `${lastName} ${firstName}`,
+      date_of_birth: dob,
+      gender,
+      phone: formatPhoneUG(phone),
+      alternative_phone: body.alternative_phone ? formatPhoneUG(body.alternative_phone) : null,
+      email: body.email?.trim() || null,
+      address: body.address?.trim() || null,
+      occupation: body.occupation?.trim() || null,
+      national_id: body.national_id?.trim() || null,
+      notes: body.notes?.trim() || null,
+      sms_opt_out: false,
+      last_visit_at: null,
+      outstanding_balance: 0,
+      allergies: null,
+      chronic_conditions: null,
+      primary_dentist_name: null,
+      registered_by: user.id,
+      created_at: new Date().toISOString(),
+    };
+
+    db.patients.unshift(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
   http.get("/api/v1/patients/:id", ({ params }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     if (!can(user.role, "patients.view")) return forbidden();
+
+    const db = loadMockDb();
+    const id = Number(params.id);
+    const patient = db.patients.find((p) => p.id === id);
+    if (!patient) {
+      return HttpResponse.json({ message: "Patient not found." }, { status: 404 });
+    }
+
+    const upcomingAppointments = db.appointments
+      .filter((a) => a.patient_id === id && a.status !== "cancelled" && a.status !== "completed")
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+
+    const patientInvoices = db.invoices.filter((inv) => inv.patient_id === id);
+    const latestInv = patientInvoices[0] ?? null;
+    const latestInvoice = latestInv
+      ? {
+          id: latestInv.id,
+          invoice_number: latestInv.invoice_number,
+          due_date: latestInv.due_date,
+          balance: latestInv.balance,
+          status: latestInv.status,
+        }
+      : null;
+
+    if (user.role === "accountant") {
+      const {
+        allergies: _allergies,
+        chronic_conditions: _cc,
+        notes: _notes,
+        ...limited
+      } = patient;
+      return HttpResponse.json({
+        data: {
+          ...limited,
+          upcoming_appointments: upcomingAppointments,
+          latest_invoice: latestInvoice,
+        },
+      });
+    }
+
+    const emergencyContacts = (db.emergencyContacts ?? []).filter((c) => c.patient_id === id);
+    const medicalHistory = (db.medicalHistories ?? []).find((m) => m.patient_id === id) ?? null;
+    const dentalHistory = (db.dentalHistories ?? []).find((d) => d.patient_id === id) ?? null;
+    const recentVisits = (db.visits ?? [])
+      .filter((v) => v.patient_id === id)
+      .sort((a, b) => b.visited_at.localeCompare(a.visited_at));
+
+    return HttpResponse.json({
+      data: {
+        ...patient,
+        emergency_contacts: emergencyContacts,
+        medical_history: medicalHistory,
+        dental_history: dentalHistory,
+        recent_visits: recentVisits,
+        upcoming_appointments: upcomingAppointments,
+        latest_invoice: latestInvoice,
+      },
+    });
+  }),
+
+  http.put("/api/v1/patients/:id", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "patients.edit")) return forbidden();
 
     const db = loadMockDb();
     const patient = db.patients.find((p) => p.id === Number(params.id));
@@ -569,12 +786,191 @@ export const handlers = [
       return HttpResponse.json({ message: "Patient not found." }, { status: 404 });
     }
 
-    if (user.role === "accountant") {
-      const { allergies: _allergies, notes: _notes, ...limited } = patient;
-      return HttpResponse.json({ data: limited });
+    const body = (await request.json()) as Record<string, string | null | undefined>;
+    const firstName = (body.first_name ?? "").trim();
+    const lastName = (body.last_name ?? "").trim();
+    const phone = (body.phone ?? "").trim();
+    const dob = (body.date_of_birth ?? "").trim();
+    const gender = (body.gender ?? "") as "male" | "female" | "other";
+
+    if (firstName.length < 2 || lastName.length < 2 || !dob || phone.length < 9) {
+      return HttpResponse.json(
+        { message: "Please complete all required patient details." },
+        { status: 422 }
+      );
     }
 
+    patient.first_name = firstName;
+    patient.last_name = lastName;
+    patient.full_name = `${lastName} ${firstName}`;
+    patient.date_of_birth = dob;
+    patient.gender = gender;
+    patient.phone = formatPhoneUG(phone);
+    patient.alternative_phone = body.alternative_phone ? formatPhoneUG(body.alternative_phone) : null;
+    patient.email = body.email?.trim() || null;
+    patient.address = body.address?.trim() || null;
+    patient.occupation = body.occupation?.trim() || null;
+    patient.national_id = body.national_id?.trim() || null;
+    patient.notes = body.notes?.trim() || null;
+
+    saveMockDb(db);
     return HttpResponse.json({ data: patient });
+  }),
+
+  http.post("/api/v1/patients/:id/emergency-contacts", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "patients.edit")) return forbidden();
+
+    const patientId = Number(params.id);
+    const body = (await request.json()) as {
+      name?: string;
+      relationship?: string;
+      phone?: string;
+    };
+
+    if (!body.name?.trim() || !body.relationship?.trim() || !body.phone?.trim()) {
+      return HttpResponse.json(
+        { message: "Name, relationship, and phone number are required." },
+        { status: 422 }
+      );
+    }
+
+    const db = loadMockDb();
+    db.emergencyContacts = db.emergencyContacts ?? [];
+    const nextId = Math.max(0, ...db.emergencyContacts.map((c) => c.id)) + 1;
+    const created = {
+      id: nextId,
+      patient_id: patientId,
+      name: body.name.trim(),
+      relationship: body.relationship.trim(),
+      phone: formatPhoneUG(body.phone.trim()),
+    };
+    db.emergencyContacts.push(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.put("/api/v1/patients/:id/emergency-contacts/:contactId", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "patients.edit")) return forbidden();
+
+    const db = loadMockDb();
+    const contact = (db.emergencyContacts ?? []).find(
+      (c) => c.id === Number(params.contactId) && c.patient_id === Number(params.id)
+    );
+    if (!contact) {
+      return HttpResponse.json({ message: "Emergency contact not found." }, { status: 404 });
+    }
+
+    const body = (await request.json()) as {
+      name?: string;
+      relationship?: string;
+      phone?: string;
+    };
+    contact.name = (body.name ?? contact.name).trim();
+    contact.relationship = (body.relationship ?? contact.relationship).trim();
+    contact.phone = formatPhoneUG((body.phone ?? contact.phone).trim());
+    saveMockDb(db);
+    return HttpResponse.json({ data: contact });
+  }),
+
+  http.delete("/api/v1/patients/:id/emergency-contacts/:contactId", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "patients.edit")) return forbidden();
+
+    const db = loadMockDb();
+    db.emergencyContacts = (db.emergencyContacts ?? []).filter(
+      (c) => !(c.id === Number(params.contactId) && c.patient_id === Number(params.id))
+    );
+    saveMockDb(db);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.put("/api/v1/patients/:id/medical-history", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.history.edit")) {
+      return forbidden("Only Admin or Dentist users can edit medical history.");
+    }
+
+    const patientId = Number(params.id);
+    const db = loadMockDb();
+    const patient = db.patients.find((p) => p.id === patientId);
+    if (!patient) {
+      return HttpResponse.json({ message: "Patient not found." }, { status: 404 });
+    }
+
+    const body = (await request.json()) as {
+      allergies?: string | null;
+      current_medications?: string | null;
+      chronic_conditions?: string | null;
+      previous_surgeries?: string | null;
+      is_pregnant?: boolean;
+      smoker?: boolean;
+      other_notes?: string | null;
+    };
+
+    const record = {
+      patient_id: patientId,
+      allergies: body.allergies?.trim() || null,
+      current_medications: body.current_medications?.trim() || null,
+      chronic_conditions: body.chronic_conditions?.trim() || null,
+      previous_surgeries: body.previous_surgeries?.trim() || null,
+      is_pregnant: Boolean(body.is_pregnant),
+      smoker: Boolean(body.smoker),
+      other_notes: body.other_notes?.trim() || null,
+      updated_at: new Date().toISOString(),
+      updated_by_name: user.name,
+    };
+
+    db.medicalHistories = (db.medicalHistories ?? []).filter((m) => m.patient_id !== patientId);
+    db.medicalHistories.push(record);
+    patient.allergies = record.allergies;
+    patient.chronic_conditions = record.chronic_conditions;
+    saveMockDb(db);
+
+    return HttpResponse.json({ data: record });
+  }),
+
+  http.put("/api/v1/patients/:id/dental-history", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.history.edit")) {
+      return forbidden("Only Admin or Dentist users can edit dental history.");
+    }
+
+    const patientId = Number(params.id);
+    const db = loadMockDb();
+    if (!db.patients.some((p) => p.id === patientId)) {
+      return HttpResponse.json({ message: "Patient not found." }, { status: 404 });
+    }
+
+    const body = (await request.json()) as {
+      last_dental_visit?: string | null;
+      chief_complaint_at_registration?: string | null;
+      previous_treatments?: string | null;
+      habits?: string | null;
+      notes?: string | null;
+    };
+
+    const record = {
+      patient_id: patientId,
+      last_dental_visit: body.last_dental_visit?.trim() || null,
+      chief_complaint_at_registration: body.chief_complaint_at_registration?.trim() || null,
+      previous_treatments: body.previous_treatments?.trim() || null,
+      habits: body.habits?.trim() || null,
+      notes: body.notes?.trim() || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    db.dentalHistories = (db.dentalHistories ?? []).filter((d) => d.patient_id !== patientId);
+    db.dentalHistories.push(record);
+    saveMockDb(db);
+
+    return HttpResponse.json({ data: record });
   }),
 
   /* ------------------------------------------------------------------------ */

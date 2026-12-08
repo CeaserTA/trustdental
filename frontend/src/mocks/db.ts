@@ -1,4 +1,14 @@
-import type { Appointment, ClinicSettings, Invoice, Patient, User } from "@/api/types";
+import type {
+  Appointment,
+  ClinicSettings,
+  DentalHistory,
+  EmergencyContact,
+  Invoice,
+  MedicalHistory,
+  Patient,
+  User,
+  VisitSummary,
+} from "@/api/types";
 
 export interface MockUserRecord extends User {
   password: string;
@@ -18,6 +28,10 @@ export interface PasswordResetToken {
 export interface MockDatabase {
   users: MockUserRecord[];
   patients: Patient[];
+  emergencyContacts: EmergencyContact[];
+  medicalHistories: MedicalHistory[];
+  dentalHistories: DentalHistory[];
+  visits: VisitSummary[];
   appointments: Appointment[];
   invoices: Invoice[];
   settings: ClinicSettings;
@@ -26,7 +40,7 @@ export interface MockDatabase {
   passwordResets: PasswordResetToken[];
 }
 
-const STORAGE_KEY = "trust_dental_mock_db_v2";
+const STORAGE_KEY = "trust_dental_mock_db_v3";
 
 export const DEMO_PASSWORD = "Password123!";
 
@@ -124,6 +138,8 @@ export function createInitialSeed(): MockDatabase {
       last_visit_at: "2026-11-24T10:00:00+03:00",
       outstanding_balance: 180000,
       allergies: "Penicillin",
+      chronic_conditions: null,
+      primary_dentist_name: "Dr. Nabukenya Ruth",
       registered_by: 3,
       created_at: "2025-08-14T09:12:00+03:00",
     },
@@ -281,9 +297,231 @@ export function createInitialSeed(): MockDatabase {
       registered_by: 3,
       created_at: "2024-09-12T10:30:00+03:00",
     },
+    {
+      id: 109,
+      patient_number: "TD-000104",
+      first_name: "Denis",
+      last_name: "Kiggundu",
+      full_name: "Kiggundu Denis",
+      date_of_birth: "1980-05-14",
+      gender: "male",
+      phone: "+256 772 805 190",
+      alternative_phone: null,
+      email: "d.kiggundu@gmail.com",
+      address: "Kansanga Ggaba Road, Kampala",
+      occupation: "Architect",
+      national_id: null,
+      notes: null,
+      sms_opt_out: false,
+      last_visit_at: "2026-09-14T11:30:00+03:00",
+      outstanding_balance: 0,
+      allergies: null,
+      chronic_conditions: "Hypertension (controlled)",
+      primary_dentist_name: "Dr. Ssemogerere Paul",
+      registered_by: 3,
+      created_at: "2025-02-19T09:00:00+03:00",
+    },
+    {
+      id: 110,
+      patient_number: "TD-000147",
+      first_name: "Proscovia",
+      last_name: "Akello",
+      full_name: "Akello Proscovia",
+      date_of_birth: "1995-07-03",
+      gender: "female",
+      phone: "+256 785 113 498",
+      alternative_phone: null,
+      email: "proscovia.akello@gmail.com",
+      address: "Kira Town, Wakiso",
+      occupation: "Nurse",
+      national_id: null,
+      notes: null,
+      sms_opt_out: false,
+      last_visit_at: "2026-12-01T14:00:00+03:00",
+      outstanding_balance: 60000,
+      allergies: null,
+      primary_dentist_name: "Dr. Nabukenya Ruth",
+      registered_by: 3,
+      created_at: "2026-07-11T10:00:00+03:00",
+    },
+    {
+      id: 111,
+      patient_number: "TD-000079",
+      first_name: "Patrick",
+      last_name: "Mwebaze",
+      full_name: "Mwebaze Patrick",
+      date_of_birth: "1968-10-21",
+      gender: "male",
+      phone: "+256 771 390 225",
+      alternative_phone: null,
+      email: null,
+      address: "Lubowa Estate, Entebbe Road",
+      occupation: "Retired Banker",
+      national_id: null,
+      notes: null,
+      sms_opt_out: false,
+      last_visit_at: "2026-10-22T09:30:00+03:00",
+      outstanding_balance: 0,
+      allergies: "Aspirin",
+      chronic_conditions: "Type 2 Diabetes",
+      primary_dentist_name: "Dr. Mugisha Ivan",
+      registered_by: 1,
+      created_at: "2024-05-09T11:45:00+03:00",
+    },
+    {
+      id: 112,
+      patient_number: "TD-000139",
+      first_name: "Harriet",
+      last_name: "Nankabirwa",
+      full_name: "Nankabirwa Harriet",
+      date_of_birth: "1990-08-08",
+      gender: "female",
+      phone: "+256 702 640 718",
+      alternative_phone: null,
+      email: "harriet.nankabirwa@yahoo.com",
+      address: "Bweyogerere, Wakiso",
+      occupation: "HR Manager",
+      national_id: null,
+      notes: null,
+      sms_opt_out: false,
+      last_visit_at: "2026-12-04T15:00:00+03:00",
+      outstanding_balance: 0,
+      allergies: null,
+      primary_dentist_name: "Dr. Ssemogerere Paul",
+      registered_by: 3,
+      created_at: "2025-11-28T13:15:00+03:00",
+    },
+  ];
+
+  const emergencyContacts: EmergencyContact[] = [
+    {
+      id: 1,
+      patient_id: 101,
+      name: "Ssekitoleko Joseph",
+      relationship: "Spouse",
+      phone: "+256 772 884 310",
+    },
+    {
+      id: 2,
+      patient_id: 102,
+      name: "Okello Beatrice",
+      relationship: "Mother",
+      phone: "+256 701 312 440",
+    },
+    {
+      id: 3,
+      patient_id: 104,
+      name: "Ochieng Daniel",
+      relationship: "Brother",
+      phone: "+256 782 901 211",
+    },
+  ];
+
+  const medicalHistories: MedicalHistory[] = [
+    {
+      patient_id: 101,
+      allergies: "Penicillin — Avoid amoxicillin and penicillin-class antibiotics.",
+      current_medications: "None",
+      chronic_conditions: null,
+      previous_surgeries: "Appendectomy (2018)",
+      is_pregnant: false,
+      smoker: false,
+      other_notes: "Verified 14 Aug 2025. Mild dental anxiety; prefers clear step-by-step explanation.",
+      updated_at: "2025-08-14T09:30:00+03:00",
+      updated_by_name: "Dr. Nabukenya Ruth",
+    },
+    {
+      patient_id: 104,
+      allergies: "Latex gloves",
+      current_medications: "None",
+      chronic_conditions: null,
+      previous_surgeries: null,
+      is_pregnant: false,
+      smoker: false,
+      other_notes: "Use nitrile gloves only.",
+      updated_at: "2025-05-11T10:30:00+03:00",
+      updated_by_name: "Dr. Mugisha Ivan",
+    },
+    {
+      patient_id: 111,
+      allergies: "Aspirin",
+      current_medications: "Metformin 500mg twice daily",
+      chronic_conditions: "Type 2 Diabetes (controlled)",
+      previous_surgeries: null,
+      is_pregnant: false,
+      smoker: false,
+      other_notes: "Check blood sugar prior to extractions.",
+      updated_at: "2026-10-22T09:40:00+03:00",
+      updated_by_name: "Dr. Mugisha Ivan",
+    },
+  ];
+
+  const dentalHistories: DentalHistory[] = [
+    {
+      patient_id: 101,
+      last_dental_visit: "2026-11-24",
+      chief_complaint_at_registration: "Sensitivity on lower left molar when drinking cold water.",
+      previous_treatments: "Routine scaling (Aug 2025); Root canal therapy Stage 1 on tooth 36 (Nov 2026).",
+      habits: "Brushes twice daily; occasional night-time clenching.",
+      notes: "Good oral hygiene overall.",
+      updated_at: "2026-11-24T10:20:00+03:00",
+    },
+  ];
+
+  const visits: VisitSummary[] = [
+    {
+      id: 301,
+      patient_id: 101,
+      dentist_id: 2,
+      dentist_name: "Dr. Nabukenya Ruth",
+      visited_at: "2026-11-24T10:00:00+03:00",
+      chief_complaint: "Root canal therapy — Stage 1 (Tooth 36)",
+      diagnosis: "Irreversible pulpitis, tooth 36",
+      treatment_notes: "Pulpectomy completed under local anaesthesia; temporary dressing placed.",
+      teeth_treated: "36",
+      follow_up_date: "2026-12-08",
+    },
+    {
+      id: 302,
+      patient_id: 101,
+      dentist_id: 2,
+      dentist_name: "Dr. Nabukenya Ruth",
+      visited_at: "2026-11-10T11:15:00+03:00",
+      chief_complaint: "Periapical X-ray & diagnostic exam",
+      diagnosis: "Deep carious lesion approaching pulp on tooth 36",
+      treatment_notes: "Periapical radiograph taken; discussed root canal treatment plan.",
+      teeth_treated: "36",
+      follow_up_date: "2026-11-24",
+    },
+    {
+      id: 303,
+      patient_id: 101,
+      dentist_id: 5,
+      dentist_name: "Dr. Ssemogerere Paul",
+      visited_at: "2025-08-14T09:30:00+03:00",
+      chief_complaint: "Routine scaling & polishing",
+      diagnosis: "Mild supragingival calculus",
+      treatment_notes: "Full-mouth ultrasonic scaling and polishing completed.",
+      teeth_treated: null,
+      follow_up_date: "2026-02-14",
+    },
   ];
 
   const appointments: Appointment[] = [
+    {
+      id: 508,
+      patient_id: 101,
+      patient_name: "Namukasa Grace",
+      patient_number: "TD-000123",
+      dentist_id: 2,
+      dentist_name: "Dr. Nabukenya Ruth",
+      starts_at: "2026-12-22T10:30:00+03:00",
+      ends_at: "2026-12-22T11:15:00+03:00",
+      status: "scheduled",
+      reason: "Permanent crown impression",
+      notes: null,
+      created_by: 3,
+    },
     {
       id: 501,
       patient_id: 103,
@@ -467,6 +705,10 @@ export function createInitialSeed(): MockDatabase {
   return {
     users,
     patients,
+    emergencyContacts,
+    medicalHistories,
+    dentalHistories,
+    visits,
     appointments,
     invoices,
     settings,
