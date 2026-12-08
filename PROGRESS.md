@@ -1,7 +1,12 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Phase 8: Dashboards** — Complete. Moving to Phase 9 (Frontend review, polish and sign-off).
+**Part A (Phases 0–9) Complete — Ready for Frontend Sign-Off before Part B (Laravel Backend).**
+
+### Phase 9 (`phase-09-polish`)
+- Reconciled [docs/api-contract.md](docs/api-contract.md) with all implemented frontend modules and marked it **Version 1.0 (Frozen)**.
+- Created [docs/usability-walkthrough.md](docs/usability-walkthrough.md) covering end-to-end daily workflows for Receptionist, Dentist, Accountant, and Admin.
+- Verified full TypeScript check (`npm run typecheck`), full Vitest suite (8 files, 32/32 tests passing), production build (`npm run build`), and browser screenshots at `1440px` and tablet (`820px`) with 0 console errors.
 
 ### Phase 8 (`phase-08-dashboards`)
 - **Role-specific Dashboards (`/`):** Built `DashboardPage` using the three approved patterns (4 white bordered stat cards, Quick actions grid, Upcoming appointments panel grouped by Today/Tomorrow) plus role-specific tables for Admin, Dentist, Receptionist (with one-click `Check in` matching `docs/design/screens/receptionist_dashboard/code.html`), and Accountant (open invoices & financial metrics only, zero clinical data).

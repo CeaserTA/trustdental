@@ -1,6 +1,6 @@
 # Trust Dental Record System — API Contract
 
-**Version:** 0.1 (Phase 0 Draft — subject to refinement during Part A; frozen at v1.0 after Phase 9 sign-off)  
+**Version:** 1.0 (Frozen at Phase 9 sign-off — changes require an entry in `DECISIONS.md` and owner approval)  
 **Base URL:** `/api/v1`  
 **Authentication:** Laravel Sanctum cookie-based SPA authentication (`GET /sanctum/csrf-cookie` before mutating requests).  
 **Content-Type:** `application/json` (except file uploads: `multipart/form-data`, and PDF downloads: `application/pdf`).
@@ -263,6 +263,7 @@ Payment methods: `cash`, `card`, `mobile_money`, `insurance`, `other`.
 | `POST` | `/sms/messages/:id/resend` | Admin, Receptionist | Retry a `failed` SMS message. |
 | `GET` | `/sms/automations` | Admin | Get automation toggles (confirmation, reminder, payment reminder, follow-up). |
 | `PUT` | `/sms/automations` | Admin | Update automation toggles. |
+| `PATCH` | `/patients/:id/sms-opt-out` | Admin, Receptionist | Toggle per-patient SMS opt-out (`{ sms_opt_out: boolean }`). |
 
 ---
 
