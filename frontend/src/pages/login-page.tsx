@@ -1,0 +1,170 @@
+import * as React from "react";
+import { useNavigate } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { LogIn, UserCheck } from "lucide-react";
+import { ApiError } from "@/api";
+import { useAuth } from "@/context/auth-context";
+import { DEMO_PASSWORD } from "@/mocks/db";
+import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
+import { Input } from "@/components/ui/input";
+
+const loginSchema = z.object({
+  email: z.string().email("Enter a valid staff email address."),
+  password: z.string().min(1, "Enter your password."),
+});
+
+type LoginFormValues = z.infer<typeof loginSchema>;
+
+const DEMO_ACCOUNTS = [
+  { role: "Admin", name: "Kigozi David", email: "admin@trustdental.ug" },
+  { role: "Dentist", name: "Dr. Nabukenya Ruth", email: "ruth.nabukenya@trustdental.ug" },
+  { role: "Receptionist", name: "Nakato Brenda", email: "brenda.nakato@trustdental.ug" },
+  { role: "Accountant", name: "Mugisha Ronald", email: "ronald.mugisha@trustdental.ug" },
+] as const;
+
+export function LoginPage() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [serverError, setServerError] = React.useState<string | null>(null);
+
+  const form = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: "brenda.nakato@trustdental.ug",
+      password: DEMO_PASSWORD,
+    },
+  });
+
+  const onSubmit = async (values: LoginFormValues) => {
+    setServerError(null);
+    try {
+      await login(values.email, values.password);
+      navigate("/", { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setServerError(err.message);
+      } else {
+        setServerError("Unable to sign in right now. Please try again.");
+      }
+    }
+  };
+
+  const quickFill = (email: string) => {
+    form.setValue("email", email, { shouldValidate: true });
+    form.setValue("password", DEMO_PASSWORD, { shouldValidate: true });
+    setServerError(null);
+  };
+
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-lg py-2xl">
+      <div className="w-full max-w-md rounded border border-border bg-surface p-2xl">
+        <header className="mb-xl flex flex-col gap-sm">
+          <div className="flex items-center gap-md">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-primary text-on-primary">
+              <span className="font-title text-body-semibold tracking-tight">TD</span>
+            </div>
+            <div className="flex flex-col">
+              <span className="font-title text-card-title text-text-primary">Trust Dental</span>
+              <span className="font-caption text-caption text-text-secondary">
+                Kampala Clinic Records System
+              </span>
+            </div>
+          </div>
+          <div className="border-t border-border pt-md">
+            <h1 className="font-title text-page-title text-text-primary">Sign in</h1>
+            <p className="mt-xs font-body text-body-md text-text-secondary">
+              Enter your staff credentials to access clinic records.
+            </p>
+          </div>
+        </header>
+
+        {serverError ? (
+          <div
+            role="alert"
+            className="mb-lg rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
+          >
+            {serverError}
+          </div>
+        ) : null}
+
+        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-lg" noValidate>
+          <FormField
+            label="Email address"
+            htmlFor="login-email"
+            required
+            error={form.formState.errors.email?.message}
+          >
+            <Input
+              id="login-email"
+              type="email"
+              autoComplete="email"
+              placeholder="name@trustdental.ug"
+              error={Boolean(form.formState.errors.email)}
+              {...form.register("email")}
+            />
+          </FormField>
+
+          <FormField
+            label="Password"
+            htmlFor="login-password"
+            required
+            error={form.formState.errors.password?.message}
+          >
+            <Input
+              id="login-password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              error={Boolean(form.formState.errors.password)}
+              {...form.register("password")}
+            />
+          </FormField>
+
+          <Button type="submit" disabled={form.formState.isSubmitting} className="mt-xs w-full">
+            <LogIn className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>{form.formState.isSubmitting ? "Signing in..." : "Sign in"}</span>
+          </Button>
+        </form>
+
+        {/* Mock-mode demo role switcher for Phase 0 testing */}
+        <section className="mt-xl border-t border-border pt-lg">
+          <p className="mb-sm font-label text-label-sm text-text-secondary">
+            Demo accounts (mock mode · password: <span className="tabular-nums">{DEMO_PASSWORD}</span>)
+          </p>
+          <div className="grid grid-cols-2 gap-sm">
+            {DEMO_ACCOUNTS.map((acct) => (
+              <button
+                key={acct.email}
+                type="button"
+                onClick={() => quickFill(acct.email)}
+                className="flex items-center gap-xs rounded border border-border bg-background px-md py-sm text-left transition-colors duration-state-change hover:bg-surface-subtle"
+              >
+                <UserCheck
+                  className="h-4 w-4 shrink-0 text-text-secondary"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate font-label text-label-sm text-text-primary">
+                    {acct.role}
+                  </span>
+                  <span className="truncate font-caption text-caption text-text-secondary">
+                    {acct.name}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <footer className="mt-xl flex items-center justify-between border-t border-border pt-lg text-text-secondary">
+          <span className="font-caption text-caption">Trust Dental Clinic — Kololo, Kampala</span>
+          <span className="font-caption text-caption">Phase 0</span>
+        </footer>
+      </div>
+    </main>
+  );
+}
