@@ -1,0 +1,218 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\Role;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\InvoiceResource;
+use App\Http\Resources\PaymentResource;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\Setting;
+use App\Services\InvoiceService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+
+class InvoiceController extends Controller
+{
+    public function __construct(private readonly InvoiceService $invoices) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $query = Invoice::query()->with(['patient', 'items', 'payments.receivedBy']);
+
+        if ($search = trim((string) $request->query('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('invoice_number', 'like', "%{$search}%")
+                    ->orWhereHas('patient', function ($pq) use ($search) {
+                        $pq->where('first_name', 'like', "%{$search}%")
+                            ->orWhere('last_name', 'like', "%{$search}%")
+                            ->orWhere('patient_number', 'like', "%{$search}%");
+                    });
+            });
+        }
+        if ($patientId = $request->query('patient_id')) {
+            $query->where('patient_id', (int) $patientId);
+        }
+        if ($status = $request->query('status')) {
+            $query->where('status', $status);
+        }
+        if (filter_var($request->query('outstanding_only'), FILTER_VALIDATE_BOOLEAN)) {
+            $query->where('status', '!=', 'void')->where('balance', '>', 0);
+        }
+
+        $query->orderByDesc('issued_at');
+
+        $perPage = min(max((int) $request->query('per_page', 20), 1), 100);
+        $paginator = $query->paginate($perPage);
+
+        return response()->json([
+            'data' => InvoiceResource::collection($paginator->items())->resolve($request),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ],
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        abort_unless(
+            in_array($request->user()->role, [Role::Admin, Role::Receptionist, Role::Accountant], true),
+            403
+        );
+
+        $data = $request->validate([
+            'patient_id' => ['required', 'integer', 'exists:patients,id'],
+            'visit_id' => ['nullable', 'integer', 'exists:visits,id'],
+            'due_date' => ['required', 'date'],
+            'discount_amount' => ['nullable', 'integer', 'min:0'],
+            'discount_reason' => ['nullable', 'string', 'max:255'],
+            'insurance_amount' => ['nullable', 'integer', 'min:0'],
+            'insurance_provider_name' => ['nullable', 'string', 'max:150'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.service_id' => ['nullable', 'integer', 'exists:services,id'],
+            'items.*.treatment_plan_item_id' => ['nullable', 'integer', 'exists:treatment_plan_items,id'],
+            'items.*.description' => ['required', 'string', 'max:255'],
+            'items.*.tooth_number' => ['nullable', 'string', 'max:32'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $invoice = $this->invoices->create($request->user(), $data);
+
+        return response()->json(['data' => new InvoiceResource($invoice)], 201);
+    }
+
+    public function show(Invoice $invoice): JsonResponse
+    {
+        return response()->json([
+            'data' => new InvoiceResource($invoice->load(['patient', 'items', 'payments.receivedBy'])),
+        ]);
+    }
+
+    public function void(Request $request, Invoice $invoice): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, [Role::Admin, Role::Accountant], true), 403);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $voided = $this->invoices->voidInvoice($request->user(), $invoice, $data['reason']);
+
+        return response()->json(['data' => new InvoiceResource($voided)]);
+    }
+
+    public function pdf(Invoice $invoice): Response
+    {
+        $invoice->load(['patient', 'items', 'payments.receivedBy']);
+        $clinic = Setting::pluck('value', 'key')->all();
+
+        $pdf = Pdf::loadView('pdf.invoice', [
+            'invoice' => $invoice,
+            'clinic' => $clinic,
+        ])->setPaper('a4');
+
+        return $pdf->stream("{$invoice->invoice_number}.pdf");
+    }
+
+    public function recordPayment(Request $request, Invoice $invoice): JsonResponse
+    {
+        abort_unless(
+            in_array($request->user()->role, [Role::Admin, Role::Receptionist, Role::Accountant], true),
+            403
+        );
+
+        $data = $request->validate([
+            'amount' => ['required', 'integer', 'min:1'],
+            'method' => ['required', Rule::in(Payment::METHODS)],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'paid_at' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $result = $this->invoices->recordPayment($request->user(), $invoice, $data);
+
+        return response()->json([
+            'data' => [
+                'invoice' => (new InvoiceResource($result['invoice']))->resolve($request),
+                'payment' => (new PaymentResource($result['payment']))->resolve($request),
+            ],
+        ], 201);
+    }
+
+    public function listPayments(Request $request): JsonResponse
+    {
+        abort_unless(
+            in_array($request->user()->role, [Role::Admin, Role::Receptionist, Role::Accountant], true),
+            403
+        );
+
+        $query = Payment::query()->with('receivedBy')->orderByDesc('paid_at');
+        if ($from = $request->query('from')) {
+            $query->whereDate('paid_at', '>=', $from);
+        }
+        if ($to = $request->query('to')) {
+            $query->whereDate('paid_at', '<=', $to);
+        }
+        if ($method = $request->query('method')) {
+            $query->where('method', $method);
+        }
+        if ($patientId = $request->query('patient_id')) {
+            $query->where('patient_id', (int) $patientId);
+        }
+
+        $paginator = $query->paginate(min(max((int) $request->query('per_page', 25), 1), 100));
+
+        return response()->json([
+            'data' => PaymentResource::collection($paginator->items())->resolve($request),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ],
+        ]);
+    }
+
+    public function reversePayment(Request $request, Payment $payment): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, [Role::Admin, Role::Accountant], true), 403);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $invoice = $this->invoices->reversePayment($request->user(), $payment, $data['reason']);
+
+        return response()->json(['data' => new InvoiceResource($invoice)]);
+    }
+
+    public function receiptPdf(Request $request, Payment $payment): Response
+    {
+        $payment->load(['invoice', 'patient', 'receivedBy']);
+        $clinic = Setting::pluck('value', 'key')->all();
+        $narrow = $request->query('format') === 'narrow';
+
+        $pdf = Pdf::loadView('pdf.receipt', [
+            'payment' => $payment,
+            'clinic' => $clinic,
+            'narrow' => $narrow,
+        ]);
+
+        if ($narrow) {
+            // 80mm thermal receipt width (~226.77pt)
+            $pdf->setPaper([0, 0, 226.77, 500]);
+        } else {
+            $pdf->setPaper('a4');
+        }
+
+        return $pdf->stream("{$payment->receipt_number}.pdf");
+    }
+}

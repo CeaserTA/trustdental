@@ -3,8 +3,12 @@
 use App\Http\Controllers\Api\V1\AppointmentController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ExpenseController;
+use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\PatientFileController;
+use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\ServiceAndInsuranceController;
 use App\Http\Controllers\Api\V1\SettingController;
 use App\Http\Controllers\Api\V1\TreatmentPlanController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -85,5 +89,43 @@ Route::prefix('v1')->group(function () {
         Route::post('/patients/{patient}/files', [PatientFileController::class, 'store']);
         Route::get('/files/{file}/download', [PatientFileController::class, 'download']);
         Route::delete('/files/{file}', [PatientFileController::class, 'destroy']);
+
+        // Services & Insurance
+        Route::get('/services', [ServiceAndInsuranceController::class, 'listServices']);
+        Route::post('/services', [ServiceAndInsuranceController::class, 'storeService']);
+        Route::put('/services/{service}', [ServiceAndInsuranceController::class, 'updateService']);
+        Route::get('/insurance-providers', [ServiceAndInsuranceController::class, 'listProviders']);
+        Route::post('/insurance-providers', [ServiceAndInsuranceController::class, 'storeProvider']);
+        Route::put('/insurance-providers/{provider}', [ServiceAndInsuranceController::class, 'updateProvider']);
+        Route::get('/patients/{patient}/insurances', [ServiceAndInsuranceController::class, 'listPatientInsurances']);
+        Route::post('/patients/{patient}/insurances', [ServiceAndInsuranceController::class, 'storePatientInsurance']);
+        Route::put('/patients/{patient}/insurances/{insurance}', [ServiceAndInsuranceController::class, 'updatePatientInsurance']);
+
+        // Billing, Invoices, Payments & Server-Side PDFs
+        Route::get('/invoices', [InvoiceController::class, 'index']);
+        Route::post('/invoices', [InvoiceController::class, 'store']);
+        Route::get('/invoices/{invoice}', [InvoiceController::class, 'show']);
+        Route::post('/invoices/{invoice}/void', [InvoiceController::class, 'void']);
+        Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf']);
+        Route::post('/invoices/{invoice}/payments', [InvoiceController::class, 'recordPayment']);
+        Route::get('/payments', [InvoiceController::class, 'listPayments']);
+        Route::post('/payments/{payment}/reverse', [InvoiceController::class, 'reversePayment']);
+        Route::get('/payments/{payment}/receipt-pdf', [InvoiceController::class, 'receiptPdf']);
+
+        // Expenses & Financial Reports (Admin & Accountant only)
+        Route::get('/expense-categories', [ExpenseController::class, 'categories']);
+        Route::post('/expense-categories', [ExpenseController::class, 'storeCategory']);
+        Route::get('/expenses', [ExpenseController::class, 'index']);
+        Route::post('/expenses', [ExpenseController::class, 'store']);
+        Route::put('/expenses/{expense}', [ExpenseController::class, 'update']);
+        Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy']);
+
+        Route::get('/reports/profit-loss', [ReportController::class, 'profitLoss']);
+        Route::get('/reports/revenue', [ReportController::class, 'revenue']);
+        Route::get('/reports/income-by-method', [ReportController::class, 'incomeByMethod']);
+        Route::get('/reports/income-by-service', [ReportController::class, 'incomeByService']);
+        Route::get('/reports/outstanding-balances', [ReportController::class, 'outstandingBalances']);
+        Route::get('/reports/expenses-by-category', [ReportController::class, 'expensesByCategory']);
+        Route::get('/reports/daily-cash-summary', [ReportController::class, 'dailyCashSummary']);
     });
 });

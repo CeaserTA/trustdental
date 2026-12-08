@@ -1,7 +1,15 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Part B — Phase 12 (`phase-12-clinical`) Complete.**
+**Part B — Phase 13 (`phase-13-billing`) Complete.**
+
+### Phase 13 (`phase-13-billing`)
+- **Migrations & Models (Whole-shilling integer money):** Added `services`, `insurance_providers`, `patient_insurances`, `invoices`, `invoice_items`, `payments`, `expense_categories`, and `expenses` tables + `Auditable` financial models (`$isFinancialAudit = true`).
+- **Transactional Invoice & Payment Engine (`InvoiceService`):** Safe `INV-`/`RCP-`/`REV-` numbering, whole-shilling integer calculations inside `DB::transaction`, `409 Conflict` double-billing protection on treatment plan items, `discount_approval_limit` enforcement, overpayment rejection, payment reversals (negative offset entries; payments never deleted), and invoice voiding releasing plan items.
+- **Server-Side PDFs (`barryvdh/laravel-dompdf`):** Implemented A4 PDF invoice (`/invoices/{id}/pdf`) and A4 + 80mm narrow receipt PDFs (`/payments/{id}/receipt-pdf?format=a4|narrow`).
+- **Expenses & Financial Reports:** Implemented `ExpenseController` and `ReportController` (`/reports/profit-loss`, `/revenue`, `/income-by-method`, `/income-by-service`, `/outstanding-balances`, `/expenses-by-category`, `/daily-cash-summary`), restricted to Admin & Accountant (`403` for Dentist/Receptionist).
+- **Seeders & Frontend switch:** Added `BillingSeeder` (Ugandan dental services, UAP/Jubilee/AAR insurance providers, expense categories) and removed `billing,expenses,reports` from `VITE_MOCKED_MODULES` in `frontend/.env.example`.
+- **Tests:** Added `BillingAndReportsTest.php` verifying invoice math, double-billing `409`, discount limits, PDFs, reversals, voids, and exact P&L/daily cash totals on MariaDB.
 
 ### Phase 12 (`phase-12-clinical`)
 - **Migrations & Models:** Added `visits`, `treatment_plans`, `treatment_plan_items`, and `patient_files` tables + `Auditable` models (`Visit`, `TreatmentPlan`, `TreatmentPlanItem`, `PatientFile`).
