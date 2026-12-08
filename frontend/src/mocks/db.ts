@@ -1,5 +1,6 @@
 import type {
   Appointment,
+  AuditLogEntry,
   ClinicSettings,
   DentalHistory,
   EmergencyContact,
@@ -12,6 +13,9 @@ import type {
   PatientFile,
   PatientInsurance,
   ServiceItem,
+  SmsAutomations,
+  SmsMessage,
+  SmsTemplate,
   TreatmentPlan,
   User,
   VisitSummary,
@@ -48,13 +52,17 @@ export interface MockDatabase {
   invoices: Invoice[];
   expenseCategories: ExpenseCategory[];
   expenses: Expense[];
+  smsTemplates: SmsTemplate[];
+  smsMessages: SmsMessage[];
+  smsAutomations: SmsAutomations;
+  auditLogs: AuditLogEntry[];
   settings: ClinicSettings;
   currentUserId: number | null;
   loginThrottle: Record<string, LoginThrottleRecord>;
   passwordResets: PasswordResetToken[];
 }
 
-const STORAGE_KEY = "trust_dental_mock_db_v7";
+const STORAGE_KEY = "trust_dental_mock_db_v8";
 
 export const DEMO_PASSWORD = "Password123!";
 
@@ -1100,6 +1108,135 @@ export function createInitialSeed(): MockDatabase {
     },
   ];
 
+  const smsTemplates: SmsTemplate[] = [
+    {
+      id: 1,
+      name: "Appointment confirmation",
+      event_type: "confirmation",
+      body: "Hello {patient_name}, your appointment at {clinic_name} with {dentist} is confirmed for {appointment_date} at {appointment_time}.",
+      is_active: true,
+    },
+    {
+      id: 2,
+      name: "Appointment reminder (24h)",
+      event_type: "reminder",
+      body: "Reminder: {patient_name}, you have a dental visit at {clinic_name} tomorrow ({appointment_date}) at {appointment_time}. Call +256 772 200 100 to reschedule.",
+      is_active: true,
+    },
+    {
+      id: 3,
+      name: "Outstanding balance reminder",
+      event_type: "payment_reminder",
+      body: "Hello {patient_name}, your current balance at {clinic_name} is {balance}. Thank you for your prompt settlement.",
+      is_active: true,
+    },
+    {
+      id: 4,
+      name: "Post-treatment follow-up",
+      event_type: "follow_up",
+      body: "Hello {patient_name}, we hope you are recovering well after your visit at {clinic_name}. Call us on +256 772 200 100 if you have any discomfort.",
+      is_active: true,
+    },
+  ];
+
+  const smsMessages: SmsMessage[] = [
+    {
+      id: 901,
+      patient_id: 101,
+      patient_name: "Namukasa Grace",
+      phone: "+256 772 123 456",
+      body: "Reminder: Namukasa Grace, you have a dental visit at Trust Dental tomorrow (08 Dec 2026) at 09:00.",
+      event_type: "reminder",
+      status: "delivered",
+      error: null,
+      sent_at: "2026-12-07T09:00:00+03:00",
+      created_by_name: "System Automation",
+    },
+    {
+      id: 902,
+      patient_id: 105,
+      patient_name: "Tumwine Robert",
+      phone: "+256 752 674 110",
+      body: "Hello Tumwine Robert, your current balance at Trust Dental is UGX 350,000. Thank you for your prompt settlement.",
+      event_type: "payment_reminder",
+      status: "failed",
+      error: "Temporary carrier timeout (Airtel UG)",
+      sent_at: "2026-12-07T14:15:00+03:00",
+      created_by_name: "Nakato Brenda",
+    },
+    {
+      id: 903,
+      patient_id: 106,
+      patient_name: "Namatovu Betty",
+      phone: "+256 776 502 889",
+      body: "Hello Namatovu Betty, your appointment at Trust Dental with Dr. Nabukenya Ruth is confirmed for 08 Dec 2026 at 11:30.",
+      event_type: "confirmation",
+      status: "sent",
+      error: null,
+      sent_at: "2026-12-07T14:25:00+03:00",
+      created_by_name: "Nakato Brenda",
+    },
+  ];
+
+  const smsAutomations: SmsAutomations = {
+    appointment_confirmation: true,
+    appointment_reminder: true,
+    payment_reminder: false,
+    post_treatment_follow_up: true,
+    reminder_hours_before: 24,
+  };
+
+  const auditLogs: AuditLogEntry[] = [
+    {
+      id: 1001,
+      user_id: 3,
+      user_name: "Nakato Brenda",
+      action: "created",
+      auditable_type: "Payment",
+      auditable_id: 813,
+      is_financial: true,
+      old_values: null,
+      new_values: { receipt_number: "RCP-000813", amount: 120000, method: "cash" },
+      created_at: "2026-12-08T09:10:00+03:00",
+    },
+    {
+      id: 1002,
+      user_id: 2,
+      user_name: "Dr. Nabukenya Ruth",
+      action: "updated",
+      auditable_type: "MedicalHistory",
+      auditable_id: 101,
+      is_financial: false,
+      old_values: { allergies: null },
+      new_values: { allergies: "Penicillin — Avoid amoxicillin and penicillin-class antibiotics." },
+      created_at: "2025-08-14T09:30:00+03:00",
+    },
+    {
+      id: 1003,
+      user_id: 4,
+      user_name: "Mugisha Ronald",
+      action: "created",
+      auditable_type: "Expense",
+      auditable_id: 1,
+      is_financial: true,
+      old_values: null,
+      new_values: { category: "Dental supplies & consumables", amount: 240000 },
+      created_at: "2026-12-03T11:20:00+03:00",
+    },
+    {
+      id: 1004,
+      user_id: 1,
+      user_name: "Kigozi David",
+      action: "login",
+      auditable_type: "User",
+      auditable_id: 1,
+      is_financial: false,
+      old_values: null,
+      new_values: { email: "admin@trustdental.ug" },
+      created_at: "2026-12-08T07:50:00+03:00",
+    },
+  ];
+
   const settings: ClinicSettings = {
     clinic_name: "Trust Dental",
     branch_name: "Kololo, Kampala",
@@ -1128,6 +1265,10 @@ export function createInitialSeed(): MockDatabase {
     invoices,
     expenseCategories,
     expenses,
+    smsTemplates,
+    smsMessages,
+    smsAutomations,
+    auditLogs,
     settings,
     currentUserId: 3, // Default signed-in user for immediate demo inspection: Receptionist (Nakato Brenda)
     loginThrottle: {},

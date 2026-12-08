@@ -15,6 +15,8 @@ import { PatientDetailPage } from "@/pages/patient-detail-page";
 import { PatientsPage } from "@/pages/patients-page";
 import { ReportsPage } from "@/pages/reports-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
+import { SettingsPage } from "@/pages/settings-page";
+import { SmsPage } from "@/pages/sms-page";
 import { StyleguidePage } from "@/pages/styleguide-page";
 import { UsersPage } from "@/pages/users-page";
 
@@ -137,11 +139,7 @@ export function App() {
                   path="/sms"
                   element={
                     <RequirePermission action="sms.view_logs">
-                      <ModulePlaceholderPage
-                        title="SMS"
-                        phase="Phase 7"
-                        description="SMS templates, manual messages, delivery status logs, and automated reminders."
-                      />
+                      <SmsPage />
                     </RequirePermission>
                   }
                 />
@@ -157,12 +155,7 @@ export function App() {
                   path="/settings"
                   element={
                     <RequirePermission action="settings.manage">
-                      <ModulePlaceholderPage
-                        title="Settings"
-                        phase="Phase 7"
-                        description="Clinic details, working hours, currency, discount approval limit, and audit logs."
-                        showResetMockButton
-                      />
+                      <SettingsPage />
                     </RequirePermission>
                   }
                 />

@@ -2124,12 +2124,192 @@ export const handlers = [
   }),
 
   /* ------------------------------------------------------------------------ */
-  /* Settings & mock reset                                                    */
+  /* SMS, Audit Logs & Settings                                               */
   /* ------------------------------------------------------------------------ */
+  http.get("/api/v1/sms/templates", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "sms.view_logs")) return forbidden();
+    const db = loadMockDb();
+    return HttpResponse.json({ data: db.smsTemplates ?? [] });
+  }),
+
+  http.put("/api/v1/sms/templates/:id", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "sms.manage_templates")) return forbidden();
+    const body = (await request.json()) as { name?: string; body?: string; is_active?: boolean };
+    const db = loadMockDb();
+    const tpl = (db.smsTemplates ?? []).find((t) => t.id === Number(params.id));
+    if (!tpl) return HttpResponse.json({ message: "Template not found." }, { status: 404 });
+    if (body.name) tpl.name = body.name.trim();
+    if (body.body) tpl.body = body.body.trim();
+    if (body.is_active !== undefined) tpl.is_active = body.is_active;
+    saveMockDb(db);
+    return HttpResponse.json({ data: tpl });
+  }),
+
+  http.get("/api/v1/sms/messages", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "sms.view_logs")) return forbidden();
+    const url = new URL(request.url);
+    const patientId = url.searchParams.get("patient_id");
+    const status = url.searchParams.get("status");
+    const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
+    const db = loadMockDb();
+    let list = [...(db.smsMessages ?? [])];
+    if (patientId) list = list.filter((m) => m.patient_id === Number(patientId));
+    if (status && status !== "all") list = list.filter((m) => m.status === status);
+    if (search) {
+      list = list.filter(
+        (m) =>
+          (m.patient_name ?? "").toLowerCase().includes(search) ||
+          m.phone.toLowerCase().includes(search) ||
+          m.body.toLowerCase().includes(search)
+      );
+    }
+    list.sort((a, b) => (b.sent_at ?? "").localeCompare(a.sent_at ?? ""));
+    return HttpResponse.json({ data: list });
+  }),
+
+  http.post("/api/v1/sms/messages", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "sms.send")) return forbidden();
+    const body = (await request.json()) as {
+      patient_id?: number | null;
+      phone?: string;
+      body?: string;
+    };
+    const db = loadMockDb();
+    const patient = body.patient_id
+      ? db.patients.find((p) => p.id === Number(body.patient_id))
+      : null;
+
+    if (patient?.sms_opt_out) {
+      return HttpResponse.json(
+        { message: `${patient.full_name} has opted out of SMS messages.` },
+        { status: 422 }
+      );
+    }
+    if (!body.phone?.trim() || !body.body?.trim()) {
+      return HttpResponse.json({ message: "Phone number and message body are required." }, { status: 422 });
+    }
+
+    db.smsMessages = db.smsMessages ?? [];
+    const nextId = Math.max(900, ...db.smsMessages.map((m) => m.id)) + 1;
+    const created = {
+      id: nextId,
+      patient_id: patient?.id ?? null,
+      patient_name: patient?.full_name ?? null,
+      phone: formatPhoneUG(body.phone.trim()),
+      body: body.body.trim(),
+      event_type: "manual",
+      status: "delivered" as const,
+      error: null,
+      sent_at: new Date().toISOString(),
+      created_by_name: user.name,
+    };
+    db.smsMessages.unshift(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.post("/api/v1/sms/messages/:id/resend", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "sms.send")) return forbidden();
+    const db = loadMockDb();
+    const msg = (db.smsMessages ?? []).find((m) => m.id === Number(params.id));
+    if (!msg) return HttpResponse.json({ message: "SMS message not found." }, { status: 404 });
+    msg.status = "delivered";
+    msg.error = null;
+    msg.sent_at = new Date().toISOString();
+    saveMockDb(db);
+    return HttpResponse.json({ data: msg });
+  }),
+
+  http.get("/api/v1/sms/automations", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "sms.manage_templates")) return forbidden();
+    const db = loadMockDb();
+    return HttpResponse.json({ data: db.smsAutomations });
+  }),
+
+  http.put("/api/v1/sms/automations", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "sms.manage_templates")) return forbidden();
+    const body = (await request.json()) as typeof loadMockDb extends () => infer D
+      ? D extends { smsAutomations: infer A }
+        ? A
+        : never
+      : never;
+    const db = loadMockDb();
+    db.smsAutomations = { ...db.smsAutomations, ...body };
+    saveMockDb(db);
+    return HttpResponse.json({ data: db.smsAutomations });
+  }),
+
+  http.patch("/api/v1/patients/:id/sms-opt-out", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const body = (await request.json()) as { sms_opt_out?: boolean };
+    const db = loadMockDb();
+    const patient = db.patients.find((p) => p.id === Number(params.id));
+    if (!patient) return HttpResponse.json({ message: "Patient not found." }, { status: 404 });
+    patient.sms_opt_out = Boolean(body.sms_opt_out);
+    saveMockDb(db);
+    return HttpResponse.json({ data: { sms_opt_out: patient.sms_opt_out } });
+  }),
+
+  http.get("/api/v1/audit-logs", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const canAll = can(user.role, "audit.view_all");
+    const canFinancial = can(user.role, "audit.view_financial");
+    if (!canAll && !canFinancial) return forbidden();
+
+    const url = new URL(request.url);
+    const action = url.searchParams.get("action");
+    const type = url.searchParams.get("auditable_type");
+    const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
+
+    const db = loadMockDb();
+    let list = [...(db.auditLogs ?? [])];
+    if (!canAll) {
+      list = list.filter((e) => e.is_financial);
+    }
+    if (action && action !== "all") list = list.filter((e) => e.action === action);
+    if (type && type !== "all") list = list.filter((e) => e.auditable_type === type);
+    if (search) {
+      list = list.filter(
+        (e) =>
+          e.user_name.toLowerCase().includes(search) ||
+          e.auditable_type.toLowerCase().includes(search)
+      );
+    }
+    list.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return HttpResponse.json({ data: list });
+  }),
+
   http.get("/api/v1/settings", () => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     const db = loadMockDb();
+    return HttpResponse.json({ data: db.settings });
+  }),
+
+  http.put("/api/v1/settings", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "settings.manage")) return forbidden();
+    const body = (await request.json()) as Partial<ReturnType<typeof loadMockDb>["settings"]>;
+    const db = loadMockDb();
+    db.settings = { ...db.settings, ...body };
+    saveMockDb(db);
     return HttpResponse.json({ data: db.settings });
   }),
 

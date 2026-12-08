@@ -1,7 +1,11 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Phase 6: Expenses and report screens** — Complete. Moving to Phase 7 (SMS, audit log, and settings screens).
+**Phase 7: SMS, audit log and settings screens** — Complete. Moving to Phase 8 (Dashboards).
+
+### Phase 7 (`phase-07-sms-settings`)
+- **SMS (`/sms` + Patient `Messages` tab):** Delivery log with status badges & one-click `Resend` for failed messages, manual send modal (respecting patient opt-out), template editor with live placeholder preview (Admin), automation toggles (Admin), and per-patient SMS opt-out switch.
+- **Settings & Audit Log (`/settings`, Admin only):** Clinic details, working hours, default appointment length, discount approval limit, invoice footer, searchable Audit Log viewer (with Accountant financial-only scoping enforced in MSW), and mock-mode `Reset demo data`.
 
 ### Phase 6 (`phase-06-reports`)
 - **Reports & Expenses (`/reports`, Admin & Accountant only):** Date-range filtered Profit & Loss summary (Total income, Total expenses, Net income, Outstanding balances), Income by payment method, Expenses by category, Billed revenue by service, Expenses CRUD table + modal, Daily cash summary, browser CSV export, and Print/PDF support.

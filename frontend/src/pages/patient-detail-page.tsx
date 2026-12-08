@@ -32,6 +32,7 @@ import { PatientVisitsTab } from "@/components/clinical/patient-visits-tab";
 import { EmergencyContactModal } from "@/components/patients/emergency-contact-modal";
 import { PatientFormModal } from "@/components/patients/patient-form-modal";
 import { PatientHistoryTab } from "@/components/patients/patient-history-tab";
+import { PatientMessagesTab } from "@/components/sms/patient-messages-tab";
 
 function appointmentBadgeVariant(status: string): BadgeProps["variant"] {
   if (status === "completed" || status === "confirmed") return "paid";
@@ -653,10 +654,14 @@ export function PatientDetailPage() {
         ) : null}
 
         {activeTab === "messages" ? (
-          <TabPlaceholder
-            title="SMS messages"
-            phase="Phase 7"
-            description="Manual SMS sending, delivery history, and patient SMS opt-out preferences."
+          <PatientMessagesTab
+            patient={{
+              id: patient.id,
+              full_name: patient.full_name,
+              phone: patient.phone,
+              sms_opt_out: patient.sms_opt_out,
+            }}
+            canSend={can(user?.role, "sms.send")}
           />
         ) : null}
       </div>
@@ -804,25 +809,7 @@ export function PatientDetailPage() {
   );
 }
 
-function TabPlaceholder({
-  title,
-  phase,
-  description,
-}: {
-  title: string;
-  phase: string;
-  description: string;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {title} — Scheduled for {phase}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="font-body text-body-md text-text-secondary">{description}</p>
-      </CardContent>
-    </Card>
-  );
+function unusedPlaceholderCleanup() {
+  return null;
 }
+void unusedPlaceholderCleanup;

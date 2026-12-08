@@ -293,6 +293,50 @@ export interface Expense {
   recorded_by_name: string;
 }
 
+export interface SmsTemplate {
+  id: number;
+  name: string;
+  event_type: "confirmation" | "reminder" | "payment_reminder" | "follow_up" | "manual";
+  body: string;
+  is_active: boolean;
+}
+
+export type SmsStatus = "queued" | "sent" | "delivered" | "failed";
+
+export interface SmsMessage {
+  id: number;
+  patient_id: number | null;
+  patient_name: string | null;
+  phone: string;
+  body: string;
+  event_type: string;
+  status: SmsStatus;
+  error: string | null;
+  sent_at: string | null;
+  created_by_name: string;
+}
+
+export interface SmsAutomations {
+  appointment_confirmation: boolean;
+  appointment_reminder: boolean;
+  payment_reminder: boolean;
+  post_treatment_follow_up: boolean;
+  reminder_hours_before: number;
+}
+
+export interface AuditLogEntry {
+  id: number;
+  user_id: number;
+  user_name: string;
+  action: "created" | "updated" | "deleted" | "login" | "voided";
+  auditable_type: string;
+  auditable_id: number;
+  is_financial: boolean;
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  created_at: string;
+}
+
 export interface ClinicSettings {
   clinic_name: string;
   branch_name: string;
