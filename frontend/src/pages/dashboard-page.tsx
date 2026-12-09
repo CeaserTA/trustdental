@@ -5,7 +5,9 @@ import {
   BarChart3,
   CalendarPlus,
   Check,
+  Copy,
   CreditCard,
+  Link2,
   MessageSquare,
   Receipt,
   Settings,
@@ -18,12 +20,20 @@ import {
   billingApi,
   patientsApi,
   reportsApi,
+  usersApi,
   type AppointmentStatus,
 } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { APPOINTMENT_STATUS_LABELS } from "@/lib/appointment-utils";
-import { formatDate, formatTime, formatUGX } from "@/lib/formatters";
-import { can } from "@/lib/permissions";
+import {
+  formatClinicDayLabel,
+  formatDate,
+  formatTime,
+  formatUGX,
+  getClinicDateOffsetIso,
+  getClinicTodayIso,
+} from "@/lib/formatters";
+import { can, ROLE_LABELS } from "@/lib/permissions";
 import {
   QuickActionsGrid,
   StatCard,
@@ -37,19 +47,29 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { invoiceBadgeVariant, invoiceStatusLabel } from "@/pages/invoice-detail-page";
 
-const CLINIC_TODAY = "2026-12-08";
-const CLINIC_TOMORROW = "2026-12-09";
-
 export function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
+  const CLINIC_TODAY = getClinicTodayIso();
+  const CLINIC_TOMORROW = getClinicDateOffsetIso(1);
+  const todayFullLabel = formatClinicDayLabel(CLINIC_TODAY);
+  const todayShortLabel = formatClinicDayLabel(CLINIC_TODAY, true);
+  const tomorrowShortLabel = formatClinicDayLabel(CLINIC_TOMORROW, true);
+
   const [bookOpen, setBookOpen] = React.useState(false);
+  const [copiedInviteId, setCopiedInviteId] = React.useState<number | null>(null);
 
   const role = user?.role ?? "receptionist";
   const canViewReports = can(role, "reports.view");
+
+  const pendingInvitesQuery = useQuery({
+    queryKey: ["users", "pending-invites"],
+    queryFn: () => usersApi.pendingInvites(),
+    enabled: role === "admin",
+  });
 
   const todayApptsQuery = useQuery({
     queryKey: ["appointments", "dashboard", "today", role, user?.id],
@@ -115,7 +135,7 @@ export function DashboardPage() {
 
   const upcomingGroups = [
     {
-      dayLabel: "Today · Tue, 8 Dec 2026",
+      dayLabel: `Today · ${todayShortLabel}`,
       items: todayAppts
         .filter((a) => a.status !== "cancelled" && a.status !== "no_show")
         .slice(0, 4)
@@ -130,7 +150,7 @@ export function DashboardPage() {
         })),
     },
     {
-      dayLabel: "Tomorrow · Wed, 9 Dec 2026",
+      dayLabel: `Tomorrow · ${tomorrowShortLabel}`,
       items: tomorrowAppts.slice(0, 4).map((a) => ({
         id: a.id,
         time: formatTime(a.starts_at),
@@ -278,7 +298,7 @@ export function DashboardPage() {
             <StatCard
               label="Period income"
               value={formatUGX(reportsQuery.data?.data.totalIncome ?? 0)}
-              context="Nov – Dec 2026"
+              context="Selected reporting period"
             />
             <StatCard
               label="Outstanding balances"
@@ -288,7 +308,7 @@ export function DashboardPage() {
             <StatCard
               label="Recorded expenses"
               value={formatUGX(reportsQuery.data?.data.totalExpenses ?? 0)}
-              context="Nov – Dec 2026"
+              context="Selected reporting period"
             />
           </>
         ) : role === "dentist" ? (
@@ -296,7 +316,7 @@ export function DashboardPage() {
             <StatCard
               label="My patients today"
               value={todayAppts.length}
-              context="Tuesday, 8 Dec 2026"
+              context={todayFullLabel}
             />
             <StatCard
               label="Patients waiting"
@@ -345,7 +365,7 @@ export function DashboardPage() {
             <StatCard
               label="Today's appointments"
               value={todayAppts.length}
-              context="Tuesday, 8 Dec 2026"
+              context={todayFullLabel}
             />
             <StatCard
               label="Checked in"
@@ -425,7 +445,7 @@ export function DashboardPage() {
                   Today&apos;s appointments
                 </h2>
                 <span className="font-body text-body-md text-text-secondary">
-                  Tuesday, 8 Dec 2026
+                  {todayFullLabel}
                 </span>
               </div>
               <div className="overflow-x-auto rounded border border-border bg-surface">
@@ -507,6 +527,70 @@ export function DashboardPage() {
         {/* Right column: Quick actions grid + Upcoming appointments grouped by day */}
         <aside className="flex flex-col gap-xl xl:col-span-1">
           <QuickActionsGrid actions={quickActions} />
+          {role === "admin" && (pendingInvitesQuery.data?.data.length ?? 0) > 0 ? (
+            <section className="rounded border border-border bg-surface p-lg">
+              <div className="mb-md flex items-center justify-between gap-sm">
+                <div className="flex items-center gap-xs">
+                  <Link2 className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <h2 className="font-title text-card-title text-text-primary">
+                    Pending staff invite links
+                  </h2>
+                </div>
+                <Badge variant="pending">
+                  {pendingInvitesQuery.data?.data.length ?? 0} unused
+                </Badge>
+              </div>
+              <p className="mb-md font-caption text-caption text-text-secondary">
+                Share a one-time setup link if needed. Each link expires immediately once used.
+              </p>
+              <ul className="flex flex-col gap-sm">
+                {(pendingInvitesQuery.data?.data ?? []).map((inv) => (
+                  <li
+                    key={inv.id}
+                    className="flex flex-col gap-xs rounded border border-border bg-background p-sm"
+                  >
+                    <div className="flex items-center justify-between gap-sm">
+                      <div className="min-w-0">
+                        <p className="truncate font-body text-body-medium text-text-primary">
+                          {inv.user_name}
+                        </p>
+                        <p className="truncate font-caption text-caption text-text-secondary">
+                          {ROLE_LABELS[inv.user_role]} · {inv.user_email}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(inv.invite_link);
+                          setCopiedInviteId(inv.id);
+                          toast({
+                            variant: "success",
+                            title: "Invite link copied",
+                            description: `One-time setup link for ${inv.user_name} copied.`,
+                          });
+                          setTimeout(() => setCopiedInviteId(null), 2000);
+                        }}
+                      >
+                        {copiedInviteId === inv.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <span>Copy link</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {upcomingGroups.length > 0 ? (
             <UpcomingAppointmentsPanel groups={upcomingGroups} />
           ) : null}

@@ -2,7 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Printer, Trash2 } from "lucide-react";
 import { reportsApi, type Expense, type PaymentMethod } from "@/api";
-import { formatDate, formatUGX } from "@/lib/formatters";
+import { formatClinicDayLabel, formatDate, formatUGX, getClinicTodayIso } from "@/lib/formatters";
 import { exportRowsToCsv } from "@/lib/report-utils";
 import { StatCard } from "@/components/patterns/dashboard-patterns";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,8 @@ export function ReportsPage() {
   const [expCategoryId, setExpCategoryId] = React.useState("1");
   const [expDesc, setExpDesc] = React.useState("");
   const [expAmount, setExpAmount] = React.useState(0);
-  const [expDate, setExpDate] = React.useState("2026-12-08");
+  const clinicToday = getClinicTodayIso();
+  const [expDate, setExpDate] = React.useState(clinicToday);
   const [expMethod, setExpMethod] = React.useState<PaymentMethod>("cash");
   const [expRef, setExpRef] = React.useState("");
   const [deletingExp, setDeletingExp] = React.useState<Expense | null>(null);
@@ -57,8 +58,8 @@ export function ReportsPage() {
   });
 
   const dailyCashQuery = useQuery({
-    queryKey: ["reports", "daily-cash", "2026-12-08"],
-    queryFn: () => reportsApi.getSummary("2026-12-08", "2026-12-08"),
+    queryKey: ["reports", "daily-cash", clinicToday],
+    queryFn: () => reportsApi.getSummary(clinicToday, clinicToday),
     enabled: tab === "cash",
   });
 
@@ -357,7 +358,7 @@ export function ReportsPage() {
       {tab === "cash" && dailyCashQuery.data?.data ? (
         <Card>
           <CardHeader>
-            <CardTitle>Daily cash summary — Tuesday, 8 Dec 2026</CardTitle>
+            <CardTitle>Daily cash summary — {formatClinicDayLabel(clinicToday)}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-md">
             <div className="grid grid-cols-1 gap-lg sm:grid-cols-3">

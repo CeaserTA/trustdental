@@ -184,4 +184,50 @@ class AuthAndUsersTest extends TestCase
         $user->refresh();
         $this->assertTrue(Hash::check('NewSecurePass1!', $user->password));
     }
+
+    public function test_admin_creates_user_with_one_time_invite_link_that_expires_after_use(): void
+    {
+        $admin = User::where('email', 'admin@trustdental.ug')->firstOrFail();
+        Sanctum::actingAs($admin);
+
+        $createRes = $this->postJson('/api/v1/users', [
+            'name' => 'Dr. Kato Ivan',
+            'email' => 'ivan.kato@trustdental.ug',
+            'phone' => '+256 772 881 990',
+            'role' => 'dentist',
+        ]);
+        $createRes->assertCreated();
+        $inviteLink = $createRes->json('invite_link');
+        $this->assertNotEmpty($inviteLink);
+
+        // Link is visible to Admin in pending-invites
+        $pending = $this->getJson('/api/v1/users/pending-invites')->assertOk();
+        $this->assertCount(1, $pending->json('data'));
+        $this->assertSame('ivan.kato@trustdental.ug', $pending->json('data.0.user_email'));
+
+        // Extract token from invite URL
+        parse_str(parse_url($inviteLink, PHP_URL_QUERY), $query);
+        $token = $query['token'];
+
+        // User sets their own password using the one-time link
+        $this->postJson('/api/v1/auth/reset-password', [
+            'email' => 'ivan.kato@trustdental.ug',
+            'token' => $token,
+            'password' => 'MyBrandNewPass1!',
+            'password_confirmation' => 'MyBrandNewPass1!',
+        ])->assertOk();
+
+        // Pending invites list is now empty (link expired immediately after use)
+        $this->getJson('/api/v1/users/pending-invites')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Reusing the same link fails with 422
+        $this->postJson('/api/v1/auth/reset-password', [
+            'email' => 'ivan.kato@trustdental.ug',
+            'token' => $token,
+            'password' => 'AnotherPass1!',
+            'password_confirmation' => 'AnotherPass1!',
+        ])->assertStatus(422);
+    }
 }

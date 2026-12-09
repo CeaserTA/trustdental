@@ -42,6 +42,38 @@ export function formatDate(value: string | Date | null | undefined): string {
   return `${day} ${month} ${year}`;
 }
 
+/**
+ * Returns today's date (or offset by `offsetDays`) in YYYY-MM-DD in East Africa Time (UTC+03:00).
+ */
+export function getClinicDateOffsetIso(offsetDays = 0): string {
+  const eatMs = Date.now() + 3 * 3600_000 + offsetDays * 86_400_000;
+  const d = new Date(eatMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function getClinicTodayIso(): string {
+  return getClinicDateOffsetIso(0);
+}
+
+/**
+ * Formats a YYYY-MM-DD date string as "Wednesday, 9 Dec 2026" (or "Wed, 9 Dec 2026").
+ */
+export function formatClinicDayLabel(isoDate: string, shortWeekday = false): string {
+  const d = new Date(`${isoDate}T12:00:00+03:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  const weekday = new Intl.DateTimeFormat("en-GB", {
+    weekday: shortWeekday ? "short" : "long",
+    timeZone: "Africa/Kampala",
+  }).format(d);
+  const dayNum = d.getUTCDate();
+  const month = MONTHS_SHORT[d.getUTCMonth()];
+  const year = d.getUTCFullYear();
+  return `${weekday}, ${dayNum} ${month} ${year}`;
+}
+
 export function formatTime(value: string | Date | null | undefined): string {
   if (!value) return "—";
   const d = typeof value === "string" ? new Date(value) : value;

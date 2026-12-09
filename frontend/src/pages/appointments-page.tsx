@@ -21,7 +21,7 @@ import {
   getMondayOfWeek,
   toIsoDate,
 } from "@/lib/appointment-utils";
-import { formatDate, formatTime } from "@/lib/formatters";
+import { formatDate, formatTime, formatClinicDayLabel, getClinicTodayIso } from "@/lib/formatters";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +45,7 @@ import { AppointmentFormModal } from "@/components/appointments/appointment-form
 
 type ViewMode = "week" | "day" | "list" | "queue";
 
-const CLINIC_TODAY = "2026-12-08";
+const CLINIC_TODAY = getClinicTodayIso();
 const HOURS = [8, 9, 10, 11, 12, 14, 15, 16] as const;
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_SHORT = [
@@ -715,7 +715,7 @@ export function AppointmentsPage() {
               Today&apos;s patient queue
             </h2>
             <span className="font-body text-body-md text-text-secondary">
-              Tuesday, 8 Dec 2026 · {queueItems.length} patient{queueItems.length === 1 ? "" : "s"}
+              {formatClinicDayLabel(CLINIC_TODAY)} · {queueItems.length} patient{queueItems.length === 1 ? "" : "s"}
             </span>
           </div>
 

@@ -4,7 +4,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
+  Check,
+  Copy,
   KeyRound,
+  Link2,
   Pencil,
   UserCheck,
   UserPlus,
@@ -368,6 +371,13 @@ function CreateUserModal({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [serverError, setServerError] = React.useState<string | null>(null);
+  const [createdInvite, setCreatedInvite] = React.useState<{
+    name: string;
+    email: string;
+    link: string;
+    emailSent: boolean;
+  } | null>(null);
+  const [copied, setCopied] = React.useState(false);
 
   const form = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserSchema),
@@ -376,7 +386,6 @@ function CreateUserModal({
       email: "",
       phone: "+256 ",
       role: "receptionist",
-      password: "",
     },
   });
 
@@ -384,6 +393,8 @@ function CreateUserModal({
     if (!open) {
       form.reset();
       setServerError(null);
+      setCreatedInvite(null);
+      setCopied(false);
     }
   }, [open, form]);
 
@@ -397,7 +408,16 @@ function CreateUserModal({
         title: "Staff user created",
         description: `${res.data.name} was added as ${ROLE_LABELS[res.data.role]}.`,
       });
-      onOpenChange(false);
+      if (res.invite_link) {
+        setCreatedInvite({
+          name: res.data.name,
+          email: res.data.email,
+          link: res.invite_link,
+          emailSent: Boolean(res.email_sent),
+        });
+      } else {
+        onOpenChange(false);
+      }
     } catch (err) {
       const fields = getFieldErrors(err);
       Object.entries(fields).forEach(([field, message]) => {
@@ -409,115 +429,154 @@ function CreateUserModal({
     }
   };
 
+  const copyLink = async () => {
+    if (!createdInvite) return;
+    await navigator.clipboard.writeText(createdInvite.link);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent
-        title="Add staff user"
-        description="Create a new clinic account and assign a role."
+        title={createdInvite ? "Password setup link ready" : "Add staff user"}
+        description={
+          createdInvite
+            ? "This one-time link is also visible on your Dashboard and expires automatically once used."
+            : "Create a clinic account. A one-time password setup link will be emailed to the user and shown on your Dashboard."
+        }
       >
-        {serverError ? (
-          <div
-            role="alert"
-            className="mb-lg rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
-          >
-            {serverError}
-          </div>
-        ) : null}
-
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-md" noValidate>
-          <FormField
-            label="Full name"
-            htmlFor="cu-name"
-            required
-            error={form.formState.errors.name?.message}
-          >
-            <Input
-              id="cu-name"
-              placeholder="e.g. Dr. Wasswa Peter"
-              error={Boolean(form.formState.errors.name)}
-              {...form.register("name")}
-            />
-          </FormField>
-
-          <FormField
-            label="Email address"
-            htmlFor="cu-email"
-            required
-            error={form.formState.errors.email?.message}
-          >
-            <Input
-              id="cu-email"
-              type="email"
-              placeholder="name@trustdental.ug"
-              error={Boolean(form.formState.errors.email)}
-              {...form.register("email")}
-            />
-          </FormField>
-
-          <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
-            <FormField
-              label="Phone number"
-              htmlFor="cu-phone"
-              required
-              error={form.formState.errors.phone?.message}
-            >
-              <Input
-                id="cu-phone"
-                placeholder="+256 772 123 456"
-                error={Boolean(form.formState.errors.phone)}
-                {...form.register("phone")}
+        {createdInvite ? (
+          <div className="flex flex-col gap-md">
+            <div className="rounded border border-status-paid-border bg-status-paid-bg p-md font-body text-body-md text-status-paid-text">
+              {createdInvite.emailSent
+                ? `Invite email sent to ${createdInvite.email}.`
+                : `Account created for ${createdInvite.name}. Share the one-time setup link below so they can create their password:`}
+            </div>
+            <div className="flex items-center gap-sm rounded border border-border bg-surface-subtle p-sm">
+              <Link2 className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
+              <input
+                type="text"
+                readOnly
+                value={createdInvite.link}
+                className="w-full bg-transparent font-caption text-caption text-text-primary focus:outline-none"
               />
-            </FormField>
-
-            <FormField
-              label="Role"
-              htmlFor="cu-role"
-              required
-              error={form.formState.errors.role?.message}
-            >
-              <Select
-                value={form.watch("role")}
-                onValueChange={(v) => form.setValue("role", v as Role, { shouldValidate: true })}
-              >
-                <SelectTrigger id="cu-role" error={Boolean(form.formState.errors.role)}>
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ROLE_OPTIONS.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      {ROLE_LABELS[r]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
+              <Button type="button" variant="secondary" size="sm" onClick={copyLink}>
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Copy</span>
+                  </>
+                )}
+              </Button>
+            </div>
+            <ModalFooter>
+              <Button type="button" onClick={() => onOpenChange(false)}>
+                Done
+              </Button>
+            </ModalFooter>
           </div>
+        ) : (
+          <>
+            {serverError ? (
+              <div
+                role="alert"
+                className="mb-lg rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
+              >
+                {serverError}
+              </div>
+            ) : null}
 
-          <FormField
-            label="Temporary password"
-            htmlFor="cu-password"
-            required
-            hint="At least 8 characters. Share securely with the staff member."
-            error={form.formState.errors.password?.message}
-          >
-            <Input
-              id="cu-password"
-              type="password"
-              autoComplete="new-password"
-              error={Boolean(form.formState.errors.password)}
-              {...form.register("password")}
-            />
-          </FormField>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-md" noValidate>
+              <FormField
+                label="Full name"
+                htmlFor="cu-name"
+                required
+                error={form.formState.errors.name?.message}
+              >
+                <Input
+                  id="cu-name"
+                  placeholder="e.g. Dr. Wasswa Peter"
+                  error={Boolean(form.formState.errors.name)}
+                  {...form.register("name")}
+                />
+              </FormField>
 
-          <ModalFooter>
-            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? "Creating..." : "Create user"}
-            </Button>
-          </ModalFooter>
-        </form>
+              <FormField
+                label="Email address"
+                htmlFor="cu-email"
+                required
+                error={form.formState.errors.email?.message}
+              >
+                <Input
+                  id="cu-email"
+                  type="email"
+                  placeholder="name@trustdental.ug"
+                  error={Boolean(form.formState.errors.email)}
+                  {...form.register("email")}
+                />
+              </FormField>
+
+              <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
+                <FormField
+                  label="Phone number"
+                  htmlFor="cu-phone"
+                  required
+                  error={form.formState.errors.phone?.message}
+                >
+                  <Input
+                    id="cu-phone"
+                    placeholder="+256 772 123 456"
+                    error={Boolean(form.formState.errors.phone)}
+                    {...form.register("phone")}
+                  />
+                </FormField>
+
+                <FormField
+                  label="Role"
+                  htmlFor="cu-role"
+                  required
+                  error={form.formState.errors.role?.message}
+                >
+                  <Select
+                    value={form.watch("role")}
+                    onValueChange={(v) => form.setValue("role", v as Role, { shouldValidate: true })}
+                  >
+                    <SelectTrigger id="cu-role" error={Boolean(form.formState.errors.role)}>
+                      <SelectValue placeholder="Select role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ROLE_OPTIONS.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {ROLE_LABELS[r]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              </div>
+
+              <p className="rounded border border-border bg-surface-subtle px-md py-sm font-caption text-caption text-text-secondary">
+                No password needed here — an email with a one-time setup link will be sent to this
+                user, and the link will appear on your Dashboard until used.
+              </p>
+
+              <ModalFooter>
+                <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={form.formState.isSubmitting}>
+                  {form.formState.isSubmitting ? "Creating..." : "Create & generate link"}
+                </Button>
+              </ModalFooter>
+            </form>
+          </>
+        )}
       </ModalContent>
     </Modal>
   );

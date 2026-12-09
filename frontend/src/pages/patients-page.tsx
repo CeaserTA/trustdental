@@ -90,7 +90,7 @@ export function PatientsPage() {
       header: "Age",
       className: "whitespace-nowrap",
       render: (row) => {
-        const age = calculateAge(row.date_of_birth, new Date("2026-12-08T12:00:00+03:00"));
+        const age = calculateAge(row.date_of_birth, new Date());
         return (
           <span className="font-body text-body-md tabular-nums text-text-primary">
             {age ?? "—"}

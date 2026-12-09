@@ -13,7 +13,10 @@ const ModalOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn("fixed inset-0 z-50 bg-text-primary/40", className)}
+    className={cn(
+      "fixed inset-0 z-50 bg-text-primary/45 backdrop-blur-sm transition-opacity",
+      className
+    )}
     {...props}
   />
 ));

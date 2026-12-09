@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, LogIn, UserCheck } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, LogIn, UserCheck } from "lucide-react";
 import { hasAnyMockedModule } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
@@ -24,6 +24,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = React.useState<string | null>(null);
+  const [showPassword, setShowPassword] = React.useState(false);
 
   const fromPath = (location.state as { from?: string } | null)?.from || "/";
   const timedOut = new URLSearchParams(location.search).get("reason") === "timeout";
@@ -31,8 +32,8 @@ export function LoginPage() {
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "brenda.nakato@trustdental.ug",
-      password: DEMO_PASSWORD,
+      email: "",
+      password: "",
     },
   });
 
@@ -126,14 +127,29 @@ export function LoginPage() {
               </Link>
             }
           >
-            <Input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              error={Boolean(form.formState.errors.password)}
-              {...form.register("password")}
-            />
+            <div className="relative">
+              <Input
+                id="login-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                className="pr-10"
+                error={Boolean(form.formState.errors.password)}
+                {...form.register("password")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </FormField>
 
           <Button type="submit" disabled={form.formState.isSubmitting} className="mt-xs w-full">

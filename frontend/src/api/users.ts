@@ -16,7 +16,25 @@ export interface CreateUserPayload {
   email: string;
   phone: string;
   role: Role;
-  password: string;
+  password?: string;
+}
+
+export interface CreateUserResponse {
+  data: User;
+  invite_link?: string | null;
+  invite_expires_at?: string | null;
+  email_sent?: boolean;
+}
+
+export interface PendingUserInvite {
+  id: number;
+  user_id: number;
+  user_name: string;
+  user_email: string;
+  user_role: Role;
+  invite_link: string;
+  expires_at: string;
+  created_at: string;
 }
 
 export interface UpdateUserPayload {
@@ -41,10 +59,16 @@ export const usersApi = {
     });
   },
   create(payload: CreateUserPayload) {
-    return apiRequest<SingleResponse<User>>("/users", {
+    return apiRequest<CreateUserResponse>("/users", {
       method: "POST",
       module: "users",
       body: payload,
+    });
+  },
+  pendingInvites() {
+    return apiRequest<{ data: PendingUserInvite[] }>("/users/pending-invites", {
+      method: "GET",
+      module: "users",
     });
   },
   update(id: number, payload: UpdateUserPayload) {

@@ -56,7 +56,6 @@ export const createUserSchema = z.object({
     .trim()
     .min(9, "Enter a valid Ugandan phone number (e.g. +256 772 123 456)."),
   role: roleEnum,
-  password: z.string().min(8, "Temporary password must be at least 8 characters."),
 });
 
 export type CreateUserFormValues = z.infer<typeof createUserSchema>;

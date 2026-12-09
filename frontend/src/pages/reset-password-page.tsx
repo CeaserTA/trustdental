@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
 import { authApi } from "@/api";
 import { getFieldErrors, getPlainErrorMessage } from "@/lib/api-errors";
 import { resetPasswordSchema, type ResetPasswordFormValues } from "@/lib/auth-schemas";
@@ -16,6 +16,11 @@ export function ResetPasswordPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [serverError, setServerError] = React.useState<string | null>(null);
+  const [showPassword, setShowPassword] = React.useState(false);
+  const [showConfirm, setShowConfirm] = React.useState(false);
+
+  const isInvite = searchParams.get("invite") === "1";
+  const hasPrefilledToken = Boolean(searchParams.get("token"));
 
   const form = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
@@ -64,9 +69,13 @@ export function ResetPasswordPage() {
             </div>
           </div>
           <div className="border-t border-border pt-md">
-            <h1 className="font-title text-page-title text-text-primary">Set new password</h1>
+            <h1 className="font-title text-page-title text-text-primary">
+              {isInvite ? "Create your password" : "Set new password"}
+            </h1>
             <p className="mt-xs font-body text-body-md text-text-secondary">
-              Choose a new password with at least 8 characters.
+              {isInvite
+                ? "Set a personal password for your staff account. This one-time link will expire as soon as you save."
+                : "Choose a new password with at least 8 characters."}
             </p>
           </div>
         </header>
@@ -90,24 +99,27 @@ export function ResetPasswordPage() {
             <Input
               id="reset-email"
               type="email"
+              readOnly={isInvite && Boolean(searchParams.get("email"))}
               error={Boolean(form.formState.errors.email)}
               {...form.register("email")}
             />
           </FormField>
 
-          <FormField
-            label="Reset code"
-            htmlFor="reset-token"
-            required
-            error={form.formState.errors.token?.message}
-          >
-            <Input
-              id="reset-token"
-              placeholder="Paste reset code"
-              error={Boolean(form.formState.errors.token)}
-              {...form.register("token")}
-            />
-          </FormField>
+          {!hasPrefilledToken ? (
+            <FormField
+              label="Reset code"
+              htmlFor="reset-token"
+              required
+              error={form.formState.errors.token?.message}
+            >
+              <Input
+                id="reset-token"
+                placeholder="Paste reset code"
+                error={Boolean(form.formState.errors.token)}
+                {...form.register("token")}
+              />
+            </FormField>
+          ) : null}
 
           <FormField
             label="New password"
@@ -116,13 +128,28 @@ export function ResetPasswordPage() {
             hint="Minimum 8 characters"
             error={form.formState.errors.password?.message}
           >
-            <Input
-              id="reset-password"
-              type="password"
-              autoComplete="new-password"
-              error={Boolean(form.formState.errors.password)}
-              {...form.register("password")}
-            />
+            <div className="relative">
+              <Input
+                id="reset-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                className="pr-10"
+                error={Boolean(form.formState.errors.password)}
+                {...form.register("password")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </FormField>
 
           <FormField
@@ -131,13 +158,28 @@ export function ResetPasswordPage() {
             required
             error={form.formState.errors.password_confirmation?.message}
           >
-            <Input
-              id="reset-password-confirm"
-              type="password"
-              autoComplete="new-password"
-              error={Boolean(form.formState.errors.password_confirmation)}
-              {...form.register("password_confirmation")}
-            />
+            <div className="relative">
+              <Input
+                id="reset-password-confirm"
+                type={showConfirm ? "text" : "password"}
+                autoComplete="new-password"
+                className="pr-10"
+                error={Boolean(form.formState.errors.password_confirmation)}
+                {...form.register("password_confirmation")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((prev) => !prev)}
+                aria-label={showConfirm ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {showConfirm ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </FormField>
 
           <Button type="submit" disabled={form.formState.isSubmitting} className="w-full">

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Models\UserInviteToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -80,9 +81,9 @@ class AuthController extends Controller
             }
 
             return response()->json([
-                'message' => "The email address or password you entered is incorrect. {$remaining} attempt".($remaining === 1 ? '' : 's').' remaining before temporary lockout.',
+                'message' => 'The email address or password you entered is incorrect.',
                 'errors' => [
-                    'email' => ['Invalid email or password.'],
+                    'email' => ['The email address or password you entered is incorrect.'],
                 ],
             ], 422);
         }
@@ -187,10 +188,39 @@ class AuthController extends Controller
             ], 403);
         }
 
+        // Check one-time staff invite token first
+        $invite = UserInviteToken::where('user_id', $user->id)
+            ->where('token', $validated['token'])
+            ->whereNull('used_at')
+            ->where('expires_at', '>', now())
+            ->first();
+
+        if ($invite) {
+            $user->update(['password' => $validated['password']]);
+            $invite->update(['used_at' => now()]);
+            // Expire any other unused invites for this user
+            UserInviteToken::where('user_id', $user->id)
+                ->whereNull('used_at')
+                ->update(['used_at' => now()]);
+            RateLimiter::clear('login:'.$email.'|'.$request->ip());
+
+            AuditLog::record(
+                action: 'password_set_via_invite',
+                auditableType: 'User',
+                auditableId: $user->id,
+                newValues: ['email' => $user->email],
+                userId: $user->id,
+            );
+
+            return response()->json([
+                'message' => 'Your password has been created. You can now sign in.',
+            ]);
+        }
+
         if (! Password::broker()->tokenExists($user, $validated['token'])) {
             return response()->json([
-                'message' => 'This password reset link is invalid or has expired.',
-                'errors' => ['token' => ['Invalid or expired reset token.']],
+                'message' => 'This password link is invalid or has expired.',
+                'errors' => ['token' => ['Invalid or expired link.']],
             ], 422);
         }
 

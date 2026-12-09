@@ -145,7 +145,7 @@ export function PatientDetailPage() {
   }
 
   const patient = patientQuery.data.data;
-  const age = calculateAge(patient.date_of_birth, new Date("2026-12-08T12:00:00+03:00"));
+  const age = calculateAge(patient.date_of_birth, new Date());
   const genderLabel =
     patient.gender === "female" ? "Female" : patient.gender === "male" ? "Male" : "Other";
 

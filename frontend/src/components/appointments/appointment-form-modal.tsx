@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, Clock } from "lucide-react";
 import { ApiError, appointmentsApi, patientsApi, type Appointment } from "@/api";
 import { getPlainErrorMessage } from "@/lib/api-errors";
+import { getClinicTodayIso } from "@/lib/formatters";
 import {
   addMinutesToIso,
   appointmentFormSchema,
@@ -75,7 +76,7 @@ export function AppointmentFormModal({
   onOpenChange,
   appointment,
   lockedPatient,
-  defaultDate = "2026-12-08",
+  defaultDate = getClinicTodayIso(),
   onSaved,
 }: AppointmentFormModalProps) {
   const isEdit = Boolean(appointment);
