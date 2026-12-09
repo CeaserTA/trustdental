@@ -54,10 +54,10 @@ jobs:
           npm run test
           npm run build
 
-      - name: Setup PHP 8.3
+      - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.3"
+          php-version: "8.2"
           extensions: pdo, pdo_mysql, mbstring, xml, gd, zip, bcmath
           coverage: none
 
