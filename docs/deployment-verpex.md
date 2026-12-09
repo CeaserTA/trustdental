@@ -1,104 +1,126 @@
-# Trust Dental — Verpex Shared Hosting Deployment Guide
+# Trust Dental — Verpex cPanel Hosting & GitHub Actions CI/CD Guide
 
-This guide deploys the Trust Dental Record System (React SPA + Laravel 12 API + MariaDB) on Verpex cPanel shared hosting.
+This system deploys **automatically from GitHub** to Verpex cPanel via SSH + `rsync` whenever code is pushed to `main` (and only after all frontend + MariaDB backend tests pass).
 
-## 1. Directory Layout on Verpex
-Keep Laravel and all private patient files **outside** `public_html`:
+- **CI workflow:** `.github/workflows/ci.yml`
+- **Auto-Deploy workflow:** `.github/workflows/deploy.yml`
+- **Verpex web-root bridge:** `deploy/verpex/.htaccess` and `deploy/verpex/api/index.php`
 
+---
+
+## One-Time Setup Checklist (Do Once Before First Push)
+
+### Step 1 — Create MariaDB Database in Verpex cPanel
+1. In cPanel, open **Manage My Databases** (or **MySQL® Databases**).
+2. Create a database (e.g. `<cpanel_user>_trustdental`).
+3. Create a database user with a strong password and assign **All Privileges** to the database.
+4. In cPanel → **MultiPHP Manager**, ensure your domain is set to **PHP 8.2 or 8.3**.
+
+### Step 2 — Generate a Dedicated Deploy SSH Key & Authorize It in cPanel
+On your local machine (PowerShell or Git Bash), generate an Ed25519 key with **no passphrase** (for GitHub Actions):
+```bash
+ssh-keygen -t ed25519 -C "github-actions-trustdental" -f ~/.ssh/verpex_trustdental -N ""
+```
+1. Copy the **public** key (`~/.ssh/verpex_trustdental.pub`).
+2. In Verpex cPanel → **SSH Access** → **Manage SSH Keys** → **Import Key** → paste the public key → click **Manage** → click **Authorize**.
+3. Note your Verpex SSH details from cPanel (**Server Information** / **Terminal**):
+   - Hostname (e.g. `server123.verpex.com` or your domain)
+   - Port (Verpex commonly uses `22` or a custom port like `2222` — verify in Verpex dashboard)
+   - Username (your cPanel username)
+
+### Step 3 — Create the One-Time Production `.env` on Verpex
+In cPanel → **Terminal** (or SSH), create the backend directory and `.env`:
+```bash
+mkdir -p ~/trustdental/backend
+nano ~/trustdental/backend/.env
+```
+Paste and fill in your real values:
+```env
+APP_NAME="Trust Dental"
+APP_ENV=production
+APP_KEY=
+APP_DEBUG=false
+APP_TIMEZONE=Africa/Kampala
+APP_URL=https://YOUR_DOMAIN_HERE
+
+DB_CONNECTION=mariadb
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=YOUR_CPANEL_DB_NAME
+DB_USERNAME=YOUR_CPANEL_DB_USER
+DB_PASSWORD=YOUR_CPANEL_DB_PASSWORD
+
+SESSION_DRIVER=database
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=false
+SESSION_PATH=/
+SESSION_DOMAIN=YOUR_DOMAIN_HERE
+SESSION_SECURE_COOKIE=true
+
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+
+SANCTUM_STATEFUL_DOMAINS=YOUR_DOMAIN_HERE
+FRONTEND_URL=https://YOUR_DOMAIN_HERE
+
+SEED_ADMIN_NAME="Clinic Administrator"
+SEED_ADMIN_EMAIL=admin@trustdental.ug
+SEED_ADMIN_PASSWORD=SetAStrongInitialPassword!
+```
+> **Important:** After the first deploy runs, generate `APP_KEY` once and seed initial Admin + clinic defaults once (see Step 6 below). **Back up `APP_KEY` immediately** because patient `national_id` values are encrypted with it.
+
+### Step 4 — Add GitHub Secrets & Variables
+In your GitHub repository, go to **Settings → Secrets and variables → Actions**:
+
+**Secrets** (under the **Secrets** tab):
+| Secret | Value |
+| --- | --- |
+| `SSH_HOST` | Your Verpex server hostname or IP |
+| `SSH_PORT` | Your Verpex SSH port (e.g. `22` or `2222`) |
+| `SSH_USER` | Your Verpex cPanel username |
+| `SSH_PRIVATE_KEY` | Full contents of `~/.ssh/verpex_trustdental` (private key) |
+
+**Variables** (under the **Variables** tab):
+| Variable | Value |
+| --- | --- |
+| `APP_DOMAIN` | Your domain without `https://` (e.g. `app.trustdental.ug`) |
+| `CPANEL_DOCROOT` | Full or home-relative document root for that domain (e.g. `~/public_html` or `~/app.trustdental.ug`) |
+| `PHP_BIN` *(optional)* | PHP 8.2/8.3 CLI path if default `php` is older (e.g. `/usr/local/bin/ea-php83`; check with `which php` / `php -v` in cPanel Terminal) |
+
+### Step 5 — Add the Single cPanel Cron Job
+In cPanel → **Cron Jobs**, add **one** job running every minute (`* * * * *`):
+```cron
+* * * * * cd /home/<cpanel_user>/trustdental/backend && /usr/local/bin/php artisan schedule:run >> /dev/null 2>&1
+```
+*(Use your PHP 8.2/8.3 CLI path if different from `/usr/local/bin/php`.)*
+
+This single cron runs:
+- Database queue worker (`queue:work --stop-when-empty --max-time=50`) every minute
+- Hourly SMS appointment & payment reminders (`clinic:send-sms-reminders`)
+- Nightly 02:00 EAT MariaDB + private files backup (`clinic:backup --keep=14`)
+
+### Step 6 — First Push & Initial One-Time Seed
+1. Push your `main` branch to GitHub — **Deploy to Verpex cPanel** will run automatically, verify all tests, build React + Laravel, and sync files to Verpex.
+2. On the **very first deploy**, generate `APP_KEY` and run `ProductionSeeder` once via cPanel Terminal:
+   ```bash
+   cd ~/trustdental/backend
+   php artisan key:generate --force
+   php artisan migrate --force
+   php artisan db:seed --class=ProductionSeeder --force
+   php artisan config:cache && php artisan route:cache && php artisan view:cache
+   ```
+3. Every future `git push origin main` will automatically test, back up, deploy, migrate, clear/rebuild caches, and smoke-test `/api/v1/auth/me` with zero manual steps.
+
+---
+
+## Directory Layout on Verpex
 ```text
 /home/<cpanel_user>/
 ├── trustdental/
 │   └── backend/            # Full Laravel app (.env, app/, storage/app/private/, vendor/)
-└── public_html/            # Web root served over HTTPS (e.g. app.trustdental.ug)
-    ├── index.html          # Built React SPA from frontend/dist/
-    ├── assets/             # Built JS/CSS bundles from frontend/dist/assets/
-    ├── api/                # Symlink or entry pointing to ~/trustdental/backend/public/index.php
-    └── .htaccess           # SPA routing + API rewrite + security rules
+└── <CPANEL_DOCROOT>/       # e.g. public_html/ or app.trustdental.ug/
+    ├── index.html          # Built React SPA
+    ├── assets/             # Built JS/CSS bundles
+    ├── api/index.php       # Bridge booting ~/trustdental/backend
+    └── .htaccess           # HTTPS redirect, /api/* -> api/index.php, SPA fallback
 ```
-
-## 2. Build Frontend Locally (or in CI)
-Set production env values in `frontend/.env.production`:
-```env
-VITE_API_BASE_URL=https://app.trustdental.ug/api/v1
-VITE_MOCKED_MODULES=
-```
-Then build:
-```bash
-cd frontend
-npm ci
-npm run build
-```
-Upload everything inside `frontend/dist/` to `public_html/`.
-
-## 3. Deploy Laravel Backend (`~/trustdental/backend`)
-1. Upload `backend/` (excluding local `.env`, `node_modules`, and `storage/app/private/backups/*`) to `~/trustdental/backend`.
-2. Install production Composer dependencies:
-   ```bash
-   cd ~/trustdental/backend
-   composer install --no-dev --optimize-autoloader
-   ```
-3. Create `~/trustdental/backend/.env` from `.env.example` with production values:
-   - `APP_ENV=production`
-   - `APP_DEBUG=false`
-   - `APP_URL=https://app.trustdental.ug`
-   - `APP_TIMEZONE=Africa/Kampala`
-   - `DB_CONNECTION=mariadb`, `DB_HOST=127.0.0.1`, `DB_DATABASE=<cpanel_db>`, `DB_USERNAME=<cpanel_user>`, `DB_PASSWORD=<strong_password>`
-   - `QUEUE_CONNECTION=database`
-   - `SESSION_DRIVER=database`, `SESSION_SECURE_COOKIE=true`, `SESSION_DOMAIN=app.trustdental.ug`
-   - `SANCTUM_STATEFUL_DOMAINS=app.trustdental.ug`
-   - `FRONTEND_URL=https://app.trustdental.ug`
-4. Generate `APP_KEY` (only on first install — **back up `APP_KEY` immediately** because patient `national_id` values are encrypted with it):
-   ```bash
-   php artisan key:generate
-   ```
-5. Run migrations and the **production-only** seeder (creates initial Admin + base settings/services, zero demo patients):
-   ```bash
-   php artisan migrate --force
-   php artisan db:seed --class=ProductionSeeder --force
-   ```
-6. Cache config, routes, and views:
-   ```bash
-   php artisan config:cache
-   php artisan route:cache
-   php artisan view:cache
-   ```
-
-## 4. `public_html/.htaccess` (SPA + Laravel API Routing)
-```apache
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-
-    # Force HTTPS
-    RewriteCond %{HTTPS} !=on
-    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-
-    # Route /api/* and /sanctum/* to Laravel
-    RewriteRule ^(api|sanctum)(/.*)?$ api/index.php [L,QSA]
-
-    # Serve existing static files directly
-    RewriteCond %{REQUEST_FILENAME} -f [OR]
-    RewriteCond %{REQUEST_FILENAME} -d
-    RewriteRule ^ - [L]
-
-    # React Router SPA fallback
-    RewriteRule ^ index.html [L]
-</IfModule>
-```
-Create `public_html/api/index.php` requiring `/home/<cpanel_user>/trustdental/backend/public/index.php` (or point a dedicated `api.trustdental.ug` subdomain directly to `~/trustdental/backend/public`).
-
-## 5. Single Verpex Cron Job (Scheduler + Queue + Nightly Backups)
-In cPanel → **Cron Jobs**, add one job running every minute:
-```cron
-* * * * * cd /home/<cpanel_user>/trustdental/backend && /usr/local/bin/php artisan schedule:run >> /dev/null 2>&1
-```
-This single cron automatically runs:
-- Database queue processing (`queue:work --stop-when-empty --max-time=50`) every minute.
-- Automated SMS reminders & follow-ups (Phase 16).
-- Nightly MariaDB + private files backup (`clinic:backup --keep=14`) at `02:00 EAT`.
-
-## 6. Zero-Downtime Update Checklist
-1. Run `php artisan clinic:backup` before deploying.
-2. Put app in maintenance mode: `php artisan down`.
-3. Upload new `frontend/dist/*` to `public_html/` and updated `backend/` code.
-4. Run `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, and rebuild caches (`config:cache`, `route:cache`, `view:cache`).
-5. Bring app online: `php artisan up` and verify `/api/v1/auth/me`, login, patient search, and invoice PDF generation.

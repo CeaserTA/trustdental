@@ -1,0 +1,226 @@
+name: Deploy to Verpex cPanel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: production-verpex
+  cancel-in-progress: false
+
+jobs:
+  verify-and-build:
+    name: Verify Tests & Build Artifacts
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: trust_dental_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -psecret"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required repository variables
+        run: |
+          if [ -z "${{ vars.APP_DOMAIN }}" ] || [ -z "${{ vars.CPANEL_DOCROOT }}" ]; then
+            echo "ERROR: Set repository variables APP_DOMAIN and CPANEL_DOCROOT in GitHub Settings -> Secrets and variables -> Actions -> Variables."
+            exit 1
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Test & build React SPA
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: https://${{ vars.APP_DOMAIN }}/api/v1
+          VITE_MOCKED_MODULES: ""
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test
+          npm run build
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo, pdo_mysql, mbstring, xml, gd, zip, bcmath
+          coverage: none
+
+      - name: Run Laravel PHPUnit suite on MariaDB
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mariadb
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: trust_dental_test
+          DB_USERNAME: root
+          DB_PASSWORD: secret
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+      - name: Install production-only Composer dependencies
+        working-directory: backend
+        run: |
+          rm -f .env
+          composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Package deployable frontend bundle (with Verpex .htaccess & api/index.php)
+        run: |
+          mkdir -p release/public/api
+          cp -R frontend/dist/* release/public/
+          cp deploy/verpex/.htaccess release/public/.htaccess
+          cp deploy/verpex/api/index.php release/public/api/index.php
+
+      - name: Upload frontend release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: verpex-public
+          path: release/public
+          include-hidden-files: true
+          retention-days: 1
+
+      - name: Upload backend release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: verpex-backend
+          path: |
+            backend
+            !backend/.env
+            !backend/tests
+            !backend/node_modules
+            !backend/storage/**
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Verpex via SSH
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: verpex-public
+          path: release/public
+
+      - name: Download backend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: verpex-backend
+          path: release/backend
+
+      - name: Configure SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/verpex_deploy
+          chmod 600 ~/.ssh/verpex_deploy
+          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Pre-deploy backup & maintenance mode
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          PHP_BIN: ${{ vars.PHP_BIN || 'php' }}
+        run: |
+          ssh -i ~/.ssh/verpex_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" bash -s -- "${PHP_BIN}" << 'EOF'
+            set -e
+            PHP_CMD="${1:-php}"
+            mkdir -p ~/trustdental/backend/storage/app/private/patient_files
+            mkdir -p ~/trustdental/backend/storage/app/private/backups
+            mkdir -p ~/trustdental/backend/storage/framework/{cache/data,sessions,views}
+            mkdir -p ~/trustdental/backend/storage/logs
+            mkdir -p ~/trustdental/backend/bootstrap/cache
+
+            if [ -f ~/trustdental/backend/artisan ] && [ -f ~/trustdental/backend/.env ]; then
+              cd ~/trustdental/backend
+              "$PHP_CMD" artisan clinic:backup --keep=14 || true
+              "$PHP_CMD" artisan down --retry=60 || true
+            fi
+          EOF
+
+      - name: Sync Laravel backend to ~/trustdental/backend
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='storage/' \
+            --exclude='bootstrap/cache/' \
+            -e "ssh -i ~/.ssh/verpex_deploy -p ${SSH_PORT:-22}" \
+            release/backend/ "${SSH_USER}@${SSH_HOST}:~/trustdental/backend/"
+
+      - name: Sync React SPA + Verpex bridge to document root
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          CPANEL_DOCROOT: ${{ vars.CPANEL_DOCROOT }}
+        run: |
+          rsync -az --delete \
+            --exclude='.well-known/' \
+            --exclude='cgi-bin/' \
+            -e "ssh -i ~/.ssh/verpex_deploy -p ${SSH_PORT:-22}" \
+            release/public/ "${SSH_USER}@${SSH_HOST}:${CPANEL_DOCROOT}/"
+
+      - name: Run migrations, rebuild caches, and bring app online
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          PHP_BIN: ${{ vars.PHP_BIN || 'php' }}
+        run: |
+          ssh -i ~/.ssh/verpex_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" bash -s -- "${PHP_BIN}" << 'EOF'
+            set -e
+            PHP_CMD="${1:-php}"
+            cd ~/trustdental/backend
+            chmod -R 775 storage bootstrap/cache
+
+            if [ ! -f .env ]; then
+              echo "WARNING: ~/trustdental/backend/.env does not exist yet! Create it once in cPanel File Manager or SSH, then re-run this workflow."
+              exit 1
+            fi
+
+            "$PHP_CMD" artisan migrate --force
+            "$PHP_CMD" artisan config:cache
+            "$PHP_CMD" artisan route:cache
+            "$PHP_CMD" artisan view:cache
+            "$PHP_CMD" artisan up
+          EOF
+
+      - name: Smoke test live API endpoint
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "Accept: application/json" "https://${APP_DOMAIN}/api/v1/auth/me")
+          echo "Smoke test /api/v1/auth/me returned HTTP ${STATUS}"
+          if [ "$STATUS" != "401" ]; then
+            echo "Expected HTTP 401 (unauthenticated JSON response from Laravel), got ${STATUS}"
+            exit 1
+          fi
