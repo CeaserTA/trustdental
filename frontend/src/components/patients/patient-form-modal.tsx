@@ -50,6 +50,7 @@ export function PatientFormModal({
       alternative_phone: "",
       email: "",
       address: "",
+      district: "",
       occupation: "",
       national_id: "",
       notes: "",
@@ -68,6 +69,7 @@ export function PatientFormModal({
           alternative_phone: patient.alternative_phone ?? "",
           email: patient.email ?? "",
           address: patient.address ?? "",
+          district: patient.district ?? "",
           occupation: patient.occupation ?? "",
           national_id: patient.national_id ?? "",
           notes: patient.notes ?? "",
@@ -82,6 +84,7 @@ export function PatientFormModal({
           alternative_phone: "",
           email: "",
           address: "",
+          district: "",
           occupation: "",
           national_id: "",
           notes: "",
@@ -135,6 +138,7 @@ export function PatientFormModal({
       alternative_phone: values.alternative_phone || null,
       email: values.email || null,
       address: values.address || null,
+      district: values.district || null,
       occupation: values.occupation || null,
       national_id: values.national_id || null,
       notes: values.notes || null,
@@ -343,6 +347,14 @@ export function PatientFormModal({
 
             <FormField label="Occupation" htmlFor="pf-occ">
               <Input id="pf-occ" placeholder="Optional" {...form.register("occupation")} />
+            </FormField>
+
+            <FormField label="District" htmlFor="pf-district">
+              <Input
+                id="pf-district"
+                placeholder="e.g. Kampala, Wakiso, Mukono"
+                {...form.register("district")}
+              />
             </FormField>
 
             <FormField label="Address" htmlFor="pf-address">

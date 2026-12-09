@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, Plus } from "lucide-react";
 import { patientsApi, type Patient } from "@/api";
 import { useAuth } from "@/context/auth-context";
@@ -17,19 +17,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { DataTable, type SortState, type TableColumn } from "@/components/ui/table";
-import { PatientFormModal } from "@/components/patients/patient-form-modal";
 
 export function PatientsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const [search, setSearch] = React.useState("");
   const [balanceFilter, setBalanceFilter] = React.useState<"all" | "outstanding" | "clear">("all");
   const [lastVisitFilter, setLastVisitFilter] = React.useState<"any" | "30d" | "6m">("any");
   const [sort, setSort] = React.useState<SortState>({ key: "name", direction: "asc" });
   const [page, setPage] = React.useState(1);
-  const [registerOpen, setRegisterOpen] = React.useState(false);
 
   const canCreate = can(user?.role, "patients.create");
   const sortParam = sort.direction === "desc" ? `-${sort.key}` : sort.key;
@@ -201,7 +198,7 @@ export function PatientsPage() {
         </div>
 
         {canCreate ? (
-          <Button variant="primary" onClick={() => setRegisterOpen(true)} className="shrink-0">
+          <Button variant="primary" onClick={() => navigate("/patients/new")} className="shrink-0">
             <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span>Register patient</span>
           </Button>
@@ -256,7 +253,7 @@ export function PatientsPage() {
                 Clear filters
               </Button>
             ) : canCreate ? (
-              <Button variant="primary" onClick={() => setRegisterOpen(true)}>
+              <Button variant="primary" onClick={() => navigate("/patients/new")}>
                 <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Register patient</span>
               </Button>
@@ -264,15 +261,6 @@ export function PatientsPage() {
           }
         />
       )}
-
-      <PatientFormModal
-        open={registerOpen}
-        onOpenChange={setRegisterOpen}
-        onSaved={(created) => {
-          queryClient.invalidateQueries({ queryKey: ["patients"] });
-          navigate(`/patients/${created.id}`);
-        }}
-      />
     </div>
   );
 }

@@ -24,6 +24,7 @@ class Patient extends Model
         'alternative_phone',
         'email',
         'address',
+        'district',
         'occupation',
         'national_id',
         'notes',

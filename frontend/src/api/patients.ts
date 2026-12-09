@@ -27,6 +27,7 @@ export interface PatientUpsertPayload {
   alternative_phone?: string | null;
   email?: string | null;
   address?: string | null;
+  district?: string | null;
   occupation?: string | null;
   national_id?: string | null;
   notes?: string | null;

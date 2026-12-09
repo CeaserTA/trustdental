@@ -24,6 +24,7 @@ class PatientResource extends JsonResource
             'alternative_phone' => $this->alternative_phone,
             'email' => $this->email,
             'address' => $this->address,
+            'district' => $this->district,
             'occupation' => $this->occupation,
             'national_id' => $this->national_id,
             'notes' => $isAccountant ? null : $this->notes,

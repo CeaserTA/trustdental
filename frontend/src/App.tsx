@@ -13,6 +13,7 @@ import { AppointmentsPage } from "@/pages/appointments-page";
 import { BillingPage } from "@/pages/billing-page";
 import { InvoiceDetailPage } from "@/pages/invoice-detail-page";
 import { PatientDetailPage } from "@/pages/patient-detail-page";
+import { PatientRegisterPage } from "@/pages/patient-register-page";
 import { PatientsPage } from "@/pages/patients-page";
 import { ReportsPage } from "@/pages/reports-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
@@ -83,6 +84,14 @@ export function App() {
                   element={
                     <RequirePermission action="patients.view">
                       <PatientsPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/patients/new"
+                  element={
+                    <RequirePermission action="patients.create">
+                      <PatientRegisterPage />
                     </RequirePermission>
                   }
                 />

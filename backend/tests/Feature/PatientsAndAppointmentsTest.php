@@ -33,11 +33,13 @@ class PatientsAndAppointmentsTest extends TestCase
             'gender' => 'female',
             'phone' => '+256 772 123 456',
             'address' => 'Ntinda, Kampala',
+            'district' => 'Kampala',
         ]);
 
         $res->assertCreated()
             ->assertJsonPath('data.patient_number', 'TD-000101')
-            ->assertJsonPath('data.full_name', 'Namukasa Grace');
+            ->assertJsonPath('data.full_name', 'Namukasa Grace')
+            ->assertJsonPath('data.district', 'Kampala');
 
         $dup = $this->actingAs($receptionist)->postJson('/api/v1/patients/check-duplicate', [
             'first_name' => 'Grace',

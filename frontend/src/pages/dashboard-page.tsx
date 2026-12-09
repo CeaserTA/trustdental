@@ -32,7 +32,6 @@ import {
 } from "@/components/patterns/dashboard-patterns";
 import { appointmentStatusVariant } from "@/components/appointments/appointment-detail-modal";
 import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
-import { PatientFormModal } from "@/components/patients/patient-form-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -47,7 +46,6 @@ export function DashboardPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const [registerOpen, setRegisterOpen] = React.useState(false);
   const [bookOpen, setBookOpen] = React.useState(false);
 
   const role = user?.role ?? "receptionist";
@@ -153,7 +151,7 @@ export function DashboardPage() {
           label: "Register patient",
           icon: <UserPlus className="h-4 w-4" strokeWidth={1.75} />,
           primary: true,
-          onClick: () => setRegisterOpen(true),
+          onClick: () => navigate("/patients/new"),
         },
         {
           id: "book",
@@ -243,7 +241,7 @@ export function DashboardPage() {
         label: "Register patient",
         icon: <UserPlus className="h-4 w-4" strokeWidth={1.75} />,
         primary: true,
-        onClick: () => setRegisterOpen(true),
+        onClick: () => navigate("/patients/new"),
       },
       {
         id: "book",
@@ -514,12 +512,6 @@ export function DashboardPage() {
           ) : null}
         </aside>
       </section>
-
-      <PatientFormModal
-        open={registerOpen}
-        onOpenChange={setRegisterOpen}
-        onSaved={(p) => navigate(`/patients/${p.id}`)}
-      />
 
       <AppointmentFormModal open={bookOpen} onOpenChange={setBookOpen} />
     </div>

@@ -55,6 +55,7 @@ const NAV_ITEMS: NavItem[] = [
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Dashboard",
   "/patients": "Patients",
+  "/patients/new": "Register patient",
   "/appointments": "Appointments",
   "/billing": "Billing",
   "/reports": "Reports",

@@ -24,6 +24,7 @@ export const patientFormSchema = z.object({
     .optional()
     .or(z.literal("")),
   address: z.string().trim().optional().or(z.literal("")),
+  district: z.string().trim().optional().or(z.literal("")),
   occupation: z.string().trim().optional().or(z.literal("")),
   national_id: z.string().trim().optional().or(z.literal("")),
   notes: z.string().trim().optional().or(z.literal("")),

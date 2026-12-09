@@ -304,6 +304,12 @@ export function PatientDetailPage() {
                           {patient.email || "—"}
                         </dd>
                       </div>
+                      <div>
+                        <dt className="font-caption text-caption text-text-secondary">District</dt>
+                        <dd className="font-body text-body-medium text-text-primary">
+                          {patient.district || "—"}
+                        </dd>
+                      </div>
                       <div className="col-span-2">
                         <dt className="font-caption text-caption text-text-secondary">Address</dt>
                         <dd className="font-body text-body-medium text-text-primary">
@@ -709,6 +715,10 @@ export function PatientDetailPage() {
           <div>
             <p className="font-caption text-caption text-text-secondary">Email</p>
             <p className="font-body text-body-md">{patient.email || "—"}</p>
+          </div>
+          <div>
+            <p className="font-caption text-caption text-text-secondary">District</p>
+            <p className="font-body text-body-md">{patient.district || "—"}</p>
           </div>
           <div className="col-span-2">
             <p className="font-caption text-caption text-text-secondary">Address</p>
