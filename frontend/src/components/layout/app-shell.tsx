@@ -11,7 +11,6 @@ import {
   type LucideIcon,
   Menu,
   MessageSquare,
-  Palette,
   Receipt,
   Settings,
   User as UserIcon,
@@ -62,7 +61,6 @@ const ROUTE_TITLES: Record<string, string> = {
   "/sms": "SMS",
   "/users": "Users",
   "/settings": "Settings",
-  "/styleguide": "Style guide",
 };
 
 export function AppShell() {
@@ -282,10 +280,6 @@ export function AppShell() {
                   <DropdownMenuItem onSelect={() => setChangePasswordOpen(true)}>
                     <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
                     <span>Change password</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => navigate("/styleguide")}>
-                    <Palette className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Style guide</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={handleSignOut}>

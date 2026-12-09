@@ -8,7 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { DashboardPage } from "@/pages/dashboard-page";
 import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
-import { AccessDeniedPage } from "@/pages/module-placeholder-page";
+import { AccessDeniedPage } from "@/pages/access-denied-page";
 import { AppointmentsPage } from "@/pages/appointments-page";
 import { BillingPage } from "@/pages/billing-page";
 import { InvoiceDetailPage } from "@/pages/invoice-detail-page";
@@ -18,7 +18,6 @@ import { ReportsPage } from "@/pages/reports-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { SettingsPage } from "@/pages/settings-page";
 import { SmsPage } from "@/pages/sms-page";
-import { StyleguidePage } from "@/pages/styleguide-page";
 import { UsersPage } from "@/pages/users-page";
 
 const queryClient = new QueryClient({
@@ -151,7 +150,6 @@ export function App() {
                     </RequirePermission>
                   }
                 />
-                <Route path="/styleguide" element={<StyleguidePage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>
