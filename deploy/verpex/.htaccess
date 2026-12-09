@@ -14,8 +14,8 @@
     RewriteCond %{REQUEST_URI} !^/\.well-known/
     RewriteRule (^|/)\. - [F,L]
 
-    # Route Laravel API, Sanctum CSRF cookie, and health check to api/index.php
-    RewriteRule ^(api|sanctum|up)(/.*)?$ api/index.php [L,QSA]
+    # Route Laravel API, Sanctum CSRF cookie, and health check to laravel.php
+    RewriteRule ^(api|sanctum|up)(/.*)?$ laravel.php [L,QSA]
 
     # Serve existing static files (JS, CSS, images, icons) directly
     RewriteCond %{REQUEST_FILENAME} -f [OR]

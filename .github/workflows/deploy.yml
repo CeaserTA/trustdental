@@ -83,12 +83,12 @@ jobs:
           rm -f .env
           composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
-      - name: Package deployable frontend bundle (with Verpex .htaccess & api/index.php)
+      - name: Package deployable frontend bundle (with Verpex .htaccess & laravel.php)
         run: |
-          mkdir -p release/public/api
+          mkdir -p release/public
           cp -R frontend/dist/* release/public/
           cp deploy/verpex/.htaccess release/public/.htaccess
-          cp deploy/verpex/api/index.php release/public/api/index.php
+          cp deploy/verpex/laravel.php release/public/laravel.php
 
       - name: Upload frontend release artifact
         uses: actions/upload-artifact@v4
