@@ -41,7 +41,7 @@ APP_ENV=production
 APP_KEY=
 APP_DEBUG=false
 APP_TIMEZONE=Africa/Kampala
-APP_URL=https://YOUR_DOMAIN_HERE
+APP_URL=https://trustdental.dsmpride.com
 
 DB_CONNECTION=mariadb
 DB_HOST=127.0.0.1
@@ -54,14 +54,15 @@ SESSION_DRIVER=database
 SESSION_LIFETIME=120
 SESSION_ENCRYPT=false
 SESSION_PATH=/
-SESSION_DOMAIN=YOUR_DOMAIN_HERE
+SESSION_DOMAIN=trustdental.dsmpride.com
 SESSION_SECURE_COOKIE=true
 
 QUEUE_CONNECTION=database
 CACHE_STORE=database
 
-SANCTUM_STATEFUL_DOMAINS=YOUR_DOMAIN_HERE
-FRONTEND_URL=https://YOUR_DOMAIN_HERE
+SANCTUM_STATEFUL_DOMAINS=trustdental.dsmpride.com
+CORS_ALLOWED_ORIGINS=https://trustdental.dsmpride.com
+FRONTEND_URL=https://trustdental.dsmpride.com
 
 SEED_ADMIN_NAME="Clinic Administrator"
 SEED_ADMIN_EMAIL=admin@trustdental.ug
@@ -83,8 +84,8 @@ In your GitHub repository, go to **Settings → Secrets and variables → Action
 **Variables** (under the **Variables** tab):
 | Variable | Value |
 | --- | --- |
-| `APP_DOMAIN` | Your domain without `https://` (e.g. `app.trustdental.ug`) |
-| `CPANEL_DOCROOT` | Full or home-relative document root for that domain (e.g. `~/public_html` or `~/app.trustdental.ug`) |
+| `APP_DOMAIN` | `trustdental.dsmpride.com` *(default in workflow)* |
+| `CPANEL_DOCROOT` | Exact document root shown in cPanel → **Domains** for `trustdental.dsmpride.com` (typically `~/trustdental.dsmpride.com` or `~/public_html/trustdental.dsmpride.com`) |
 | `PHP_BIN` *(optional)* | PHP 8.2/8.3 CLI path if default `php` is older (e.g. `/usr/local/bin/ea-php83`; check with `which php` / `php -v` in cPanel Terminal) |
 
 ### Step 5 — Add the Single cPanel Cron Job
