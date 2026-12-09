@@ -21,13 +21,7 @@ export function combineDateAndTime(date: string, time: string): string {
 
 export function addMinutesToIso(isoStart: string, minutes: number): string {
   const start = new Date(isoStart);
-  const end = new Date(start.getTime() + minutes * 60_000);
-  const y = end.getFullYear();
-  const m = String(end.getMonth() + 1).padStart(2, "0");
-  const d = String(end.getDate()).padStart(2, "0");
-  const hh = String(end.getHours()).padStart(2, "0");
-  const mm = String(end.getMinutes()).padStart(2, "0");
-  return `${y}-${m}-${d}T${hh}:${mm}:00+03:00`;
+  return formatEatIso(new Date(start.getTime() + minutes * 60_000));
 }
 
 /**
@@ -87,8 +81,8 @@ export function findNextFreeSlot(
     const slotEnd = cursor + durationMinutes * 60_000;
     const hitsLunch = cursor < lunchEnd && slotEnd > lunchStart;
     if (!hitsLunch) {
-      const startIso = formatLocalIso(new Date(cursor));
-      const endIso = formatLocalIso(new Date(slotEnd));
+      const startIso = formatEatIso(new Date(cursor));
+      const endIso = formatEatIso(new Date(slotEnd));
       if (!findDentistConflict(appointments, dentistId, startIso, endIso, excludeId)) {
         return { starts_at: startIso, ends_at: endIso };
       }
@@ -98,12 +92,14 @@ export function findNextFreeSlot(
   return null;
 }
 
-function formatLocalIso(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
+/** Formats an instant in East Africa Time (Africa/Kampala, UTC+03:00) regardless of host TZ. */
+function formatEatIso(d: Date): string {
+  const eat = new Date(d.getTime() + 3 * 3600_000);
+  const y = eat.getUTCFullYear();
+  const m = String(eat.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(eat.getUTCDate()).padStart(2, "0");
+  const hh = String(eat.getUTCHours()).padStart(2, "0");
+  const mm = String(eat.getUTCMinutes()).padStart(2, "0");
   return `${y}-${m}-${day}T${hh}:${mm}:00+03:00`;
 }
 
