@@ -1,13 +1,15 @@
 import {
-  AlignHorizontalSpaceAround, CalendarDays, ChevronDown, CircleCheck, ClipboardList, Clock3, Heart,
-  Layers, MapPin, MessageSquareText, Plus, Send, ShieldCheck, Sun, Users,
+  AlignHorizontalSpaceAround, CalendarDays, CircleCheck, ClipboardList, Clock3, Heart,
+  Layers, Mail, MapPin, Phone, Plus, ShieldCheck, Sun, Users,
 } from 'lucide-react';
 import Image from 'next/image';
-import Link from 'next/link';
-import { getClinicDate, getHomeSections, initials } from '@/content/public-details';
+import { clinicName, getClinicDate, getHomeSections, initials, phoneHref } from '@/content/public-details';
 import type { SiteContent } from '@/content/site';
+import { DentistCarousel } from './dentist-carousel';
+import { HeroMainPhoto, HeroPhotoShapes, HeroSecondPhoto } from './hero-photos';
 import { InsuranceMarquee } from './insurance-marquee';
-import { BookLink, bookingPath, CallLink } from './site-actions';
+import { ServiceCarousel } from './service-carousel';
+import { BookLink, CallLink } from './site-actions';
 import { TodayHours } from './today-hours';
 
 const contentIcons = {
@@ -30,12 +32,6 @@ function contentIcon(name?: string | null) {
     : CircleCheck;
 }
 
-const defaultSteps = [
-  { title: 'Send a request', description: 'Choose a service and a preferred day and time.', icon: Send },
-  { title: 'We confirm by SMS or phone', description: 'Reception will contact you to confirm your visit.', icon: MessageSquareText },
-  { title: 'Visit us', description: 'Come to the clinic at your confirmed appointment time.', icon: MapPin },
-];
-
 type HomeSections = ReturnType<typeof getHomeSections>;
 
 export function Hero({ site }: { site: SiteContent }) {
@@ -44,43 +40,44 @@ export function Hero({ site }: { site: SiteContent }) {
   const highlights = (hero?.highlights ?? []).filter((item) => item.enabled && item.label.trim()).slice(0, 4);
 
   return (
-    <section className="section bg-background">
-      <div className="site-container grid items-center gap-4 lg:grid-cols-2 lg:gap-8">
-        <div className="flex min-w-0 flex-col gap-4">
-          <h1 className="text-hero-small font-semibold text-balance lg:text-hero-large">{title}</h1>
-          {hero?.intro?.trim() && (
-            <p className="max-w-xl text-pretty text-secondary lg:text-lg/7">{hero.intro}</p>
-          )}
-          <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:gap-3 lg:pt-1">
-            <BookLink className="lg:px-6" />
-            <CallLink phone={clinic.phone} className="lg:px-6" />
+    <section className="border-b border-line bg-surface">
+      <HeroPhotoShapes />
+      <div className="site-container py-6 lg:py-8">
+        <div className="hero-layout">
+          <div className="hero-copy relative z-10 flex min-w-0 flex-col items-start gap-4">
+            <h1 className="text-hero-small font-semibold text-balance md:text-[2.75rem]/[3rem] md:tracking-[-1.2px] xl:text-[3.25rem]/[3.5rem]">{title}</h1>
+            {hero?.intro?.trim() && (
+              <p className="max-w-lg text-pretty text-secondary xl:text-lg/7">{hero.intro}</p>
+            )}
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-3">
+              <BookLink className="lg:px-6" />
+              <CallLink phone={clinic.phone} className="border-primary text-primary lg:px-6" />
+            </div>
           </div>
-          {highlights.length > 0 && (
-            <ul className="grid grid-cols-2 gap-2 pt-1 text-xs lg:gap-x-4 lg:gap-y-3 lg:border-t lg:border-line lg:pt-3 lg:text-sm lg:font-medium">
-              {highlights.map(({ label, icon }, index) => {
-                const Icon = contentIcon(icon);
-                return (
-                  <li key={index} className="flex items-center gap-1 lg:gap-2">
-                    <Icon aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0 text-primary" />
-                    {label}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <TodayHours hours={hours} dateAtRender={getClinicDate()} phone={clinic.phone} />
-        </div>
-        <div className="relative aspect-[16/10] overflow-hidden rounded-control border border-tint-line bg-tint lg:aspect-[4/3]">
-          {hero?.image_url && (
-            <Image
-              src={hero.image_url}
-              alt={hero.image_alt?.trim() || ''}
-              fill
-              preload
-              sizes="(min-width: 1152px) 536px, (min-width: 1024px) 50vw, 100vw"
-              className="object-cover"
-            />
-          )}
+          <div className="hero-main">
+            <HeroMainPhoto image={{ url: hero?.image_url, alt: hero?.image_alt }} badge={hero?.badge_text} mark={initials(clinicName(site))} />
+          </div>
+          <div className="hero-second">
+            <HeroSecondPhoto image={{ url: hero?.second_image_url, alt: hero?.second_image_alt }} />
+          </div>
+          <div className="hero-facts flex flex-col gap-4 border-t border-line pt-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6 xl:flex-col xl:items-start xl:gap-3 xl:border-t-0 xl:pt-0">
+            {highlights.length > 0 && (
+              <ul className="grid grid-cols-2 gap-3 text-sm font-medium lg:flex lg:gap-6 xl:flex-col xl:gap-3">
+                {highlights.map(({ label, icon }, index) => {
+                  const Icon = contentIcon(icon);
+                  return (
+                    <li key={index} className="flex items-center gap-2">
+                      <Icon aria-hidden="true" size={16} strokeWidth={1.75} className="shrink-0 text-primary" />
+                      {label}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="lg:shrink-0 xl:border-t xl:border-line xl:pt-3">
+              <TodayHours hours={hours} dateAtRender={getClinicDate()} phone={clinic.phone} />
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -91,53 +88,13 @@ export function ServiceSection({ services }: { services: HomeSections['services'
   if (!services.length) return null;
 
   return (
-    <section id="services" className="section bg-surface" aria-labelledby="services-title">
-      <div className="site-container section-stack">
-        <h2 id="services-title" className="section-heading">Services</h2>
-        <ul className="grid grid-cols-1 gap-3 min-[22.5rem]:grid-cols-2 lg:grid-cols-4 lg:gap-4">
-          {services.map((service) => {
-            const Icon = contentIcon(service.icon);
-            return (
-              <li key={service.id}>
-                <Link
-                  href={{ pathname: bookingPath, query: { service_id: service.id } }}
-                  className="card flex h-full min-h-12 flex-col gap-1 p-3 transition-colors hover:border-primary lg:gap-2 lg:p-6"
-                >
-                  <div className="flex items-start gap-2">
-                    <Icon aria-hidden="true" strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-primary lg:size-5" />
-                    <h3 className="text-sm font-semibold wrap-anywhere lg:text-base lg:tracking-[-0.1px]">{service.name}</h3>
-                  </div>
-                  {service.public_description?.trim() && (
-                    <p className="text-sm text-secondary lg:text-base">{service.public_description}</p>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-export function BookingSteps({ steps }: { steps: SiteContent['booking_steps'] }) {
-  return (
-    <section className="section bg-background" aria-labelledby="steps-title">
-      <div className="site-container section-stack">
-        <h2 id="steps-title" className="section-heading">How booking works</h2>
-        <ol className="grid gap-3 md:grid-cols-3 md:gap-6">
-          {defaultSteps.map(({ title, description, icon: Icon }, index) => (
-            <li key={title} className="card flex items-start gap-3 p-4 md:flex-col md:p-6">
-              <span className="grid size-10 shrink-0 place-items-center rounded-control border border-tint-line bg-tint text-primary lg:size-12">
-                <Icon aria-hidden="true" className="size-4 lg:size-5" strokeWidth={1.75} />
-              </span>
-              <div className="flex flex-col gap-1 md:gap-2">
-                <h3 className="card-title">{index + 1}. {steps?.[index]?.title?.trim() || title}</h3>
-                <p className="text-sm text-secondary lg:text-base">{steps?.[index]?.description?.trim() || description}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+    <section id="services" className="section bg-background" aria-labelledby="services-title">
+      <div className="site-container flex flex-col gap-6 lg:gap-8">
+        <div className="mx-auto flex max-w-2xl flex-col gap-3 text-center">
+          <h2 id="services-title" className="section-heading">Our dental services</h2>
+          <p className="text-pretty text-secondary lg:text-lg/7">Choose the care you need to start a booking request.</p>
+        </div>
+        <ServiceCarousel services={services} />
       </div>
     </section>
   );
@@ -147,61 +104,18 @@ export function DentistSection({ dentists }: { dentists: HomeSections['dentists'
   if (!dentists.length) return null;
 
   return (
-    <section id="dentists" className="section bg-surface" aria-labelledby="dentists-title">
-      <div className="site-container section-stack">
-        <h2 id="dentists-title" className="section-heading">Our dentists</h2>
-        <ul className="grid gap-4 md:grid-cols-3 md:gap-6">
-          {dentists.map((dentist) => (
-            <li key={dentist.id} className="card flex flex-col gap-3 p-4 lg:p-6">
-              <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-control border border-line bg-background">
-                {dentist.photo_url ? (
-                  <Image
-                    src={dentist.photo_url}
-                    alt={dentist.photo_alt?.trim() || dentist.name}
-                    fill
-                    sizes="(min-width: 1152px) 302px, (min-width: 768px) 30vw, 100vw"
-                    className="object-cover object-top"
-                  />
-                ) : (
-                  <span aria-hidden="true" className="grid size-14 place-items-center rounded-control border border-line bg-surface text-xl font-semibold text-secondary">
-                    {initials(dentist.name)}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-col gap-1">
-                <h3 className="card-title">{dentist.name}</h3>
-                {dentist.specialty?.trim() && <p className="text-sm text-primary">{dentist.specialty}</p>}
-                {dentist.public_bio?.trim() && <p className="text-sm text-secondary lg:text-base">{dentist.public_bio}</p>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
+    <section id="dentists" className="blue-panel py-12 lg:py-20" aria-labelledby="dentists-title">
+      <DentistCarousel dentists={dentists} />
     </section>
   );
 }
 
-export function InsuranceSection({ partners, intro, phone }: {
-  partners: HomeSections['insurance'];
-  intro?: string | null;
-  phone?: string | null;
-}) {
+export function InsuranceSection({ partners }: { partners: HomeSections['insurance'] }) {
   if (!partners.length) return null;
 
   return (
-    <section id="insurance" className="border-b border-line bg-background py-6 lg:py-8" aria-labelledby="insurance-title">
-      <div className="site-container mb-4 flex flex-col gap-1 lg:mb-6 lg:items-center lg:gap-2 lg:text-center">
-        <h2 id="insurance-title" className="section-heading">Accepted insurance</h2>
-        <p className="text-sm text-secondary lg:text-base">
-          {intro?.trim() || 'Not sure if your plan is covered? Call us and we will check before your visit.'}
-        </p>
-      </div>
+    <section id="insurance" className="border-b border-line bg-surface py-10 lg:py-14" aria-labelledby="insurance-title">
       <InsuranceMarquee partners={partners} />
-      {phone && (
-        <div className="site-container mt-4 flex justify-center lg:mt-6">
-          <CallLink phone={phone} label="Verify my insurance" className="w-full lg:w-auto" />
-        </div>
-      )}
     </section>
   );
 }
@@ -215,83 +129,95 @@ export function HoursSection({ site, hours, map, hasLocation }: {
   if (!hours.length && !hasLocation) return null;
 
   const { clinic } = site;
-  const hasReceptionPhoto = Boolean(hasLocation && clinic.reception_image_url);
-  const hourSpan = hasLocation ? (hasReceptionPhoto ? 'lg:col-span-5' : 'lg:col-span-6') : 'lg:col-span-12';
-  const locationSpan = hours.length ? (hasReceptionPhoto ? 'lg:col-span-4' : 'lg:col-span-6') :
-    (hasReceptionPhoto ? 'lg:col-span-9' : 'lg:col-span-12');
+  const phone = phoneHref(clinic.phone);
 
   return (
-    <section id="hours" className="section bg-surface" aria-labelledby="hours-title">
-      <div className="site-container section-stack">
-        <h2 id="hours-title" className="section-heading">Opening hours and location</h2>
-        <div className="grid gap-4 lg:grid-cols-12 lg:gap-6">
-          {hours.length > 0 && (
-            <div className={`card overflow-hidden ${hourSpan}`}>
-              <table className="w-full text-left">
-                <caption className="sr-only">Weekly clinic hours</caption>
-                <thead className="bg-subtle text-sm text-secondary">
-                  <tr><th scope="col" className="px-4 py-3 font-medium">Day</th>
-                    <th scope="col" className="px-4 py-3 text-right font-medium">Hours</th></tr>
-                </thead>
-                <tbody className="divide-y divide-line border-t border-line">
-                  {hours.map(({ day, label }) => (
-                    <tr key={day}>
-                      <th scope="row" className="px-4 py-3 font-normal">{day}</th>
-                      <td className="px-4 py-3 text-right tabular-nums">{label}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {hasReceptionPhoto && clinic.reception_image_url && (
-            <div className="relative aspect-[16/10] min-h-0 overflow-hidden rounded-control border border-line bg-background lg:order-2 lg:col-span-3 lg:aspect-auto lg:min-h-[200px]">
-              <Image src={clinic.reception_image_url} alt={clinic.reception_image_alt?.trim() || ''} fill sizes="(min-width: 1024px) 25vw, 100vw" className="object-cover" />
-            </div>
-          )}
+    <section id="hours" className="section bg-background" aria-labelledby="hours-title">
+      <div className="site-container grid gap-10 md:grid-cols-2 xl:grid-cols-[17rem_20rem_minmax(0,1fr)] xl:gap-14">
+        <h2 id="hours-title" className="sr-only">Opening hours and location</h2>
+        <div className="flex flex-col gap-5">
+          <h3 className="text-2xl font-semibold tracking-[-0.3px]">Our contacts</h3>
           {hasLocation && (
-            <div className={`card flex flex-col items-start justify-between gap-4 p-4 lg:p-6 ${locationSpan}`}>
-              <div className="flex items-start gap-3">
-                <MapPin aria-hidden="true" className="mt-0.5 shrink-0 text-primary" size={20} strokeWidth={1.75} />
-                <div className="flex flex-col gap-1">
-                  <h3 className="card-title">{clinic.name?.trim() || 'Trust Dental'}</h3>
-                  {clinic.address?.trim() && <address className="text-secondary not-italic">{clinic.address}</address>}
-                  {clinic.address_note?.trim() && <p className="text-sm text-secondary">{clinic.address_note}</p>}
-                </div>
+            <div className="flex items-start gap-3">
+              <MapPin aria-hidden="true" className="mt-0.5 shrink-0 text-primary" size={20} strokeWidth={1.75} />
+              <div className="flex flex-col items-start gap-1">
+                {clinic.address?.trim() && <address className="not-italic">{clinic.address}</address>}
+                {clinic.address_note?.trim() && <p className="text-sm text-secondary">{clinic.address_note}</p>}
+                {map.directions && <a className="text-link font-medium" href={map.directions}>Get directions</a>}
               </div>
-              {map.directions && <a className="action action-secondary w-full text-primary lg:w-auto" href={map.directions}>Get directions</a>}
             </div>
           )}
-          {map.embed && (
-            <iframe
-              className="min-h-64 w-full rounded-control border border-line lg:order-3 lg:col-span-12"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              title="Map showing the clinic location"
-              src={map.embed}
-            />
+          {phone && (
+            <div className="flex items-start gap-3">
+              <Phone aria-hidden="true" className="mt-0.5 shrink-0 text-primary" size={20} strokeWidth={1.75} />
+              <div className="flex flex-col items-start gap-1">
+                <span>Call reception</span>
+                <a className="text-link font-medium tabular-nums" href={phone}>{clinic.phone}</a>
+              </div>
+            </div>
+          )}
+          {clinic.email?.trim() && (
+            <div className="flex items-start gap-3">
+              <Mail aria-hidden="true" className="mt-0.5 shrink-0 text-primary" size={20} strokeWidth={1.75} />
+              <div className="flex min-w-0 flex-col items-start gap-1">
+                <span>Email us</span>
+                <a className="text-link font-medium wrap-anywhere" href={`mailto:${clinic.email.trim()}`}>{clinic.email}</a>
+              </div>
+            </div>
           )}
         </div>
+        {hours.length > 0 && (
+          <div className="flex flex-col gap-5">
+            <h3 className="text-2xl font-semibold tracking-[-0.3px]">Opening hours</h3>
+            <dl className="flex flex-col gap-3">
+              {hours.map(({ day, label }) => (
+                <div key={day} className="flex items-center gap-4">
+                  <dt>{day}</dt>
+                  <div aria-hidden="true" className="h-px flex-1 bg-line-strong" />
+                  <dd className={`font-medium tabular-nums ${label === 'Closed' ? 'text-secondary' : 'text-primary'}`}>{label}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        {map.embed && (
+          <iframe
+            className="h-80 w-full rounded-xl bg-subtle md:col-span-2 xl:col-span-1 xl:h-full xl:min-h-96"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            title="Map showing the clinic location"
+            src={map.embed}
+            allowFullScreen
+          />
+        )}
+        {clinic.reception_image_url && (
+          <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-subtle md:col-span-2 md:aspect-[3/1] xl:col-span-3">
+            <Image src={clinic.reception_image_url} alt={clinic.reception_image_alt?.trim() || ''} fill sizes="(min-width: 1344px) 1280px, 100vw" className="object-cover" />
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
-export function FaqSection({ faqs }: { faqs: HomeSections['faqs'] }) {
+export function FaqSection({ faqs, phone }: { faqs: HomeSections['faqs']; phone?: string | null }) {
   if (!faqs.length) return null;
 
   return (
-    <section id="faq" className="section bg-background" aria-labelledby="faq-title">
-      <div className="site-container section-stack max-w-faq">
-        <h2 id="faq-title" className="section-heading">Frequently asked questions</h2>
-        <div className="flex flex-col gap-3">
+    <section id="faq" className="section border-b-0 bg-surface" aria-labelledby="faq-title">
+      <div className="site-container grid items-start gap-6 lg:grid-cols-12 lg:gap-16">
+        <div className="flex flex-col items-start gap-4 lg:sticky lg:top-28 lg:col-span-5 lg:gap-6">
+          <h2 id="faq-title" className="section-heading lg:text-5xl lg:tracking-[-1.2px]">Frequently asked questions</h2>
+          <CallLink phone={phone} label="Ask reception" />
+        </div>
+        <div className="border-t border-line-strong lg:col-span-7">
           {faqs.map(({ question, answer }, index) => (
-            <details key={question} open={index === 0 ? true : undefined} className="card group px-4">
-              <summary className="card-title flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-control py-4 lg:gap-3">
+            <details key={question} open={index === 0 ? true : undefined} className="group border-b border-line">
+              <summary className="card-title flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-control py-4 hover:text-primary lg:py-6 lg:text-lg">
                 {question}
-                <ChevronDown aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0 text-secondary group-open:rotate-180 lg:size-5" />
+                <Plus aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0 text-primary group-open:rotate-45" />
               </summary>
-              <p className="border-t border-line pt-2 pb-4 text-sm text-secondary lg:pt-3 lg:text-base">{answer}</p>
+              <p className="max-w-2xl pb-4 text-secondary lg:pb-6">{answer}</p>
             </details>
           ))}
         </div>
@@ -302,15 +228,19 @@ export function FaqSection({ faqs }: { faqs: HomeSections['faqs'] }) {
 
 export function FinalCallToAction({ site }: { site: SiteContent }) {
   return (
-    <section className="border-b border-line bg-surface py-6 lg:py-8">
-      <div className="site-container flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-        <div className="flex flex-col gap-2">
-          <h2 className="section-heading">{site.cta?.heading?.trim() || 'Ready to schedule your visit?'}</h2>
-          {site.cta?.body?.trim() && <p className="text-secondary">{site.cta.body}</p>}
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
-          <BookLink className="lg:px-6" />
-          <CallLink phone={site.clinic.phone} label={site.clinic.phone || 'Call now'} className="tabular-nums" />
+    <section className="bg-surface pb-10 lg:pb-16" aria-labelledby="cta-title">
+      <div className="site-container">
+        <div className="blue-panel flex flex-col items-center gap-4 rounded-[2rem] px-6 py-12 text-center lg:rounded-[3rem] lg:py-24">
+          <h2 id="cta-title" className="section-heading max-w-2xl lg:text-5xl lg:tracking-[-1.2px]">{site.cta?.heading?.trim() || 'Ready to schedule your visit?'}</h2>
+          {site.cta?.body?.trim() && <p className="max-w-xl lg:text-lg/7">{site.cta.body}</p>}
+          <div className="mt-2 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row lg:mt-4">
+            <BookLink className="bg-surface text-primary hover:bg-tint lg:px-6" />
+            <CallLink
+              phone={site.clinic.phone}
+              label={site.clinic.phone || 'Call now'}
+              className="border-on-primary bg-transparent text-on-primary tabular-nums hover:bg-primary-hover lg:px-6 [&>svg]:text-on-primary"
+            />
+          </div>
         </div>
       </div>
     </section>

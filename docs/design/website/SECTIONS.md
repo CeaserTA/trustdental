@@ -29,6 +29,8 @@ The emergency strip and header precede the following sections. The footer and mo
 | 7 | FAQ | Fixed heading, ordered `faqs[]` with `question`, `answer` and `display_order`. Seed five questions. Include visible complete entries in FAQ structured data. | Skip incomplete pairs. Hide the section and anchor if no complete entries remain. |
 | 8 | Final call to action | `cta.heading`, `cta.body`, booking route, `clinic.phone`. | Use “Ready to schedule your visit?” when heading is blank. Omit missing supporting text and phone. Retain booking action. |
 
+Service icons are tooth drawings keyed by `services[].icon`, with a plain tooth for other names. The map embed uses the coordinates when set and the clinic address otherwise. `hero.second_image_url`, `hero.second_image_alt` and `hero.badge_text` fill the second hero photo and the round badge. `photo_credits[]` adds credits to the Home footer for photos whose license requires one. Accepted insurance shows the heading and logos only, so Home does not render `insurance.intro` or Verify my insurance.
+
 Clinic structured data reads verified clinic name, address, phone, hours and map coordinates from the same payload. Omit absent properties and link only to available sections.
 
 ## 2. Book appointment (`/book-appointment`)
@@ -46,7 +48,7 @@ Clinic structured data reads verified clinic name, address, phone, hours and map
 | 9 | Reason for visit | Optional `reason` (300 characters maximum) with visible instruction to leave out medical details. | Blank submits no reason. |
 | 10 | Consent | `consent.text`, `consent.version` and link to the Privacy notice reading `privacy_notice.body`. Required checkbox and version accompany the request. The server records `consent_given_at` and `consent_text_version`. | Start unchecked. Block submission and offer contact if the consent text, version or linked notice is unavailable. Reconfirm if the version changes. |
 | 11 | Security check | Turnstile token, hidden honeypot and form-loaded timestamp. | While verification is unavailable or expired, keep entered values and offer retry. |
-| 12 | Send request | `POST /api/v1/public/booking-requests` with the form fields. The success response supplies only the booking reference. | Prompt for missing required entries. Show recoverable validation, rate-limit and service errors in plain language. Preserve the form values and show the receipt only after a successful response with a reference. |
+| 12 | Submit | `POST /api/v1/public/booking-requests` with the form fields. The success response supplies only the booking reference. | Prompt for missing required entries. Show recoverable validation, rate-limit and service errors in plain language. Preserve the form values and show the receipt only after a successful response with a reference. |
 
 ## 3. Booking received (`/booking-received`)
 

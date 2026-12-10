@@ -17,6 +17,8 @@ export type InsurancePartner = {
   order: number;
 };
 
+export type SectionImage = { url?: OptionalText; alt?: OptionalText };
+
 export type SitePage = 'home' | 'booking' | 'booking_received' | 'privacy' | 'not_found';
 
 export type SiteContent = {
@@ -42,9 +44,13 @@ export type SiteContent = {
     intro?: OptionalText;
     image_url?: OptionalText;
     image_alt?: OptionalText;
+    second_image_url?: OptionalText;
+    second_image_alt?: OptionalText;
+    badge_text?: OptionalText;
     emergency?: { enabled: boolean; text?: OptionalText };
     highlights?: { label: string; icon?: OptionalText; enabled: boolean }[];
   };
+  photo_credits?: { label: string; author: string; source_url: string; license: string; license_url: string }[];
   services?: {
     id: number;
     name: string;

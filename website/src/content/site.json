@@ -26,7 +26,11 @@
   },
   "hero": {
     "intro": "Trust Dental cares for children, teens and adults in Kampala. We explain your options and the costs before treatment.",
-    "image_url": null,
+    "image_url": "/images/dentist-treating-patient.jpg",
+    "image_alt": "A dentist in blue scrubs, mask and protective glasses treating a patient",
+    "second_image_url": "/images/dentist-at-work.jpg",
+    "second_image_alt": "A dentist in a white uniform working on a patient in a treatment chair",
+    "badge_text": "Trust Dental • Kampala, Uganda • ",
     "emergency": { "enabled": true, "text": "Dental emergency? Call now" },
     "highlights": [
       { "label": "All ages welcome", "icon": "users", "enabled": true },
@@ -35,6 +39,9 @@
       { "label": "Clear costs before treatment", "icon": "clipboard", "enabled": true }
     ]
   },
+  "photo_credits": [
+    { "label": "Main photo", "author": "Jameswasswa", "source_url": "https://commons.wikimedia.org/wiki/File:Focused_Dental_Treatment_with_Protective_Care.jpg", "license": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/" }
+  ],
   "services": [
     { "id": 1, "name": "Check-up and cleaning", "public_description": "A dental examination and professional cleaning to help care for your teeth and gums.", "icon": "check", "website_order": 1 },
     { "id": 2, "name": "Fillings and restorations", "public_description": "Repair decayed or damaged teeth with a filling or other restoration.", "icon": "shield", "website_order": 2 },
@@ -51,17 +58,17 @@
     { "title": "Visit us", "description": "Come to the clinic at your confirmed appointment time." }
   ],
   "dentists": [
-    { "id": 1, "name": "Dr. Sarah Namutebi", "specialty": "General dentistry", "public_bio": "Sarah sees patients for routine check-ups, fillings and preventive care. She explains what to expect at each step of treatment.", "photo_url": null, "display_order": 1 },
-    { "id": 2, "name": "Dr. Peter Okello", "specialty": "Root canal and restorative care", "public_bio": "Peter sees patients who need root canal treatment or restorative care. He discusses the available options before treatment begins.", "photo_url": null, "display_order": 2 },
-    { "id": 3, "name": "Dr. Grace Atuhaire", "specialty": "Children’s dentistry", "public_bio": "Grace provides check-ups and preventive dental care for children. She explains home care and follow-up to children and their caregivers.", "photo_url": null, "display_order": 3 }
+    { "id": 1, "name": "Dr. Sarah Namutebi", "specialty": "General dentistry", "public_bio": "Sarah sees patients for routine check-ups, fillings and preventive care. She explains what to expect at each step of treatment.", "photo_url": "/images/dentists/portrait-1.jpg", "photo_alt": "A smiling woman in scrubs and a white coat", "display_order": 1 },
+    { "id": 2, "name": "Dr. Peter Okello", "specialty": "Root canal and restorative care", "public_bio": "Peter sees patients who need root canal treatment or restorative care. He discusses the available options before treatment begins.", "photo_url": "/images/dentists/portrait-2.jpg", "photo_alt": "A man in grey scrubs and a surgical cap", "display_order": 2 },
+    { "id": 3, "name": "Dr. Grace Atuhaire", "specialty": "Children’s dentistry", "public_bio": "Grace provides check-ups and preventive dental care for children. She explains home care and follow-up to children and their caregivers.", "photo_url": "/images/dentists/portrait-3.jpg", "photo_alt": "A smiling woman in blue scrubs", "display_order": 3 }
   ],
   "insurance": {
     "intro": "Not sure if your plan is covered? Call us and we will check before your visit."
   },
   "insurance_partners": [
-    { "id": 1, "name": "UAP Old Mutual Uganda", "logo_url": null, "order": 1 },
-    { "id": 2, "name": "Jubilee Health Insurance", "logo_url": null, "order": 2 },
-    { "id": 3, "name": "AAR Health Services", "logo_url": null, "order": 3 }
+    { "id": 1, "name": "UAP Old Mutual Uganda", "logo_url": "/images/insurers/old-mutual.png", "order": 1 },
+    { "id": 2, "name": "Jubilee Health Insurance", "logo_url": "/images/insurers/jubilee.png", "order": 2 },
+    { "id": 3, "name": "AAR Health Services", "logo_url": "/images/insurers/aar.png", "order": 3 }
   ],
   "faqs": [
     { "question": "How do I book an appointment?", "answer": "Use Book appointment to find our booking options. Reception confirms the time of your visit.", "display_order": 1 },

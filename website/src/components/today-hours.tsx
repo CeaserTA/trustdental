@@ -31,7 +31,7 @@ export function TodayHours({
   const href = phoneHref(phone);
 
   return (
-    <div className="card flex w-fit max-w-full items-start gap-2 px-4 py-3 text-sm">
+    <div className="flex w-fit max-w-full items-start gap-2 text-sm">
       <Clock3 aria-hidden="true" size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-primary" />
       {label ? (
         <p className="tabular-nums">

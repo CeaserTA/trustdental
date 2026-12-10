@@ -14,6 +14,8 @@ Phase W0 defines slots and the provenance record. The Stitch exports' temporary 
 | Favicon | Square brand icon that stays legible at small sizes | Owner-approved brand mark or an original clinic initials mark. | Original TD favicon using shared tokens. |
 | Social share image | Generated landscape card, 1200 × 630px handoff target | Original clinic artwork with approved brand assets and optional approved hero photo. | Generate with clinic name and shared colors. |
 
+The owner approved online photographs of African people for the Home page in December 2026. This exception covers the hero. The owner also asked for online stand-in portraits in the dentist section during development. They must be replaced with the actual dentists before launch. The exception does not cover the clinic's reception.
+
 ## Sourcing and publishing
 
 - Launch with clinic-owned, consented photography or the listed fallbacks, as the addendum excludes stock photography. For an owner-approved exception for a generic editorial image, use freely licensed photography from Pexels, Unsplash or Pixabay and prefer East African and especially Ugandan people and settings. Label imagery according to what it depicts. Only actual clinic or dentist photography may identify Trust Dental's premises or named staff.
@@ -28,10 +30,15 @@ Record one row per chosen asset, including each insurer logo and dentist photo. 
 
 | Slot | Source URL or owner delivery record | Photographer or creator | License or permission and evidence | Local file or media ID | Status |
 | --- | --- | --- | --- | --- | --- |
-| Hero | Pending | Pending | Pending | Pending | Awaiting selection |
+| Hero, main | https://commons.wikimedia.org/wiki/File:Focused_Dental_Treatment_with_Protective_Care.jpg | Jameswasswa (Wiki Loves Africa 2026 in Uganda) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit is required and shown in the Home footer. The cropped file stays under the same license. Checked 10 December 2026. | `website/public/images/dentist-treating-patient.jpg` | In use as a generic editorial image. Replace with clinic photography when available. |
+| Hero, second | https://www.pexels.com/photo/dentist-in-medical-uniform-curing-patient-teeth-in-clinic-16903641/ | Shedrack Salami (Lagos) | [Pexels license](https://www.pexels.com/license/), free commercial use and modification, attribution optional. Checked 10 December 2026. | `website/public/images/dentist-at-work.jpg` | In use as a generic editorial image. Replace with clinic photography when available. |
 | Receptionist / reception | Pending | Pending | Pending | Pending | Awaiting clinic photo |
-| Dentist portraits | Pending per dentist | Pending | Pending | Pending | Awaiting clinic photos |
+| Stand-in portrait, Dr. Sarah Namutebi | https://www.pexels.com/photo/smiling-woman-in-doctor-uniform-18252406/ | Tessy Agbonome | [Pexels license](https://www.pexels.com/license/), free commercial use and modification, attribution optional. Checked 10 December 2026. | `website/public/images/dentists/portrait-1.jpg` | Temporary. This person is not the named dentist. Replace before launch. |
+| Stand-in portrait, Dr. Peter Okello | https://www.pexels.com/photo/medical-professional-sitting-on-the-floor-while-looking-afar-5327658/ | Thirdman | [Pexels license](https://www.pexels.com/license/), free commercial use and modification, attribution optional. Checked 10 December 2026. | `website/public/images/dentists/portrait-2.jpg` | Temporary. This person is not the named dentist. Replace before launch. |
+| Stand-in portrait, Dr. Grace Atuhaire | https://www.pexels.com/photo/a-nurse-wearing-a-scrub-suit-smiling-6129192/ | RDNE Stock project | [Pexels license](https://www.pexels.com/license/), free commercial use and modification, attribution optional. Checked 10 December 2026. | `website/public/images/dentists/portrait-3.jpg` | Temporary. This person is not the named dentist. Replace before launch. |
 | Clinic logo | Pending | Pending | Pending | Pending | Awaiting brand artwork |
-| Insurance logos | Pending per insurer | Pending | Written permission required per insurer | Pending | Use text tiles by default |
+| Insurance logo, Old Mutual | https://en.wikipedia.org/wiki/File:Old_Mutual.svg | Old Mutual | Trademark of the insurer. Added at the owner's request. Written permission not yet on file. | `website/public/images/insurers/old-mutual.png` | Confirm permission before launch |
+| Insurance logo, Jubilee | https://jubileeinsurance.com/ug/ | Jubilee | Trademark of the insurer. Added at the owner's request. Written permission not yet on file. | `website/public/images/insurers/jubilee.png` | Confirm permission before launch |
+| Insurance logo, AAR | https://aar-insurance.ug/ | AAR | Trademark of the insurer. Added at the owner's request. Written permission not yet on file. | `website/public/images/insurers/aar.png` | Confirm permission before launch |
 | Favicon | Pending | Pending | Pending | Pending | Awaiting artwork or original initials |
 | Social share image | Clinic inputs pending | Record on creation | Record rights for all embedded assets | Pending | Awaiting generation |

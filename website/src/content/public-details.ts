@@ -34,18 +34,20 @@ export function httpUrl(value?: string | null) {
   }
 }
 
-export function mapLinks(map?: SiteMap | null) {
+export function mapLinks(map?: SiteMap | null, address?: string | null) {
   const lat = map?.latitude;
   const lng = map?.longitude;
   const coordinates = typeof lat === 'number' && typeof lng === 'number' &&
     Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? `${lat},${lng}` : undefined;
   const query = coordinates ? encodeURIComponent(coordinates) : undefined;
 
+  const place = query || (address?.trim() ? encodeURIComponent(address.trim()) : undefined);
+
   return {
     coordinates,
     directions: httpUrl(map?.directions_url) ||
       (query ? `https://www.google.com/maps/dir/?api=1&destination=${query}` : undefined),
-    embed: query ? `https://maps.google.com/maps?q=${query}&z=16&output=embed` : undefined,
+    embed: place ? `https://maps.google.com/maps?q=${place}&z=16&hl=en&output=embed` : undefined,
   };
 }
 
@@ -70,6 +72,13 @@ export function todayHoursLabel(date: string, hours?: SiteContent['hours']) {
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   const label = hoursLabel(hours?.weekly?.find((entry) => entry.day === weekday));
   return label === 'Closed' ? 'Closed today' : label;
+}
+
+export function dailyRows(weekly: WeeklyHours[] = []) {
+  return weekdayOrder.flatMap((day) => {
+    const label = hoursLabel(weekly.find((entry) => entry.day === day));
+    return label ? [{ day: dayNames[day], label }] : [];
+  });
 }
 
 export function weeklyRows(weekly: WeeklyHours[] = []) {
@@ -105,8 +114,8 @@ export function getHomeSections(site: SiteContent) {
     .sort((a, b) => a.display_order - b.display_order);
   const insurance = (site.insurance_partners ?? []).filter((item) => item.name?.trim())
     .sort((a, b) => a.order - b.order);
-  const hours = weeklyRows(site.hours?.weekly);
-  const map = mapLinks(site.clinic.map);
+  const hours = dailyRows(site.hours?.weekly);
+  const map = mapLinks(site.clinic.map, site.clinic.address);
   const hasLocation = Boolean(site.clinic.address?.trim() || map.directions || map.embed);
 
   return { services, dentists, faqs, insurance, hours, map, hasLocation };

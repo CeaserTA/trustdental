@@ -1,7 +1,7 @@
 import { Phone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { clinicName, getHomeSections, httpUrl, initials, phoneHref, weeklyRows } from '@/content/public-details';
+import { clinicName, getHomeSections, httpUrl, initials, mapLinks, phoneHref, weeklyRows } from '@/content/public-details';
 import type { SiteContent } from '@/content/site';
 import { MobileMenu, type NavigationItem } from './mobile-menu';
 import { BookLink, bookingPath, CallLink } from './site-actions';
@@ -48,17 +48,22 @@ function Brand({ site }: { site: SiteContent }) {
   );
 }
 
-export function SiteHeader({ site, booking = false, receipt = false }: {
-  site: SiteContent;
-  booking?: boolean;
-  receipt?: boolean;
-}) {
+function homeLinks(site: SiteContent) {
   const { services, dentists, hours, hasLocation, faqs } = getHomeSections(site);
   const links: NavigationItem[] = [];
   if (services.length) links.push({ href: '/#services', label: 'Services' });
   if (dentists.length) links.push({ href: '/#dentists', label: 'Dentists' });
   if (hours.length || hasLocation) links.push({ href: '/#hours', label: 'Hours and location' });
   if (faqs.length) links.push({ href: '/#faq', label: 'FAQ' });
+  return links;
+}
+
+export function SiteHeader({ site, booking = false, receipt = false }: {
+  site: SiteContent;
+  booking?: boolean;
+  receipt?: boolean;
+}) {
+  const links = homeLinks(site);
 
   return (
     <header className={`border-b border-line bg-surface ${receipt ? '' : 'sticky top-0 z-20'}`}>
@@ -85,40 +90,71 @@ export function SiteHeader({ site, booking = false, receipt = false }: {
   );
 }
 
+const footerHeading = 'text-base font-semibold text-ink';
+const footerLink = 'hover:text-primary hover:underline underline-offset-4';
+
 export function SiteFooter({ site, home = false }: { site: SiteContent; home?: boolean }) {
   const { clinic } = site;
   const phone = phoneHref(clinic.phone);
   const whatsapp = phoneHref(clinic.whatsapp)?.slice(4).replace('+', '');
   const hours = weeklyRows(site.hours?.weekly);
+  const links = homeLinks(site);
+  const directions = mapLinks(clinic.map).directions;
   const name = clinicName(site);
+  const credits = home ? site.photo_credits ?? [] : [];
 
   return (
-    <footer className={`bg-surface py-6 text-sm text-secondary md:bg-background md:py-8 ${home ? 'home-footer' : ''}`}>
-      <div className="site-container flex flex-col gap-4 md:flex-row md:justify-between md:gap-6">
-        <div className="flex flex-col items-start gap-2">
-          <span className="card-title text-ink">{name}</span>
-          {clinic.address?.trim() && <span>{clinic.address}</span>}
-          {phone && <a className="text-link tabular-nums" href={phone}>{clinic.phone}</a>}
-          {clinic.email?.trim() && <a className="text-link break-all" href={`mailto:${clinic.email.trim()}`}>{clinic.email}</a>}
-          {whatsapp && <a href={`https://wa.me/${whatsapp}`} className="text-link">WhatsApp</a>}
-          {clinic.social_links?.map(({ url, label }) => {
-            const href = httpUrl(url);
-            return href && label.trim() ? <a key={href} href={href} className="text-link">{label}</a> : null;
-          })}
+    <footer className={`bg-surface py-8 text-secondary lg:pt-12 ${home ? 'home-footer' : ''}`}>
+      <div className="site-container">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1.4fr]">
+          <div className="flex flex-col items-start gap-3">
+            <div className="mb-2 text-xl text-ink lg:text-2xl"><Brand site={site} /></div>
+            {clinic.address?.trim() && <span>{clinic.address}</span>}
+            {phone && <a className={`${footerLink} tabular-nums`} href={phone}>{clinic.phone}</a>}
+            {clinic.email?.trim() && <a className={`${footerLink} break-all`} href={`mailto:${clinic.email.trim()}`}>{clinic.email}</a>}
+            {whatsapp && <a href={`https://wa.me/${whatsapp}`} className={footerLink}>WhatsApp</a>}
+          </div>
+          {links.length > 0 && (
+            <nav aria-label="Clinic" className="flex flex-col items-start gap-3">
+              <h2 className={footerHeading}>{name}</h2>
+              {links.map(({ href, label }) => <a key={href} href={href} className={footerLink}>{label}</a>)}
+            </nav>
+          )}
+          <nav aria-label="Helpful links" className="flex flex-col items-start gap-3">
+            <h2 className={footerHeading}>Helpful links</h2>
+            <Link href={bookingPath} className={footerLink}>Book appointment</Link>
+            {directions && <a href={directions} className={footerLink}>Get directions</a>}
+            <Link href="/privacy" className={footerLink}>Privacy notice</Link>
+          </nav>
+          {hours.length > 0 && (
+            <div className="flex flex-col gap-3">
+              <h2 className={footerHeading}>Opening times</h2>
+              {hours.map(({ day, label }) => (
+                <span key={day} className="tabular-nums"><span className="text-primary">{day}:</span> {label}</span>
+              ))}
+            </div>
+          )}
         </div>
-        {hours.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <strong className="font-semibold text-ink">Opening hours</strong>
-            {hours.map(({ day, label }) => <span key={day} className="tabular-nums">{day}: {label}</span>)}
-          </div>
-        )}
-        <div className="flex flex-col items-start gap-2">
-          <strong className="hidden font-semibold text-ink md:block">Patient information</strong>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 md:flex-col">
-            <Link href={bookingPath} className="text-link">Book appointment</Link>
-            <Link href="/privacy" className="text-link">Privacy notice</Link>
-          </div>
-          <small className="mt-1 text-xs">© {new Date().getUTCFullYear()} {name}</small>
+        <div className="mt-8 flex flex-col gap-3 border-t border-line pt-6 text-sm md:flex-row md:items-center md:justify-between lg:mt-12">
+          <small className="text-sm">© {new Date().getUTCFullYear()} {name}</small>
+          {Boolean(clinic.social_links?.length) && (
+            <div className="flex flex-wrap gap-4">
+              {clinic.social_links?.map(({ url, label }) => {
+                const href = httpUrl(url);
+                return href && label.trim() ? <a key={href} href={href} className={footerLink}>{label}</a> : null;
+              })}
+            </div>
+          )}
+          {credits.length > 0 && (
+            <small className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {credits.map(({ label, author, source_url, license, license_url }) => (
+                <span key={source_url}>
+                  <a href={source_url} className="underline underline-offset-2">{label}</a> by {author},{' '}
+                  <a href={license_url} className="underline underline-offset-2">{license}</a>, cropped
+                </span>
+              ))}
+            </small>
+          )}
         </div>
       </div>
     </footer>

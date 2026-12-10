@@ -29,16 +29,17 @@ const resolveForm: Resolver<BookingFormValues, unknown, FormOutput> = (values) =
   return { values: {}, errors };
 };
 
-function Field({ name, label, optional, message, hint, children }: {
+function Field({ name, label, optional, message, hint, className = 'lg:col-span-2', children }: {
   name: FormField;
   label: string;
   optional?: boolean;
   message?: string;
   hint?: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
       <label htmlFor={name} className={controlLabel}>
         {label}{optional && <span className="font-normal text-secondary"> (optional)</span>}
       </label>
@@ -166,7 +167,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
     <form
       noValidate
       onSubmit={handleSubmit(submit, () => setSubmitMessage('Check the highlighted fields and try again.'))}
-      className="card flex flex-col gap-4 p-4"
+      className="card grid gap-4 p-4 md:grid-cols-2 lg:grid-cols-6 lg:gap-x-6 lg:p-6"
     >
       <Field name="service_id" label="Service" message={errors.service_id?.message}>
         <select {...register('service_id', { onChange: clearTime })} {...bind('service_id')} required className={control}>
@@ -188,7 +189,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
           ))}
         </select>
       </Field>
-      <fieldset aria-describedby="time-status time-error" className="min-w-0">
+      <fieldset aria-describedby="time-status time-error" className="min-w-0 md:col-span-full">
         <legend className={`mb-1 ${controlLabel}`}>Preferred time</legend>
         <div id="time-status" aria-live="polite" className="text-sm text-secondary">
           {!availability.ready && <p>Choose a service and date to see times.</p>}
@@ -202,7 +203,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
           <button type="button" className="action action-secondary mt-2" onClick={availability.retry}>Try again</button>
         )}
         {availability.slots.length > 0 && (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-9">
             {availability.slots.map((slot) => (
               <label key={slot} className="relative cursor-pointer">
                 <input
@@ -232,11 +233,11 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
       <Field name="email" label="Email" optional message={errors.email?.message}>
         <input {...register('email')} {...bind('email')} type="email" autoComplete="email" maxLength={254} className={control} />
       </Field>
-      <fieldset className="min-w-0" aria-describedby={errors.is_returning_patient ? 'returning-error' : undefined}>
+      <fieldset className="min-w-0 lg:col-span-3" aria-describedby={errors.is_returning_patient ? 'returning-error' : undefined}>
         <legend className={`mb-1 ${controlLabel}`}>Have you visited us before?</legend>
-        <div className="grid gap-2">
+        <div className="grid gap-2 min-[24rem]:grid-cols-3">
           {returningOptions.map(({ value, label }) => (
-            <label key={value} className="card flex min-h-12 cursor-pointer items-center gap-2 px-3 text-sm">
+            <label key={value} className="card flex min-h-12 cursor-pointer items-center gap-2 px-2 text-sm whitespace-nowrap sm:px-3">
               <input
                 {...register('is_returning_patient')}
                 type="radio"
@@ -252,7 +253,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
         </div>
         {errors.is_returning_patient && <p id="returning-error" className="mt-1 text-sm text-error-ink">{errors.is_returning_patient.message}</p>}
       </fieldset>
-      <Field name="insurance_choice" label="Do you have dental insurance?" optional message={errors.insurance_choice?.message}>
+      <Field name="insurance_choice" label="Do you have dental insurance?" optional className="lg:col-span-3" message={errors.insurance_choice?.message}>
         <select
           {...register('insurance_choice', { onChange: () => resetField('insurance_other') })}
           {...bind('insurance_choice')}
@@ -265,14 +266,14 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
         </select>
       </Field>
       {insuranceChoice === 'other' && (
-        <Field name="insurance_other" label="Insurer name" message={errors.insurance_other?.message}>
+        <Field name="insurance_other" label="Insurer name" className="md:col-span-full" message={errors.insurance_other?.message}>
           <input {...register('insurance_other')} {...bind('insurance_other')} required maxLength={100} className={control} />
         </Field>
       )}
-      <Field name="reason" label="Reason for visit" optional message={errors.reason?.message} hint="Please leave out medical details. Maximum 300 characters.">
-        <textarea {...register('reason')} {...bind('reason', true)} rows={3} maxLength={300} className={control} />
+      <Field name="reason" label="Reason for visit" optional className="md:col-span-full" message={errors.reason?.message} hint="Please leave out medical details. Maximum 300 characters.">
+        <textarea {...register('reason')} {...bind('reason', true)} rows={2} maxLength={300} className={control} />
       </Field>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 lg:col-span-3">
         <div className="flex items-start gap-3">
           <input
             {...register('consent_given')}
@@ -294,10 +295,12 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
         <label htmlFor="website">Website</label>
         <input {...register('website')} id="website" tabIndex={-1} autoComplete="off" />
       </div>
-      <SecurityCheck key={securityRevision} siteKey={siteKey} onToken={setToken} />
-      {submitMessage && <p role="alert" className="rounded-control border border-error-line bg-error-bg p-3 text-sm text-error-ink">{submitMessage}</p>}
-      <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting} className="action action-primary w-full disabled:cursor-wait disabled:opacity-75">
-        {isSubmitting ? 'Sending request…' : submitMessage ? 'Try again' : 'Send request'}
+      <div className="min-w-0 lg:col-span-3">
+        <SecurityCheck key={securityRevision} siteKey={siteKey} onToken={setToken} />
+      </div>
+      {submitMessage && <p role="alert" className="md:col-span-full rounded-control border border-error-line bg-error-bg p-3 text-sm text-error-ink">{submitMessage}</p>}
+      <button type="submit" disabled={isSubmitting} aria-busy={isSubmitting} className="action action-primary w-full md:col-span-full md:w-auto md:justify-self-end md:px-8 disabled:cursor-wait disabled:opacity-75">
+        {isSubmitting ? 'Submitting…' : submitMessage ? 'Try again' : 'Submit'}
       </button>
     </form>
   );

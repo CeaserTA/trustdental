@@ -1,5 +1,6 @@
+import { BookingSteps } from '@/components/booking-steps';
 import {
-  BookingSteps, DentistSection, FaqSection, FinalCallToAction, Hero,
+  DentistSection, FaqSection, FinalCallToAction, Hero,
   HoursSection, InsuranceSection, ServiceSection,
 } from '@/components/home-sections';
 import { EmergencyStrip, MobileActions, SiteFooter, SiteHeader } from '@/components/site-shell';
@@ -25,9 +26,9 @@ export default function HomePage() {
         <ServiceSection services={sections.services} />
         <BookingSteps steps={site.booking_steps} />
         <DentistSection dentists={sections.dentists} />
-        <InsuranceSection partners={sections.insurance} intro={site.insurance?.intro} phone={site.clinic.phone} />
+        <InsuranceSection partners={sections.insurance} />
         <HoursSection site={site} hours={sections.hours} map={sections.map} hasLocation={sections.hasLocation} />
-        <FaqSection faqs={sections.faqs} />
+        <FaqSection faqs={sections.faqs} phone={site.clinic.phone} />
         <FinalCallToAction site={site} />
       </main>
       <SiteFooter site={site} home />

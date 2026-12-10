@@ -21,8 +21,8 @@ export default function BookingPage() {
   return (
     <>
       <SiteHeader site={site} booking />
-      <main id="main" tabIndex={-1} className="site-container max-w-lg py-6 lg:py-12">
-        <div className="mb-6 flex flex-col gap-1">
+      <main id="main" tabIndex={-1} className={`site-container py-6 lg:py-8 ${canBook ? 'max-w-6xl' : 'max-w-lg'}`}>
+        <div className="mb-4 flex flex-col gap-1">
           <h1 className="text-hero-small font-semibold">Book an appointment</h1>
           {canBook && <p className="text-secondary">Send us a request and we will confirm by SMS or phone.</p>}
         </div>

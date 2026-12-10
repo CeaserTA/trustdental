@@ -26,11 +26,13 @@ Copy [.env.example](.env.example) to `.env.local` and set `SITE_URL` to change t
 
 - [Local site content](src/content/site.json) uses the [W0 public field map](../docs/design/website/SECTIONS.md). [getSite](src/content/site.ts) is the entry point for the public payload. Lists from the future API should contain visible records only.
 - Weekly hours use Sunday = 0 through Saturday = 6 and clinic-local 24-hour time. Use `closed: true` for a scheduled closure and YYYY-MM-DD in `closed_dates` for a date-specific closure. Today’s hours are shown in the Africa/Kampala timezone.
-- Use root-relative URLs for approved media bundled under `public/`. The photo, logo and map fallbacks render with the supplied content. Enter verified latitude and longitude to show the map embed and a directions link. A directions URL can be provided independently of the map.
+- Use root-relative URLs for approved media bundled under `public/`. The photo, logo and map fallbacks render with the supplied content. The map embed needs no API key. It searches for the clinic address until verified latitude and longitude are entered, which also place the pin exactly and supply a directions link. A directions URL can be provided independently of the map.
 - Inter is bundled locally through `next/font`. The Latin variable WOFF2 comes from [Google Fonts](https://fonts.google.com/specimen/Inter) and is distributed under its [SIL Open Font License](src/app/fonts/OFL.txt).
-- The three insurance name tiles match the billing seed list. Logo permission and image provenance follow the [image register](../docs/design/IMAGE_SOURCES.md). The marquee activates when six visible partners are supplied.
+- The three insurance name tiles match the billing seed list. Logo permission and image provenance follow the [image register](../docs/design/IMAGE_SOURCES.md). The logos move at any partner count and stay still for visitors who prefer reduced motion.
 
 ## Design review
+
+The [owner-requested layout update](../docs/design/DESIGN.md#owner-requested-layout-update-december-2026) supersedes the matching layout notes below.
 
 Compared the production Home page with the W0 design at 1440px, 768px, 390px and 320px.
 

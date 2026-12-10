@@ -5,7 +5,9 @@ import Image from 'next/image';
 import { type CSSProperties, useState } from 'react';
 import type { InsurancePartner } from '@/content/site';
 
-function PartnerTiles({ partners, duplicate = false }: { partners: InsurancePartner[]; duplicate?: boolean }) {
+const minimumLogosPerLoop = 9;
+
+function PartnerLogos({ partners, duplicate = false }: { partners: InsurancePartner[]; duplicate?: boolean }) {
   return (
     <ul
       className={`insurance-list ${duplicate ? 'insurance-copy' : ''}`}
@@ -13,12 +15,9 @@ function PartnerTiles({ partners, duplicate = false }: { partners: InsurancePart
       aria-label={duplicate ? undefined : 'Insurance partners'}
     >
       {partners.map(({ id, name, logo_url }) => (
-        <li
-          key={id}
-          className="card flex min-h-16 w-44 max-w-full shrink-0 items-center justify-center px-3 py-2 text-center text-sm font-medium wrap-anywhere lg:min-h-20 lg:w-52 lg:px-4"
-        >
+        <li key={id} className="flex h-10 shrink-0 items-center justify-center text-center font-semibold text-secondary lg:h-12">
           {logo_url
-            ? <Image src={logo_url} alt={name} width={128} height={36} className="max-h-9 w-auto max-w-full object-contain" />
+            ? <Image src={logo_url} alt={duplicate ? '' : name} width={320} height={112} loading="eager" className="h-full w-auto max-w-28 object-contain opacity-70 grayscale lg:max-w-36" />
             : name}
         </li>
       ))}
@@ -28,36 +27,34 @@ function PartnerTiles({ partners, duplicate = false }: { partners: InsurancePart
 
 export function InsuranceMarquee({ partners }: { partners: InsurancePartner[] }) {
   const [paused, setPaused] = useState(false);
-  const animated = partners.length >= 6;
   const MotionIcon = paused ? Play : Pause;
+  // Short lists repeat so each half of the track always fills the screen.
+  const repeats = Math.ceil(minimumLogosPerLoop / partners.length);
 
   return (
     <div
-      className={animated ? 'insurance-animated' : 'site-container'}
+      className="insurance-animated"
       data-paused={paused}
-      style={animated ? { '--track-duration': `${partners.length * 5}s` } as CSSProperties : undefined}
+      style={{ '--track-duration': `${partners.length * repeats * 5}s`, '--track-repeats': repeats } as CSSProperties}
     >
-      <div
-        className="insurance-viewport"
-        onTouchStart={animated ? () => setPaused(true) : undefined}
-      >
+      <div className="site-container mb-6 flex min-h-10 items-center justify-between gap-4 lg:mb-8">
+        <h2 id="insurance-title" className="section-heading">Accepted insurance</h2>
+        <button
+          type="button"
+          onClick={() => setPaused((previous) => !previous)}
+          className="insurance-motion-control min-h-10 items-center gap-2 rounded-control text-sm text-secondary hover:text-ink"
+        >
+          <MotionIcon aria-hidden="true" size={16} strokeWidth={1.75} />
+          {paused ? 'Play' : 'Pause'}<span className="sr-only"> moving insurance logos</span>
+        </button>
+      </div>
+      <div className="insurance-viewport" onTouchStart={() => setPaused(true)}>
         <div className="insurance-track">
-          <PartnerTiles partners={partners} />
-          {animated && <PartnerTiles partners={partners} duplicate />}
+          {Array.from({ length: repeats * 2 }, (_, index) => (
+            <PartnerLogos key={index} partners={partners} duplicate={index > 0} />
+          ))}
         </div>
       </div>
-      {animated && (
-        <div className="insurance-motion-control site-container mt-3 justify-center">
-          <button
-            type="button"
-            onClick={() => setPaused((previous) => !previous)}
-            className="action action-secondary min-h-10 gap-2 px-3 py-1 text-sm"
-          >
-            <MotionIcon aria-hidden="true" size={16} strokeWidth={1.75} />
-            {paused ? 'Resume insurance list' : 'Pause insurance list'}
-          </button>
-        </div>
-      )}
     </div>
   );
 }
