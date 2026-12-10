@@ -44,7 +44,10 @@ export type PermissionAction =
   | "audit.view_all"
   | "audit.view_financial"
   // Settings
-  | "settings.manage";
+  | "settings.manage"
+  | "booking_requests.view"
+  | "booking_requests.manage"
+  | "website.manage";
 
 const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
   admin: new Set<PermissionAction>([
@@ -81,6 +84,9 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "audit.view_all",
     "audit.view_financial",
     "settings.manage",
+    "booking_requests.view",
+    "booking_requests.manage",
+    "website.manage",
   ]),
 
   dentist: new Set<PermissionAction>([
@@ -98,6 +104,7 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "appointments.view",
     "appointments.edit_own",
     "billing.view",
+    "booking_requests.view",
   ]),
 
   receptionist: new Set<PermissionAction>([
@@ -119,6 +126,8 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "billing.request_discount",
     "sms.view_logs",
     "sms.send",
+    "booking_requests.view",
+    "booking_requests.manage",
   ]),
 
   accountant: new Set<PermissionAction>([

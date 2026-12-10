@@ -20,6 +20,10 @@ import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { SettingsPage } from "@/pages/settings-page";
 import { SmsPage } from "@/pages/sms-page";
 import { UsersPage } from "@/pages/users-page";
+import { BookingRequestsPage } from "@/pages/booking-requests-page";
+import { WebsiteAdminPage } from "@/pages/website-admin-page";
+import { bookingPreviewEnabled } from "@/api/booking-requests";
+import { websitePreviewEnabled } from "@/api/website-admin";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,6 +83,16 @@ export function App() {
                 }
               >
                 <Route path="/" element={<DashboardPage />} />
+                <Route path="/booking-requests" element={
+                  <RequirePermission action="booking_requests.view">
+                    {bookingPreviewEnabled() ? <BookingRequestsPage /> : <AccessDeniedPage />}
+                  </RequirePermission>
+                } />
+                <Route path="/website/:section?" element={
+                  <RequirePermission action="website.manage">
+                    {websitePreviewEnabled() ? <WebsiteAdminPage /> : <AccessDeniedPage />}
+                  </RequirePermission>
+                } />
                 <Route
                   path="/patients"
                   element={

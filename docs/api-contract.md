@@ -325,3 +325,24 @@ Slots are ordered by time. Availability excludes confirmed appointments and appl
 | `turnstile_token`, `website`, `form_loaded_at` | Turnstile token, hidden honeypot string, and UTC ISO timestamp set at form mount. |
 
 Success returns 201 with only `{ "reference": "BR-000123" }`. Patient matching never runs on the public route. A honeypot submission can receive the same success shape without creating a request. Invalid input, stale availability and failed security checks return 422. Field errors use `{ "message": "...", "errors": { "field": ["..."] } }` for fields the user can correct. Security failures return a generic message. Limits are five submissions per IP per hour and three accepted requests per normalized phone per rolling 24 hours. A rate limit returns 429 with a plain message and `Retry-After` in seconds. Temporary service failures return a plain message without implementation details.
+
+## 15. Staff booking and website content (W3 draft)
+
+These draft endpoints use the staff session. Admins and receptionists can process booking requests. Dentists can read requests and accountants receive 403. Website administration and media are Admin-only. W3 provides the browser MSW implementation. W4 adds Laravel persistence and W5 connects the public website.
+
+| Method and path | Input and response |
+| --- | --- |
+| `GET /booking-requests` | Accepts `status`, `date` (preferred Kampala date), `search`, `page` and `per_page`. Returns the usual pagination envelope with booking request rows and `counts` keyed by status and `all`. Counts respect date and search filters. |
+| `GET /booking-requests/{id}` | Returns `{data}` with request details, service and insurance labels, and `possible_patients` with ID, number, name and phone for staff phone matches. |
+| `POST /booking-requests/{id}/confirm` | Accepts `dentist_id`, `starts_at`, and either `patient_id` or `new_patient` containing first name, surname, date of birth and gender. Contact details come from the request. Uses the clinic's appointment duration and rechecks conflicts. Returns updated request with appointment and patient IDs. |
+| `POST /booking-requests/{id}/propose` | Accepts `dentist_id`, `starts_at` and `message`. Stores the proposed time and staff message. Returns `{data}`. |
+| `POST /booking-requests/{id}/decline`, `/spam` | Decline accepts `reason` and optional `note`. Spam accepts no fields. Both return `{data}`. |
+| `GET /website/settings` | Returns `{data}` with settings and the service, dentist and insurer directories annotated with their website fields. |
+| `PUT /website/settings` | Saves one section using `{section, values}`. Sections are `clinic`, `hours`, `hero`, `privacy` and `search_settings`. Returns the current settings. Privacy and consent share a version that increases when either changes. |
+| `GET /website/faqs`, `POST /website/faqs`, `PUT /website/faqs/{id}`, `DELETE /website/faqs/{id}` | List or mutate the FAQ collection. A row contains question, answer, visibility and display order. Delete returns 204. |
+| `PUT /website/faqs/reorder` | Accepts `{ids: number[]}` containing all FAQ IDs in new order. Returns the reordered collection. |
+| `PUT /website/services/{id}`, `PUT /website/dentists/{id}`, `PUT /website/insurance-providers/{id}` | Updates public copy, optional media IDs, visibility and order for an existing linked record. Returns `{data}` with the updated row. |
+| `GET /website/media`, `POST /website/media`, `PUT /website/media/{id}`, `DELETE /website/media/{id}` | List media, upload multipart `file` and `alt_text`, edit alt text, or delete. Media rows include ID, preview URL, dimensions, size and alt text. Delete clears website references to that image and returns 204. |
+| `GET /public/site` | Returns the public payload from the [website field map](design/website/SECTIONS.md), including visible and ordered directories and editable media alt text. W3 serves this projection inside the staff mock. |
+
+Missing resources return 404. Invalid dates, fields or record IDs return 422. Requests already handled and appointments whose times now overlap return 409. Confirmation creates the appointment, links or creates the patient and records request history as one mock database update.

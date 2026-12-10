@@ -4,9 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
   Calendar,
+  ClipboardList,
   ChevronDown,
   KeyRound,
   LayoutDashboard,
+  Globe,
   LogOut,
   type LucideIcon,
   Menu,
@@ -19,6 +21,9 @@ import {
   X,
 } from "lucide-react";
 import { patientsApi } from "@/api";
+import { bookingPreviewEnabled, bookingRequestsApi, newBookingCountKey } from "@/api/booking-requests";
+import { websitePreviewEnabled, websiteSections } from "@/api/website-admin";
+import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/context/auth-context";
 import { can, ROLE_LABELS, type PermissionAction } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -45,10 +50,12 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", to: "/", icon: LayoutDashboard },
   { label: "Patients", to: "/patients", icon: Users, permission: "patients.view" },
   { label: "Appointments", to: "/appointments", icon: Calendar, permission: "appointments.view" },
+  { label: "Booking requests", to: "/booking-requests", icon: ClipboardList, permission: "booking_requests.view" },
   { label: "Billing", to: "/billing", icon: Receipt, permission: "billing.view" },
   { label: "Reports", to: "/reports", icon: BarChart3, permission: "reports.view" },
   { label: "SMS", to: "/sms", icon: MessageSquare, permission: "sms.view_logs" },
   { label: "Users", to: "/users", icon: UserCog, permission: "users.manage" },
+  { label: "Website", to: "/website", icon: Globe, permission: "website.manage" },
   { label: "Settings", to: "/settings", icon: Settings, permission: "settings.manage" },
 ];
 
@@ -57,6 +64,8 @@ const ROUTE_TITLES: Record<string, string> = {
   "/patients": "Patients",
   "/patients/new": "Register patient",
   "/appointments": "Appointments",
+  "/booking-requests": "Booking requests",
+  "/website": "Website",
   "/billing": "Billing",
   "/reports": "Reports",
   "/sms": "SMS",
@@ -76,17 +85,27 @@ export function AppShell() {
   const visibleNavItems = React.useMemo(
     () =>
       NAV_ITEMS.filter((item) => {
+        if (item.to === "/booking-requests" && !bookingPreviewEnabled()) return false;
+        if (item.to === "/website" && !websitePreviewEnabled()) return false;
         if (!item.permission) return true;
         return can(user?.role, item.permission);
       }),
     [user?.role]
   );
 
-  const pageTitle = location.pathname.startsWith("/patients/")
+  const websiteSection = websiteSections.find(([key]) => location.pathname === `/website/${key}`);
+  const pageTitle = websiteSection ? `Website · ${websiteSection[1]}` : location.pathname.startsWith("/patients/")
     ? "Patient record"
     : location.pathname.startsWith("/billing/invoices/")
       ? "Billing"
       : ROUTE_TITLES[location.pathname] ?? "Trust Dental";
+
+  const newRequests = useQuery({
+    queryKey: newBookingCountKey,
+    queryFn: () => bookingRequestsApi.list({ status: "new", per_page: 1 }),
+    enabled: bookingPreviewEnabled() && can(user?.role, "booking_requests.view"),
+  });
+  const bookingCount = newRequests.data?.counts.new ?? 0;
 
   const searchQuery = useQuery({
     queryKey: ["patients", "global-search", globalSearch],
@@ -123,18 +142,19 @@ export function AppShell() {
         </button>
       </div>
 
-      <nav aria-label="Primary navigation" className="flex flex-1 flex-col gap-xs p-md">
+      <nav aria-label="Primary navigation" className="flex min-h-0 flex-1 flex-col gap-xs overflow-y-auto p-md">
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
           return (
+            <React.Fragment key={item.to}>
             <NavLink
-              key={item.to}
               to={item.to}
               end={item.to === "/"}
               onClick={() => setMobileMenuOpen(false)}
               className={({ isActive }) =>
                 cn(
-                  "flex h-10 items-center gap-md rounded px-md font-body text-body-medium transition-colors duration-state-change ease-state-change",
+                  "flex min-h-10 shrink-0 items-center gap-md rounded px-md font-body text-body-medium transition-colors duration-state-change ease-state-change",
+                  item.to === "/booking-requests" && bookingCount > 0 && "gap-sm px-sm",
                   isActive
                     ? "border border-primary-tint-border bg-primary-tint text-primary-tint-text"
                     : "border border-transparent text-text-secondary hover:bg-surface-subtle hover:text-text-primary"
@@ -143,7 +163,18 @@ export function AppShell() {
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>{item.label}</span>
+              {item.to === "/booking-requests" && bookingCount > 0 && (
+                <Badge variant="primary" className="ml-auto" aria-label={`${bookingCount} new booking requests`}>{bookingCount}</Badge>
+              )}
             </NavLink>
+            {item.to === "/website" && websiteSection && <div className="ml-lg flex flex-col gap-xs border-l border-border pl-sm">
+              {websiteSections.map(([key, title]) => (
+                <NavLink key={key} to={`/website/${key}`} onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) => cn("rounded px-sm py-sm font-body text-caption text-text-secondary hover:bg-surface-subtle",
+                    isActive && "bg-primary-tint font-semibold text-primary-tint-text")}>{title}</NavLink>
+              ))}
+            </div>}
+            </React.Fragment>
           );
         })}
       </nav>

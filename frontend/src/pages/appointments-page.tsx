@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -80,9 +80,11 @@ export function AppointmentsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [params] = useSearchParams();
+  const initialDate = params.get("date") ?? "";
 
   const [view, setView] = React.useState<ViewMode>(user?.role === "dentist" ? "queue" : "week");
-  const [anchorDate, setAnchorDate] = React.useState(CLINIC_TODAY);
+  const [anchorDate, setAnchorDate] = React.useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDate) && Number.isFinite(Date.parse(initialDate)) ? initialDate : CLINIC_TODAY);
   const [dentistFilter, setDentistFilter] = React.useState<string>(
     user?.role === "dentist" ? String(user.id) : "all"
   );

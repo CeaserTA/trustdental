@@ -1,7 +1,14 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Website Phase W2 (`web-w2-booking`) — local booking flow ready for phase review.**
+**Website Phase W3 (`web-w3-staff`) — staff workflows ready for review.**
+
+- Added the mock booking inbox, filters and counts, patient matching, confirmation with conflict recheck, alternative proposals, decline, spam and status audit history. A confirmed request creates a mock appointment and links or creates the patient.
+- Added admin editing for clinic details, hours and closures, hero, services, dentists, insurance, FAQs, media, versioned privacy and consent, and search metadata. Saves update the public mock payload and record audit history.
+- Browser checks passed for role access, existing and new patient confirmation, calendar navigation, conflicts, all Website screens, FAQ ordering, image optimization and public payload changes. Captured the inbox and dentist editor at desktop width, with an inbox check at tablet and phone widths.
+- The staff demo runs at `http://localhost:5173` and the existing Laravel API runs at `http://127.0.0.1:8000` using XAMPP MariaDB on port 3307. Applied two already-existing local migrations for patient district and user invite tokens.
+
+### Website Phase W2 (`web-w2-booking`)
 
 - Added service preselection, optional dentist and insurance, Kampala dates, a live availability grid, contact fields, versioned consent and Turnstile test verification. The noindex receipt shows only the generated reference and clinic contact details.
 - Added development-only availability and booking mocks and documented the public API draft. The production build keeps call-to-book until the real API is connected.
@@ -118,4 +125,4 @@
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- Obtain owner review of the W2 booking flow. Start W3 staff booking screens only when the owner authorizes them.
+- Obtain owner review of W3. Start W4 backend implementation only when the owner authorizes it.

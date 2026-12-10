@@ -52,4 +52,15 @@ describe("can(role, action) permission matrix", () => {
     expect(can(null, "patients.view")).toBe(false);
     expect(can(undefined, "patients.view")).toBe(false);
   });
+
+  it.each([
+    ["admin", true, true, true],
+    ["receptionist", true, true, false],
+    ["dentist", true, false, false],
+    ["accountant", false, false, false],
+  ] as const)("enforces W3 booking and website actions for %s", (role, view, manage, website) => {
+    expect(can(role, "booking_requests.view")).toBe(view);
+    expect(can(role, "booking_requests.manage")).toBe(manage);
+    expect(can(role, "website.manage")).toBe(website);
+  });
 });

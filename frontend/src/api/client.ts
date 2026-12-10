@@ -12,7 +12,9 @@ export type ApiModuleName =
   | "sms"
   | "audit"
   | "settings"
-  | "dashboards";
+  | "dashboards"
+  | "booking-requests"
+  | "website";
 
 export class ApiError extends Error {
   status: number;

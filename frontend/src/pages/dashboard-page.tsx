@@ -24,6 +24,7 @@ import {
   type AppointmentStatus,
 } from "@/api";
 import { useAuth } from "@/context/auth-context";
+import { bookingPreviewEnabled, bookingRequestsApi, newBookingCountKey } from "@/api/booking-requests";
 import { APPOINTMENT_STATUS_LABELS } from "@/lib/appointment-utils";
 import {
   formatClinicDayLabel,
@@ -64,6 +65,12 @@ export function DashboardPage() {
 
   const role = user?.role ?? "receptionist";
   const canViewReports = can(role, "reports.view");
+  const showBookingCount = bookingPreviewEnabled() && can(role, "booking_requests.manage");
+  const bookings = useQuery({
+    queryKey: newBookingCountKey,
+    queryFn: () => bookingRequestsApi.list({ status: "new", per_page: 1 }),
+    enabled: showBookingCount,
+  });
 
   const pendingInvitesQuery = useQuery({
     queryKey: ["users", "pending-invites"],
@@ -286,6 +293,11 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-xl">
+      {showBookingCount && (
+        <Link to="/booking-requests" className="w-full rounded hover:underline sm:max-w-xs">
+          <StatCard label="New booking requests" value={bookings.data?.counts.new ?? "—"} context="Review website appointment requests" />
+        </Link>
+      )}
       {/* Row of 4 white bordered stat cards (role-specific) */}
       <section aria-label="Today's summary" className="grid grid-cols-1 gap-lg sm:grid-cols-2 lg:grid-cols-4">
         {role === "accountant" ? (

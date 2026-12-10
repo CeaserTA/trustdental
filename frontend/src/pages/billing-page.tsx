@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { billingApi, clinicalApi, type InsuranceProvider, type Invoice, type ServiceItem } from "@/api";
@@ -32,7 +32,8 @@ export function BillingPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const [tab, setTab] = React.useState("invoices");
+  const [params] = useSearchParams();
+  const [tab, setTab] = React.useState(params.get("tab") === "insurance" ? "insurance" : "invoices");
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [createOpen, setCreateOpen] = React.useState(false);

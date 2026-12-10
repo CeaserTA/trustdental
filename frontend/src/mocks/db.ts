@@ -20,6 +20,9 @@ import type {
   User,
   VisitSummary,
 } from "@/api/types";
+import type { BookingRequest } from "@/api/booking-requests";
+import { seedBookingRequests } from "@/mocks/booking-seed";
+import { seedWebsite, type WebsiteMockData } from "@/mocks/website-seed";
 
 export interface MockUserRecord extends User {
   password: string;
@@ -60,6 +63,8 @@ export interface MockDatabase {
   currentUserId: number | null;
   loginThrottle: Record<string, LoginThrottleRecord>;
   passwordResets: PasswordResetToken[];
+  bookingRequests?: BookingRequest[];
+  website?: WebsiteMockData;
 }
 
 const STORAGE_KEY = "trust_dental_mock_db_v8";
@@ -1284,16 +1289,20 @@ export function loadMockDb(): MockDatabase {
       saveMockDb(seed);
       return seed;
     }
-    return JSON.parse(raw) as MockDatabase;
+    const db = JSON.parse(raw) as MockDatabase;
+    db.bookingRequests ??= seedBookingRequests(db);
+    db.website ??= seedWebsite();
+    return db;
   } catch {
     return createInitialSeed();
   }
 }
 
-export function saveMockDb(db: MockDatabase): void {
+export function saveMockDb(db: MockDatabase, throwOnFailure = false): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-  } catch {
+  } catch (error) {
+    if (throwOnFailure) throw error;
     // Ignore storage quota errors in restricted environments
   }
 }
