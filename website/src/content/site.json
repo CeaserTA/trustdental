@@ -1,0 +1,94 @@
+{
+  "clinic": {
+    "name": "Trust Dental",
+    "tagline": "Gentle, reliable dental care for the whole family.",
+    "phone": "+256 772 123 456",
+    "email": "info@trustdental.example",
+    "address": "Plot 24, Kampala Road, Kampala",
+    "map": {
+      "directions_url": "https://www.google.com/maps/dir/?api=1&destination=Plot%2024%2C%20Kampala%20Road%2C%20Kampala"
+    },
+    "logo_url": null,
+    "favicon_url": null,
+    "reception_image_url": null
+  },
+  "hours": {
+    "weekly": [
+      { "day": 1, "opens": "08:00", "closes": "17:00" },
+      { "day": 2, "opens": "08:00", "closes": "17:00" },
+      { "day": 3, "opens": "08:00", "closes": "17:00" },
+      { "day": 4, "opens": "08:00", "closes": "17:00" },
+      { "day": 5, "opens": "08:00", "closes": "17:00" },
+      { "day": 6, "opens": "09:00", "closes": "13:00" },
+      { "day": 0, "closed": true }
+    ],
+    "closed_dates": []
+  },
+  "hero": {
+    "intro": "Trust Dental cares for children, teens and adults in Kampala. We explain your options and the costs before treatment.",
+    "image_url": null,
+    "emergency": { "enabled": true, "text": "Dental emergency? Call now" },
+    "highlights": [
+      { "label": "All ages welcome", "icon": "users", "enabled": true },
+      { "label": "Request online in minutes", "icon": "calendar", "enabled": true },
+      { "label": "Open six days a week", "icon": "clock", "enabled": true },
+      { "label": "Clear costs before treatment", "icon": "clipboard", "enabled": true }
+    ]
+  },
+  "services": [
+    { "id": 1, "name": "Check-up and cleaning", "public_description": "A dental examination and professional cleaning to help care for your teeth and gums.", "icon": "check", "website_order": 1 },
+    { "id": 2, "name": "Fillings and restorations", "public_description": "Repair decayed or damaged teeth with a filling or other restoration.", "icon": "shield", "website_order": 2 },
+    { "id": 3, "name": "Root canal treatment", "public_description": "Assess and treat infection inside a tooth to help preserve it where possible.", "icon": "plus", "website_order": 3 },
+    { "id": 4, "name": "Tooth extraction", "public_description": "An assessment and removal of a tooth when extraction is appropriate.", "icon": "clipboard", "website_order": 4 },
+    { "id": 5, "name": "Teeth whitening", "public_description": "Discuss whitening options and whether they suit your teeth.", "icon": "sun", "website_order": 5 },
+    { "id": 6, "name": "Braces and alignment consultation", "public_description": "An assessment of tooth alignment and a discussion of treatment options.", "icon": "align", "website_order": 6 },
+    { "id": 7, "name": "Children’s dentistry", "public_description": "Check-ups and preventive dental care for children.", "icon": "heart", "website_order": 7 },
+    { "id": 8, "name": "Dentures and crowns", "public_description": "Discuss options to restore damaged teeth or replace missing teeth.", "icon": "layers", "website_order": 8 }
+  ],
+  "booking_steps": [
+    { "title": "Send a request", "description": "Choose a service and tell us your preferred day and time." },
+    { "title": "We confirm by SMS or phone", "description": "Our reception team checks the schedule and gets in touch to confirm your visit." },
+    { "title": "Visit us", "description": "Come to the clinic at your confirmed appointment time." }
+  ],
+  "dentists": [
+    { "id": 1, "name": "Dr. Sarah Namutebi", "specialty": "General dentistry", "public_bio": "Sarah sees patients for routine check-ups, fillings and preventive care. She explains what to expect at each step of treatment.", "photo_url": null, "display_order": 1 },
+    { "id": 2, "name": "Dr. Peter Okello", "specialty": "Root canal and restorative care", "public_bio": "Peter sees patients who need root canal treatment or restorative care. He discusses the available options before treatment begins.", "photo_url": null, "display_order": 2 },
+    { "id": 3, "name": "Dr. Grace Atuhaire", "specialty": "Children’s dentistry", "public_bio": "Grace provides check-ups and preventive dental care for children. She explains home care and follow-up to children and their caregivers.", "photo_url": null, "display_order": 3 }
+  ],
+  "insurance": {
+    "intro": "Not sure if your plan is covered? Call us and we will check before your visit."
+  },
+  "insurance_partners": [
+    { "id": 1, "name": "UAP Old Mutual Uganda", "logo_url": null, "order": 1 },
+    { "id": 2, "name": "Jubilee Health Insurance", "logo_url": null, "order": 2 },
+    { "id": 3, "name": "AAR Health Services", "logo_url": null, "order": 3 }
+  ],
+  "faqs": [
+    { "question": "How do I book an appointment?", "answer": "Use Book appointment to find our booking options. Reception confirms the time of your visit.", "display_order": 1 },
+    { "question": "What should I bring to my first visit?", "answer": "Bring any referral or dental records you want the dentist to review. If you plan to use insurance, ask reception what your provider requires.", "display_order": 2 },
+    { "question": "Do you treat children?", "answer": "Yes. We offer check-ups and preventive dental care for children.", "display_order": 3 },
+    { "question": "How do I pay and do you accept insurance?", "answer": "Ask reception about payment options and whether your insurance plan covers the care you need. We can check before your visit.", "display_order": 4 },
+    { "question": "What should I do in a dental emergency?", "answer": "Call the clinic and tell reception what happened so they can advise you on the next step.", "display_order": 5 }
+  ],
+  "cta": {
+    "heading": "Ready to schedule your visit?",
+    "body": "See your booking options or call us during clinic hours."
+  },
+  "privacy_notice": {
+    "version": 1,
+    "body": [
+      { "heading": "What we collect", "text": "When online booking is available, an appointment request will ask for your name, phone number, preferred visit, whether you have visited before and your consent. You can choose to provide an email address, insurer name or a brief reason for the visit. Leave out medical details." },
+      { "heading": "How we use it", "text": "Reception staff use the details to contact you, review your request and arrange your appointment. Authorized clinic staff can access details relevant to arranging your visit." },
+      { "heading": "How long we keep it", "text": "Declined, expired and spam requests are kept for up to 90 days by default. When a request is confirmed, the clinic keeps the details it needs for the appointment and patient record." },
+      { "heading": "Your information", "text": "You can contact the clinic to ask about the information it holds about you or to request its deletion." }
+    ]
+  },
+  "consent": { "version": 1, "text": "I agree to Trust Dental contacting me about this request." },
+  "search_settings": {
+    "home": { "title": "Trust Dental | Family dental care in Kampala", "description": "Explore Trust Dental’s services, dentists, clinic hours and appointment options in Kampala." },
+    "booking": { "title": "Book an appointment | Trust Dental", "description": "Contact Trust Dental to arrange a dental appointment in Kampala." },
+    "booking_received": { "title": "Booking request received | Trust Dental", "description": "Confirmation that Trust Dental received your appointment request." },
+    "privacy": { "title": "Privacy notice | Trust Dental", "description": "Learn how Trust Dental handles information provided when arranging a visit." },
+    "not_found": { "title": "Page not found | Trust Dental", "description": "Find your way back to the Trust Dental website." }
+  }
+}

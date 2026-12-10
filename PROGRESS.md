@@ -1,10 +1,17 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Website Phase W0 (`web-w0-design`) — documentation ready for owner and client review.**
+**Website Phase W1 (`web-w1-site`) — local public site ready for phase review.**
+
+- Built the standalone Next.js public app with a typed local seed payload. Home includes all planned sections, responsive navigation, an accessible insurance marquee, clinic-local hours and missing-content fallbacks. Added Privacy notice, a custom 404 and a call-to-book page.
+- Generated per-page metadata, clinic and FAQ structured data, sitemap, robots, favicon and social share image. The [website README](website/README.md) has review commands, visual differences and the local search checklist.
+- Production build, TypeScript, and Chrome review at 1440px, 768px, 390px and 320px passed. Browser checks covered keyboard navigation, the FAQ, route and metadata behavior, and missing data. A six-provider fixture verified hover, focus, touch pause, explicit resume, duplicate accessibility and reduced motion.
+- Lighthouse on the production Home page met the W1 targets. Mobile scored 92 Performance, 100 Accessibility, 100 Best Practices and 100 SEO. Desktop scored 93, 100, 100 and 100 in those categories.
+
+### Website Phase W0 (`web-w0-design`)
 
 - Reviewed all 13 Stitch exports. Recorded public layout measurements, component rules and mobile behavior in [DESIGN.md](docs/design/DESIGN.md), the ordered page and content map in [SECTIONS.md](docs/design/website/SECTIONS.md), and sourcing and provenance rules in [IMAGE_SOURCES.md](docs/design/IMAGE_SOURCES.md).
-- W0 acceptance still requires the owner and client to approve the public designs and new staff references. Real logo, photos, contact details and copy can follow design approval.
+- The owner authorized W1 implementation from the W0 specification. Final clinic branding, imagery, contact details and copy remain owner inputs.
 
 **Main plan Phases 0–17:** recorded as complete and ready for release (`v1.0`).
 
@@ -104,4 +111,4 @@
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- Obtain owner and client design approval for W0. Start W1 only when the owner authorizes it.
+- Obtain owner review of the W1 public site. Start the W2 booking request form and receipt only when the owner authorizes it.
