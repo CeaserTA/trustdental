@@ -1,7 +1,12 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**All Phases Complete (Part A Phases 0–9 + Part B Phases 10–17) — Ready for Release (`v1.0`).**
+**Website Phase W0 (`web-w0-design`) — documentation ready for owner and client review.**
+
+- Reviewed all 13 Stitch exports. Recorded public layout measurements, component rules and mobile behavior in [DESIGN.md](docs/design/DESIGN.md), the ordered page and content map in [SECTIONS.md](docs/design/website/SECTIONS.md), and sourcing and provenance rules in [IMAGE_SOURCES.md](docs/design/IMAGE_SOURCES.md).
+- W0 acceptance still requires the owner and client to approve the public designs and new staff references. Real logo, photos, contact details and copy can follow design approval.
+
+**Main plan Phases 0–17:** recorded as complete and ready for release (`v1.0`).
 
 ### Phase 17 (`phase-17-handover`)
 - **Handover Documentation:** Created [docs/user-guides.md](docs/user-guides.md) (Receptionist, Dentist, Accountant, Admin guides) and [docs/admin-maintenance-and-rollback.md](docs/admin-maintenance-and-rollback.md) (maintenance, live Uganda SMS provider swap, rollback plan).
@@ -99,4 +104,4 @@
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- Phase 11: Patients & Appointments backend (`phase-11-patients-appointments`).
+- Obtain owner and client design approval for W0. Start W1 only when the owner authorizes it.

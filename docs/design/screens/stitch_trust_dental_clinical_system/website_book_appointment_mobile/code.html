@@ -1,0 +1,295 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book an appointment — Trust Dental</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-strong': '#CBD5E1',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#64748B',
+        'primary': '#2563EB',
+        'primary-hover': '#1D4ED8',
+        'on-primary': '#FFFFFF',
+        'primary-tint': '#EFF6FF',
+        'primary-tint-text': '#1D4ED8',
+        'primary-tint-border': '#BFDBFE',
+        'status-paid-bg': '#DCFCE7',
+        'status-paid-text': '#166534',
+        'status-paid-border': '#BBF7D0',
+        'status-pending-bg': '#FEF3C7',
+        'status-pending-text': '#92400E',
+        'status-pending-border': '#FDE68A',
+        'status-overdue-bg': '#FEE2E2',
+        'status-overdue-text': '#991B1B',
+        'status-overdue-border': '#FECACA',
+        'status-scheduled-bg': '#DBEAFE',
+        'status-scheduled-text': '#1E40AF',
+        'status-scheduled-border': '#BFDBFE',
+        'alert-danger-bg': '#FEF2F2',
+        'alert-danger-border': '#FECACA',
+        'alert-danger-text': '#991B1B',
+        'tooth-healthy': '#FFFFFF',
+        'tooth-cavity': '#FEE2E2',
+        'tooth-cavity-border': '#DC2626',
+        'tooth-filled': '#DBEAFE',
+        'tooth-filled-border': '#2563EB',
+        'tooth-missing': '#F1F5F9',
+        'tooth-missing-border': '#94A3B8',
+        'tooth-planned': '#FEF3C7',
+        'tooth-planned-border': '#D97706',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '6px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'hero-title': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'hero-title-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'web-section-title': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'web-body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'web-body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'page-title': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'section-title': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'card-title': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'metric-value': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-medium': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-semibold': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-toggle': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <!-- Compact mobile top bar -->
+  <header class="bg-surface border-b border-border sticky top-0 z-20">
+    <div class="px-lg h-16 flex items-center justify-between gap-md">
+      <a href="#" class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
+          <span data-design-text-token="body-semibold" class="font-title text-body-semibold">TD</span>
+        </div>
+        <span data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Trust Dental</span>
+      </a>
+      <a href="tel:+256772123456" class="inline-flex items-center gap-xs h-10 px-md rounded border border-border bg-surface text-text-primary font-label text-label-lg tabular-nums">
+        <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+        <span data-design-text-token="label-lg">Call</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="px-lg py-xl">
+    <div class="flex flex-col gap-xs mb-xl">
+      <h1 data-design-text-token="hero-title-mobile" class="font-title text-hero-title-mobile text-text-primary">Book an appointment</h1>
+      <p data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-secondary">Send us a request and we will confirm by SMS or phone.</p>
+    </div>
+
+    <form class="bg-surface border border-border rounded p-lg flex flex-col gap-lg" onsubmit="event.preventDefault();">
+      <!-- Service -->
+      <label class="flex flex-col gap-xs">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Service</span>
+        <select class="h-12 w-full rounded border border-border bg-surface px-md text-web-body-md text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+          <option selected>Check-up and cleaning</option>
+          <option>Fillings and restorations</option>
+          <option>Root canal treatment</option>
+          <option>Tooth extraction</option>
+          <option>Teeth whitening</option>
+          <option>Braces and alignment consultation</option>
+          <option>Children&#39;s dentistry</option>
+          <option>Dentures and crowns</option>
+        </select>
+      </label>
+
+      <!-- Dentist -->
+      <label class="flex flex-col gap-xs">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Dentist</span>
+        <select class="h-12 w-full rounded border border-border bg-surface px-md text-web-body-md text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+          <option selected>Any dentist</option>
+          <option>Dr. Sarah Namutebi</option>
+          <option>Dr. Peter Okello</option>
+          <option>Dr. Grace Atuhaire</option>
+        </select>
+      </label>
+
+      <!-- Preferred date -->
+      <label class="flex flex-col gap-xs">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Preferred date</span>
+        <input type="date" value="2026-12-11" class="h-12 w-full rounded border border-border bg-surface px-md text-web-body-md text-text-primary tabular-nums focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+      </label>
+
+      <!-- Preferred time grid -->
+      <fieldset class="flex flex-col gap-xs">
+        <legend data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary mb-xs">Preferred time</legend>
+        <div class="grid grid-cols-3 gap-sm">
+          <button type="button" disabled class="h-12 rounded border border-border bg-surface-subtle text-text-secondary cursor-not-allowed font-label text-label-lg tabular-nums">8:00</button>
+          <button type="button" class="h-12 rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-lg tabular-nums">8:30</button>
+          <button type="button" aria-pressed="true" class="h-12 rounded bg-primary text-on-primary font-label text-label-lg tabular-nums">9:00</button>
+          <button type="button" class="h-12 rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-lg tabular-nums">9:30</button>
+          <button type="button" disabled class="h-12 rounded border border-border bg-surface-subtle text-text-secondary cursor-not-allowed font-label text-label-lg tabular-nums">10:00</button>
+          <button type="button" class="h-12 rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-lg tabular-nums">10:30</button>
+          <button type="button" class="h-12 rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-lg tabular-nums">11:00</button>
+          <button type="button" class="h-12 rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-lg tabular-nums">14:00</button>
+          <button type="button" class="h-12 rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-lg tabular-nums">14:30</button>
+        </div>
+      </fieldset>
+
+      <!-- Full name -->
+      <label class="flex flex-col gap-xs">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Full name</span>
+        <input type="text" value="Nansubuga Lydia" placeholder="Enter your full name" class="h-12 w-full rounded border border-border bg-surface px-md text-web-body-md text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+      </label>
+
+      <!-- Phone number with inline error message -->
+      <div class="flex flex-col gap-xs">
+        <label for="book-phone" data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Phone number</label>
+        <input id="book-phone" type="tel" inputmode="tel" value="0772 12" aria-invalid="true" aria-describedby="book-phone-error" placeholder="+256 772 123 456" class="h-12 w-full rounded border border-tooth-cavity-border bg-surface px-md text-web-body-md text-text-primary tabular-nums focus:border-tooth-cavity-border focus:outline-none focus:ring-1 focus:ring-tooth-cavity-border">
+        <p id="book-phone-error" role="alert" data-design-text-token="body-md" class="font-body text-body-md text-status-overdue-text flex items-center gap-xs">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+          <span>Enter a valid 9-digit Ugandan phone number (e.g. +256 772 123 456).</span>
+        </p>
+      </div>
+
+      <!-- Email (optional) -->
+      <label class="flex flex-col gap-xs">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Email <span class="text-text-secondary font-normal">(optional)</span></span>
+        <input type="email" placeholder="you@example.com" class="h-12 w-full rounded border border-border bg-surface px-md text-web-body-md text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+      </label>
+
+      <!-- Have you visited us before? -->
+      <fieldset class="flex flex-col gap-sm">
+        <legend data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary mb-xs">Have you visited us before?</legend>
+        <div class="grid grid-cols-3 gap-sm">
+          <label class="flex items-center gap-sm h-12 px-md rounded border border-border bg-surface cursor-pointer">
+            <input type="radio" name="visited_before" value="yes" class="text-primary focus:ring-primary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-text-primary">Yes</span>
+          </label>
+          <label class="flex items-center gap-sm h-12 px-md rounded border border-border bg-surface cursor-pointer">
+            <input type="radio" name="visited_before" value="no" checked class="text-primary focus:ring-primary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-text-primary">No</span>
+          </label>
+          <label class="flex items-center gap-sm h-12 px-md rounded border border-border bg-surface cursor-pointer">
+            <input type="radio" name="visited_before" value="unsure" class="text-primary focus:ring-primary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-text-primary">Not sure</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <!-- Dental insurance (optional) -->
+      <div class="flex flex-col gap-md">
+        <label class="flex flex-col gap-xs">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Do you have dental insurance? <span class="text-text-secondary font-normal">(optional)</span></span>
+          <select id="insurance-select" class="h-12 w-full rounded border border-border bg-surface px-md text-web-body-md text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+            <option value>Select an option</option>
+            <option value="no">No insurance</option>
+            <option value="aar">AAR Healthcare</option>
+            <option value="jubilee">Jubilee Health Insurance</option>
+            <option value="sanlam">Sanlam Uganda</option>
+            <option value="uap">UAP Old Mutual</option>
+            <option value="prudential">Prudential Assurance</option>
+            <option value="britam">Britam</option>
+            <option value="icea">ICEA LION</option>
+            <option value="liberty">Liberty Health</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+
+        <label id="other-insurer-field" class="hidden flex-col gap-xs">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Insurer name</span>
+          <input type="text" placeholder="Enter your insurance provider" class="h-12 w-full rounded border border-border bg-surface px-md text-web-body-md text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+        </label>
+      </div>
+
+      <!-- Reason for visit -->
+      <label class="flex flex-col gap-xs">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-text-primary">Reason for visit <span class="text-text-secondary font-normal">(optional)</span></span>
+        <textarea rows="3" placeholder="e.g. Routine check-up or tooth sensitivity" class="w-full rounded border border-border bg-surface p-md text-web-body-md text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"></textarea>
+        <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">Please do not include medical details</span>
+      </label>
+
+      <!-- Consent checkbox -->
+      <label class="flex items-start gap-md cursor-pointer">
+        <input type="checkbox" checked class="mt-1 rounded border-border-strong text-primary focus:ring-primary">
+        <span data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">
+          I agree to Trust Dental contacting me about this request. See our <a href="#" class="text-primary hover:underline">Privacy notice</a>.
+        </span>
+      </label>
+
+      <!-- CAPTCHA placeholder -->
+      <div class="border border-border bg-surface-subtle rounded p-md flex items-center justify-between">
+        <label class="flex items-center gap-md cursor-pointer">
+          <input type="checkbox" class="w-5 h-5 rounded border-border-strong text-primary focus:ring-primary">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-text-primary">I am not a robot</span>
+        </label>
+        <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">Security check</span>
+      </div>
+
+      <!-- Submit button -->
+      <button type="submit" class="inline-flex items-center justify-center gap-sm h-12 w-full rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-web-body-md font-medium transition-colors duration-state-change">
+        <span>Send request</span>
+      </button>
+    </form>
+  </main>
+  <script>
+    const insuranceSelect = document.getElementById('insurance-select');
+    const otherField = document.getElementById('other-insurer-field');
+    if (insuranceSelect && otherField) {
+      insuranceSelect.addEventListener('change', function () {
+        if (this.value === 'other') {
+          otherField.classList.remove('hidden');
+          otherField.classList.add('flex');
+        } else {
+          otherField.classList.add('hidden');
+          otherField.classList.remove('flex');
+        }
+      });
+    }
+  </script>
+
+
+</body></html>

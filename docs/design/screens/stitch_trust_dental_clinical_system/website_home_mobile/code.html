@@ -1,0 +1,434 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trust Dental — Kampala Road, Kampala</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-strong': '#CBD5E1',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#64748B',
+        'primary': '#2563EB',
+        'primary-hover': '#1D4ED8',
+        'on-primary': '#FFFFFF',
+        'primary-tint': '#EFF6FF',
+        'primary-tint-text': '#1D4ED8',
+        'primary-tint-border': '#BFDBFE',
+        'status-paid-bg': '#DCFCE7',
+        'status-paid-text': '#166534',
+        'status-paid-border': '#BBF7D0',
+        'status-pending-bg': '#FEF3C7',
+        'status-pending-text': '#92400E',
+        'status-pending-border': '#FDE68A',
+        'status-overdue-bg': '#FEE2E2',
+        'status-overdue-text': '#991B1B',
+        'status-overdue-border': '#FECACA',
+        'status-scheduled-bg': '#DBEAFE',
+        'status-scheduled-text': '#1E40AF',
+        'status-scheduled-border': '#BFDBFE',
+        'alert-danger-bg': '#FEF2F2',
+        'alert-danger-border': '#FECACA',
+        'alert-danger-text': '#991B1B',
+        'tooth-healthy': '#FFFFFF',
+        'tooth-cavity': '#FEE2E2',
+        'tooth-cavity-border': '#DC2626',
+        'tooth-filled': '#DBEAFE',
+        'tooth-filled-border': '#2563EB',
+        'tooth-missing': '#F1F5F9',
+        'tooth-missing-border': '#94A3B8',
+        'tooth-planned': '#FEF3C7',
+        'tooth-planned-border': '#D97706',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '6px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'hero-title': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'hero-title-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'web-section-title': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'web-body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'web-body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'page-title': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'section-title': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'card-title': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'metric-value': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-medium': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-semibold': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-toggle': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-surface text-text-primary font-body antialiased pb-24">
+  <!-- Slim emergency strip -->
+  <div class="bg-primary-tint border-b border-primary-tint-border px-lg py-xs text-center text-primary-tint-text">
+    <span class="font-body text-body-medium">Dental emergency? Call <a href="tel:+256772123456" class="underline font-semibold tabular-nums">+256 772 123 456</a></span>
+  </div>
+
+  <!-- Compact mobile top bar -->
+  <header class="bg-surface border-b border-border sticky top-0 z-20">
+    <div class="px-lg h-16 flex items-center justify-between gap-md">
+      <a href="#" class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
+          <span data-design-text-token="body-semibold" class="font-title text-body-semibold">TD</span>
+        </div>
+        <span data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Trust Dental</span>
+      </a>
+
+      <button type="button" class="inline-flex items-center gap-xs h-10 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line>
+        </svg>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Menu</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="bg-background border-b border-border px-lg py-xl flex flex-col gap-lg">
+      <h1 data-design-text-token="hero-title-mobile" class="font-title text-hero-title-mobile text-text-primary text-balance">
+        Gentle, personalized dental care for the whole family
+      </h1>
+      <p data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-secondary text-pretty">
+        Care for children, teens, adults and seniors in a comfortable, welcoming clinic in Kampala.
+      </p>
+      <div class="flex flex-col gap-sm">
+        <a href="#" class="inline-flex items-center justify-center gap-sm h-12 w-full px-lg rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-web-body-md font-medium">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect><line x1="16" x2="16" y1="2" y2="6"></line><line x1="8" x2="8" y1="2" y2="6"></line><line x1="3" x2="21" y1="10" y2="10"></line>
+          </svg>
+          <span>Book appointment</span>
+        </a>
+        <a href="tel:+256772123456" class="inline-flex items-center justify-center gap-sm h-12 w-full px-lg rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-web-body-md font-medium">
+          <svg class="w-4 h-4 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+          </svg>
+          <span>Call now</span>
+        </a>
+      </div>
+
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrCBKzudb6Y0cng3b_XkqvIVHVGxJ1_ll-8KUzbJqZ_2ghAE0BY72GaYo6Iv_KYpiyQHnTJhGD-LQIUUnhf-o-DzYr9Al2sb88mR_umQUcj4NwFOufs7NaUu7qQNt8_mVEBabsvPtP0YSoaRdbXcGjp0GJWRrB_qM-7jsw0nv1GrHjvLWksNn-WakqfLMW4RndwTT6s-Us-jm4iyqu00EfXmfxjOVO58YL4RW4PU6Miod80RP3Ap" alt="Ugandan dentist in light blue scrubs talking with a smiling patient" class="w-full aspect-[16/10] object-cover rounded border border-border bg-surface">
+
+      <div class="grid grid-cols-2 gap-sm pt-xs">
+        <div class="flex items-center gap-xs text-text-primary">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+          <span class="font-body text-caption">All ages welcome</span>
+        </div>
+        <div class="flex items-center gap-xs text-text-primary">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect><line x1="3" x2="21" y1="10" y2="10"></line></svg>
+          <span class="font-body text-caption">Request online</span>
+        </div>
+        <div class="flex items-center gap-xs text-text-primary">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span class="font-body text-caption">Open 6 days a week</span>
+        </div>
+        <div class="flex items-center gap-xs text-text-primary">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path></svg>
+          <span class="font-body text-caption">Clear costs upfront</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Services 2-column compact grid -->
+    <section class="px-lg py-xl border-b border-border bg-surface flex flex-col gap-lg">
+      <h2 data-design-text-token="page-title" class="font-title text-page-title text-text-primary">Services</h2>
+      <div class="grid grid-cols-2 gap-md items-stretch">
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Check-up &amp; cleaning</h3>
+        </article>
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Fillings &amp; restorations</h3>
+        </article>
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v8"></path><path d="M8 12h8"></path></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Root canal treatment</h3>
+        </article>
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Tooth extraction</h3>
+        </article>
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Teeth whitening</h3>
+        </article>
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="10" x="3" y="7" rx="2"></rect><line x1="9" x2="9" y1="7" y2="17"></line><line x1="15" x2="15" y1="7" y2="17"></line></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Braces consultation</h3>
+        </article>
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Children&#39;s dentistry</h3>
+        </article>
+        <article class="bg-surface border border-border rounded p-md flex flex-col gap-xs h-full">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path></svg>
+          <h3 data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Dentures &amp; crowns</h3>
+        </article>
+      </div>
+    </section>
+
+    <!-- How booking works -->
+    <section class="px-lg py-xl border-b border-border bg-background flex flex-col gap-lg">
+      <h2 data-design-text-token="page-title" class="font-title text-page-title text-text-primary">How booking works</h2>
+      <div class="flex flex-col gap-md">
+        <div class="bg-surface border border-border rounded p-lg flex items-start gap-md">
+          <div class="w-10 h-10 rounded-full bg-primary-tint border border-primary-tint-border text-primary flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"></path><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+          </div>
+          <div>
+            <h3 class="font-title text-card-title text-text-primary">1. Send a request</h3>
+            <p class="font-body text-body-md text-text-secondary">Pick your service and preferred day in minutes.</p>
+          </div>
+        </div>
+        <div class="bg-surface border border-border rounded p-lg flex items-start gap-md">
+          <div class="w-10 h-10 rounded-full bg-primary-tint border border-primary-tint-border text-primary flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          </div>
+          <div>
+            <h3 class="font-title text-card-title text-text-primary">2. We confirm by SMS or phone</h3>
+            <p class="font-body text-body-md text-text-secondary">Reception confirms your slot shortly after.</p>
+          </div>
+        </div>
+        <div class="bg-surface border border-border rounded p-lg flex items-start gap-md">
+          <div class="w-10 h-10 rounded-full bg-primary-tint border border-primary-tint-border text-primary flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          </div>
+          <div>
+            <h3 class="font-title text-card-title text-text-primary">3. Visit us</h3>
+            <p class="font-body text-body-md text-text-secondary">Arrive at Plot 24 Kampala Road for your appointment.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dentists stacked cards -->
+    <section class="px-lg py-xl border-b border-border bg-surface flex flex-col gap-lg">
+      <h2 data-design-text-token="page-title" class="font-title text-page-title text-text-primary">Our dentists</h2>
+      <div class="flex flex-col gap-md">
+        <article class="bg-surface border border-border rounded p-lg flex flex-col gap-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDiPgZsUhiQGgdx4N8Z8uLx7RjMdBtQQzYgfTY7Q1qkeJUnsnS8xbQpWWyhzkciARQNIunR-Blcxc9VtaN_5f9LCN7kncRjPH2ZYbSW01JyIK0lMiDjqSQBBPswdQaVCW96BmP8zh2gm3ICCOb5rWNZmK5_YyN4WcvFsAZJSRKXNuMIrWctwhSi7Auxpj2yj0e_98Y0A76zfqARtYF0BkijaYR09qCNjnj-dMgV_9nKqNH0Hnvh98Y" alt="Dr. Sarah Namutebi" class="w-full aspect-[4/3] object-cover object-top rounded border border-border bg-background">
+          <div class="flex flex-col gap-xs">
+            <h3 data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Dr. Sarah Namutebi</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-primary">General dentistry</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Routine check-ups, fillings, and preventive care with clear step-by-step explanations.</p>
+          </div>
+        </article>
+
+        <article class="bg-surface border border-border rounded p-lg flex flex-col gap-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrB4qOFESnWy7msQHd-aRlC626rjI30vpgN0lJtNOie2osdsZ5kJw6sUswuTDj3jkieqPtU2xGfKjE_0a6KbU8jPUREQJVZC3MQuIlBtEEOls8lh8N06NXQS15-Nx60q8axN19oa6uMcgx_Mx4TCgAaqNG4IvDldDSnDMcVxJCk65x9NYAZWKaaOn-o2G0vyf_OajjZNRf83iFp1Ra3RQ3TyjKr963DxMZRpVxynOoUMph5PXFBijNE" alt="Dr. Peter Okello" class="w-full aspect-[4/3] object-cover object-top rounded border border-border bg-background">
+          <div class="flex flex-col gap-xs">
+            <h3 data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Dr. Peter Okello</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-primary">Root canal and restorative care</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Root canal treatment, wisdom tooth extractions, crowns, and dentures with calm care.</p>
+          </div>
+        </article>
+
+        <article class="bg-surface border border-border rounded p-lg flex flex-col gap-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCQajGFepNDZCXV3KtP4TmqyTwC6j8vLlVwUbSFd7p2aA0HnQAExWqzCAVegFwzfWBZu1GrGm5fZ5DXgpXZs-qa1eTjOxN7skYdtWhmYaL522_G_LFVV63lPVVlbieJWDKRSxcN94S2bP8VQJazG4pWjKzdCm7iuKaaeVjaz5PAri8Z_kog0d9TqRnnZBNliCMIVMR6AOoHbp2Fmxh9OhQQCbO7d5pVspWm39dHhSEsQkOdhWA5TfIm" alt="Dr. Grace Atuhaire" class="w-full aspect-[4/3] object-cover object-top rounded border border-border bg-background">
+          <div class="flex flex-col gap-xs">
+            <h3 data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Dr. Grace Atuhaire</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-primary">Children&#39;s dentistry</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Children&#39;s check-ups and braces consultations tailored for comfort.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Accepted insurance -->
+    <section class="py-xl border-b border-border bg-background flex flex-col gap-lg overflow-hidden">
+      <div class="px-lg flex flex-col gap-xs">
+        <h2 data-design-text-token="page-title" class="font-title text-page-title text-text-primary">Accepted insurance</h2>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Not sure if your plan is covered? Call us and we will check before your visit.</p>
+      </div>
+
+      <!-- Horizontal strip cut off at right edge (no gradients) -->
+      <div class="pl-lg overflow-hidden">
+        <div class="flex items-center gap-md w-max">
+          <div class="shrink-0 w-44 h-16 bg-surface border border-border rounded px-md flex items-center gap-sm">
+            <div class="w-8 h-8 rounded bg-background border border-border flex items-center justify-center shrink-0 font-title text-label-sm text-text-secondary">AAR</div>
+            <span class="font-body text-body-medium text-text-primary whitespace-nowrap">AAR Healthcare</span>
+          </div>
+          <div class="shrink-0 w-48 h-16 bg-surface border border-border rounded px-md flex items-center gap-sm">
+            <div class="w-8 h-8 rounded bg-background border border-border flex items-center justify-center shrink-0 font-title text-label-sm text-text-secondary">JUB</div>
+            <span class="font-body text-body-medium text-text-primary whitespace-nowrap">Jubilee Health</span>
+          </div>
+          <div class="shrink-0 w-44 h-16 bg-surface border border-border rounded px-md flex items-center gap-sm">
+            <div class="w-8 h-8 rounded bg-background border border-border flex items-center justify-center shrink-0 font-title text-label-sm text-text-secondary">SAN</div>
+            <span class="font-body text-body-medium text-text-primary whitespace-nowrap">Sanlam Uganda</span>
+          </div>
+          <div class="shrink-0 w-44 h-16 bg-surface border border-border rounded px-md flex items-center gap-sm">
+            <div class="w-8 h-8 rounded bg-background border border-border flex items-center justify-center shrink-0 font-title text-label-sm text-text-secondary">UAP</div>
+            <span class="font-body text-body-medium text-text-primary whitespace-nowrap">UAP Old Mutual</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-lg">
+        <a href="tel:+256772123456" class="inline-flex items-center justify-center gap-sm h-12 w-full rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-web-body-md font-medium">
+          <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"></path><path d="m9 12 2 2 4-4"></path></svg>
+          <span>Verify my insurance</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Opening hours & Address -->
+    <section class="px-lg py-xl border-b border-border bg-surface flex flex-col gap-lg">
+      <h2 data-design-text-token="page-title" class="font-title text-page-title text-text-primary">Opening hours &amp; location</h2>
+      <div class="bg-surface border border-border rounded divide-y divide-border">
+        <div class="px-lg py-md flex items-center justify-between">
+          <span data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-primary">Mon – Fri</span>
+          <span data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-primary tabular-nums">8:00 – 17:00</span>
+        </div>
+        <div class="px-lg py-md flex items-center justify-between">
+          <span data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-primary">Saturday</span>
+          <span data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-primary tabular-nums">9:00 – 13:00</span>
+        </div>
+        <div class="px-lg py-md flex items-center justify-between">
+          <span data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-secondary">Sunday</span>
+          <span data-design-text-token="web-body-md" class="font-body text-web-body-md text-text-secondary">Closed</span>
+        </div>
+      </div>
+
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrDVkYOY3TLwWjgm3GFTvcEBtZrB1V-8wf4MmcZtdTXbgBX35IZfNgc2d1et1WNBfaeVMRAt_QgTgrGw1rUzVeW56GS-aAv8RyXy-CRafdwWdviSjSg9CFvCHJSg3bOnpIG4RI7J08jdttJZ_oKnQ_PhAOytBHROAtX_7BZHQE34majas91Z0oiwgYzurrdQbTr_6xCw0VZw-aT3Co2YDtHHY26EO7tAcE2SsRL20Il5vZd18uLRvuKeeKfI-w" alt="Trust Dental clinic reception desk" class="w-full aspect-[16/10] object-cover rounded border border-border bg-background">
+
+      <div class="bg-primary-tint border border-primary-tint-border rounded p-lg flex flex-col gap-md">
+        <div class="flex items-start gap-sm">
+          <svg class="w-5 h-5 text-primary shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <div>
+            <p data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Plot 24 Kampala Road, Kampala</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Ground floor, opposite Bank of Uganda</p>
+          </div>
+        </div>
+        <a href="#" class="inline-flex items-center justify-center gap-sm h-12 w-full rounded bg-surface border border-border text-primary font-label text-web-body-md font-medium">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
+          <span>Get directions</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- FAQ Accordion -->
+    <section class="px-lg py-xl border-b border-border bg-background flex flex-col gap-md">
+      <h2 data-design-text-token="page-title" class="font-title text-page-title text-text-primary">FAQ</h2>
+      <details open class="bg-surface border border-border rounded p-lg">
+        <summary class="cursor-pointer font-title text-card-title text-text-primary list-none flex items-center justify-between gap-sm">
+          <span>How do I book an appointment?</span>
+          <svg class="w-4 h-4 text-text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </summary>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-sm pt-sm border-t border-border">
+          Send a request online or call +256 772 123 456. We confirm by SMS or phone.
+        </p>
+      </details>
+      <details class="bg-surface border border-border rounded p-lg">
+        <summary class="cursor-pointer font-title text-card-title text-text-primary list-none flex items-center justify-between gap-sm">
+          <span>What should I bring to my first visit?</span>
+          <svg class="w-4 h-4 text-text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </summary>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-sm pt-sm border-t border-border">
+          Bring a valid ID, your insurance card if applicable, and any regular medicines.
+        </p>
+      </details>
+      <details class="bg-surface border border-border rounded p-lg">
+        <summary class="cursor-pointer font-title text-card-title text-text-primary list-none flex items-center justify-between gap-sm">
+          <span>Do you treat children?</span>
+          <svg class="w-4 h-4 text-text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </summary>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-sm pt-sm border-t border-border">
+          Yes. Dr. Grace Atuhaire sees children from age two upwards.
+        </p>
+      </details>
+      <details class="bg-surface border border-border rounded p-lg">
+        <summary class="cursor-pointer font-title text-card-title text-text-primary list-none flex items-center justify-between gap-sm">
+          <span>How do I pay and do you accept insurance?</span>
+          <svg class="w-4 h-4 text-text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </summary>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-sm pt-sm border-t border-border">
+          Cash (UGX), MTN Mobile Money, Airtel Money, cards, and major medical insurance.
+        </p>
+      </details>
+      <details class="bg-surface border border-border rounded p-lg">
+        <summary class="cursor-pointer font-title text-card-title text-text-primary list-none flex items-center justify-between gap-sm">
+          <span>What should I do in a dental emergency?</span>
+          <svg class="w-4 h-4 text-text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </summary>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-sm pt-sm border-t border-border">
+          Call +256 772 123 456 early in the day for urgent toothache slots.
+        </p>
+      </details>
+    </section>
+
+    <!-- Footer -->
+    <footer class="px-lg py-xl bg-surface flex flex-col gap-sm">
+      <span data-design-text-token="card-title" class="font-title text-card-title text-text-primary">Trust Dental</span>
+      <span data-design-text-token="body-md" class="font-body text-body-md text-text-secondary">Plot 24 Kampala Road, Kampala · +256 772 123 456</span>
+      <div class="flex items-center gap-lg pt-xs">
+        <a href="#" class="font-body text-body-md text-primary hover:underline">Book appointment</a>
+        <a href="#" class="font-body text-body-md text-primary hover:underline">Privacy notice</a>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Sticky bottom bar -->
+  <div class="fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-border px-lg py-md grid grid-cols-2 gap-md">
+    <a href="tel:+256772123456" class="inline-flex items-center justify-center gap-xs h-12 rounded border border-border bg-surface text-text-primary font-label text-web-body-md font-medium">
+      <svg class="w-4 h-4 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+      <span data-design-text-token="web-body-md">Call</span>
+    </a>
+    <a href="#" class="inline-flex items-center justify-center gap-xs h-12 rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-web-body-md font-medium">
+      <span data-design-text-token="web-body-md">Book appointment</span>
+    </a>
+  </div>
+
+
+</body></html>

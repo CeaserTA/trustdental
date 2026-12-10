@@ -1,0 +1,454 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Booking requests — Trust Dental</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'border': '#E2E8F0',
+        'border-strong': '#CBD5E1',
+        'text-primary': '#0F172A',
+        'text-secondary': '#475569',
+        'text-muted': '#64748B',
+        'primary': '#2563EB',
+        'primary-hover': '#1D4ED8',
+        'on-primary': '#FFFFFF',
+        'primary-tint': '#EFF6FF',
+        'primary-tint-text': '#1D4ED8',
+        'primary-tint-border': '#BFDBFE',
+        'status-paid-bg': '#DCFCE7',
+        'status-paid-text': '#166534',
+        'status-paid-border': '#BBF7D0',
+        'status-pending-bg': '#FEF3C7',
+        'status-pending-text': '#92400E',
+        'status-pending-border': '#FDE68A',
+        'status-overdue-bg': '#FEE2E2',
+        'status-overdue-text': '#991B1B',
+        'status-overdue-border': '#FECACA',
+        'status-scheduled-bg': '#DBEAFE',
+        'status-scheduled-text': '#1E40AF',
+        'status-scheduled-border': '#BFDBFE',
+        'alert-danger-bg': '#FEF2F2',
+        'alert-danger-border': '#FECACA',
+        'alert-danger-text': '#991B1B',
+        'tooth-healthy': '#FFFFFF',
+        'tooth-cavity': '#FEE2E2',
+        'tooth-cavity-border': '#DC2626',
+        'tooth-filled': '#DBEAFE',
+        'tooth-filled-border': '#2563EB',
+        'tooth-missing': '#F1F5F9',
+        'tooth-missing-border': '#94A3B8',
+        'tooth-planned': '#FEF3C7',
+        'tooth-planned-border': '#D97706',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '6px',
+        'lg': '6px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'metric': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'caption': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'hero-title': ['40px', { lineHeight: '48px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'hero-title-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'web-section-title': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'web-body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'web-body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'page-title': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'section-title': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'card-title': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'metric-value': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-medium': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-semibold': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'panel-toggle': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Fixed 240px white left sidebar -->
+    <aside id="app-sidebar" class="hidden lg:flex lg:flex-col w-60 shrink-0 min-h-[1024px] bg-surface border-r border-border" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="h-16 px-lg border-b border-border flex items-center gap-md shrink-0">
+        <div class="w-8 h-8 rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
+          <span data-design-text-token="body-semibold" class="font-title text-body-semibold">TD</span>
+        </div>
+        <div class="flex flex-col">
+          <span data-design-text-token="body-semibold" class="font-title text-body-semibold text-text-primary leading-tight">Trust Dental</span>
+          <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary">Kampala Clinic</span>
+        </div>
+      </div>
+
+      <nav aria-label="Primary navigation" class="flex-1 p-md flex flex-col gap-xs">
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Dashboard</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Patients</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect><line x1="16" x2="16" y1="2" y2="6"></line><line x1="8" x2="8" y1="2" y2="6"></line><line x1="3" x2="21" y1="10" y2="10"></line>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Appointments</span>
+        </a>
+        <a href="#" aria-current="page" class="flex items-center justify-between gap-sm h-10 px-md rounded bg-primary-tint text-primary-tint-text border border-primary-tint-border">
+          <span class="flex items-center gap-md min-w-0">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+            </svg>
+            <span data-design-text-token="body-medium" class="font-body text-body-medium truncate">Booking requests</span>
+          </span>
+          <span class="px-sm py-0.5 rounded-sm bg-primary text-on-primary font-label text-label-sm tabular-nums">5</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><path d="M12 17.5v-11"></path>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Billing</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Reports</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">SMS</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle><line x1="2" x2="22" y1="12" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Website</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" x2="19" y1="8" y2="14"></line><line x1="22" x2="16" y1="11" y2="11"></line>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Users</span>
+        </a>
+        <a href="#" class="flex items-center gap-md h-10 px-md rounded text-text-secondary hover:bg-surface-subtle hover:text-text-primary transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <span data-design-text-token="body-medium" class="font-body text-body-medium">Settings</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- Main column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Top bar -->
+      <header class="h-16 bg-surface border-b border-border px-lg lg:px-xl flex items-center justify-between gap-lg shrink-0">
+        <div class="flex items-center gap-md min-w-0">
+          <button type="button" onclick="document.getElementById(&#39;app-sidebar&#39;).classList.toggle(&#39;hidden&#39;)" class="lg:hidden inline-flex items-center gap-xs h-10 px-md rounded border border-border bg-surface text-text-primary hover:bg-surface-subtle">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line>
+            </svg>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Menu</span>
+          </button>
+          <h1 data-design-text-token="page-title" class="font-title text-page-title text-text-primary truncate">Booking requests</h1>
+        </div>
+
+        <div class="flex items-center gap-lg shrink-0">
+          <label data-component-id="input-field-search" data-component-type="input-field" data-component-variant="search" class="relative hidden md:flex items-center w-72">
+            <span class="sr-only">Search requests</span>
+            <svg class="w-4 h-4 text-text-muted absolute left-md pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input type="search" placeholder="Search reference, name or phone..." class="h-10 w-full rounded border border-border bg-surface pl-2xl pr-md text-body-md text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+          </label>
+
+          <button type="button" class="inline-flex items-center gap-sm h-10 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary">
+            <svg class="w-4 h-4 text-text-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Nakato Brenda</span>
+            <span data-design-text-token="caption" class="font-caption text-caption text-text-secondary hidden xl:inline">· Receptionist</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-lg lg:p-xl flex flex-col gap-lg">
+        <!-- Status filter tabs -->
+        <nav aria-label="Request status filter" class="flex items-center gap-xs border-b border-border overflow-x-auto">
+          <a href="#" aria-current="page" class="inline-flex items-center gap-xs px-md py-md border-b-2 border-primary text-primary font-label text-label-lg whitespace-nowrap">
+            <span>New</span>
+            <span class="px-xs py-0.5 rounded-sm bg-primary-tint text-primary-tint-text font-label text-label-sm tabular-nums">5</span>
+          </a>
+          <a href="#" class="inline-flex items-center gap-xs px-md py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-lg whitespace-nowrap">
+            <span>Alternative proposed</span>
+            <span class="px-xs py-0.5 rounded-sm bg-surface-subtle text-text-secondary font-label text-label-sm tabular-nums">1</span>
+          </a>
+          <a href="#" class="px-md py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-lg whitespace-nowrap">Confirmed</a>
+          <a href="#" class="px-md py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-lg whitespace-nowrap">Declined</a>
+          <a href="#" class="px-md py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-lg whitespace-nowrap">All</a>
+        </nav>
+
+        <!-- Table + Open Detail Panel -->
+        <section class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-lg items-start">
+          <!-- Dense table -->
+          <div class="min-w-0 bg-surface border border-border rounded overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-surface-subtle border-b border-border">
+                  <th scope="col" class="px-sm py-md"><span class="font-label text-label-sm text-text-secondary uppercase">Ref</span></th>
+                  <th scope="col" class="px-sm py-md"><span class="font-label text-label-sm text-text-secondary uppercase">Patient</span></th>
+                  <th scope="col" class="px-sm py-md"><span class="font-label text-label-sm text-text-secondary uppercase">Service</span></th>
+                  <th scope="col" class="px-sm py-md"><span class="font-label text-label-sm text-text-secondary uppercase">Requested</span></th>
+                  <th scope="col" class="px-sm py-md"><span class="font-label text-label-sm text-text-secondary uppercase">Dentist</span></th>
+                  <th scope="col" class="px-sm py-md"><span class="font-label text-label-sm text-text-secondary uppercase">Insurance</span></th>
+                  <th scope="col" class="px-sm py-md"><span class="font-label text-label-sm text-text-secondary uppercase">Status</span></th>
+                  <th scope="col" class="px-sm py-md text-right"><span class="font-label text-label-sm text-text-secondary uppercase">Action</span></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                <tr class="bg-primary-tint/40">
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-primary">BR-000123</span>
+                      <span class="font-caption text-caption text-text-secondary">09:14</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-primary">Namukasa Grace</span>
+                      <span class="font-caption text-caption text-text-secondary tabular-nums">+256 772 123 456</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">Check-up &amp; cleaning</span></td>
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap"><span class="font-body text-body-md text-text-primary">11 Dec · 09:00</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-secondary">Dr. Sarah Namutebi</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">AAR Healthcare</span></td>
+                  <td class="px-sm py-md">
+                    <span class="inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm border border-status-scheduled-border bg-status-scheduled-bg text-status-scheduled-text font-label text-label-sm">New</span>
+                  </td>
+                  <td class="px-sm py-md text-right">
+                    <button type="button" class="inline-flex items-center h-9 px-md rounded bg-primary text-on-primary font-label text-label-sm whitespace-nowrap">Review</button>
+                  </td>
+                </tr>
+                <tr class="hover:bg-background">
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-secondary">BR-000122</span>
+                      <span class="font-caption text-caption text-text-secondary">08:42</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-primary">Nansubuga Lydia</span>
+                      <span class="font-caption text-caption text-text-secondary tabular-nums">+256 774 391 208</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">Tooth extraction</span></td>
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap"><span class="font-body text-body-md text-text-primary">10 Dec · 14:00</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-secondary">Any dentist</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-secondary">No insurance</span></td>
+                  <td class="px-sm py-md">
+                    <span class="inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm border border-status-scheduled-border bg-status-scheduled-bg text-status-scheduled-text font-label text-label-sm">New</span>
+                  </td>
+                  <td class="px-sm py-md text-right">
+                    <button type="button" class="inline-flex items-center h-9 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-sm whitespace-nowrap">Review</button>
+                  </td>
+                </tr>
+                <tr class="hover:bg-background">
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-secondary">BR-000121</span>
+                      <span class="font-caption text-caption text-text-secondary">Yesterday</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-primary">Ssemakula David</span>
+                      <span class="font-caption text-caption text-text-secondary tabular-nums">+256 701 883 114</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">Braces consultation</span></td>
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap"><span class="font-body text-body-md text-text-primary">12 Dec · 10:30</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-secondary">Dr. Grace Atuhaire</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">Jubilee Health</span></td>
+                  <td class="px-sm py-md">
+                    <span class="inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm border border-status-scheduled-border bg-status-scheduled-bg text-status-scheduled-text font-label text-label-sm">New</span>
+                  </td>
+                  <td class="px-sm py-md text-right">
+                    <button type="button" class="inline-flex items-center h-9 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-sm whitespace-nowrap">Review</button>
+                  </td>
+                </tr>
+                <tr class="hover:bg-background">
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-secondary">BR-000120</span>
+                      <span class="font-caption text-caption text-text-secondary">Yesterday</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-primary">Kyazze Miriam</span>
+                      <span class="font-caption text-caption text-text-secondary tabular-nums">+256 782 550 912</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">Children&#39;s dentistry</span></td>
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap"><span class="font-body text-body-md text-text-primary">14 Dec · 09:30</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-secondary">Dr. Grace Atuhaire</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">UAP Old Mutual</span></td>
+                  <td class="px-sm py-md">
+                    <span class="inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm border border-status-scheduled-border bg-status-scheduled-bg text-status-scheduled-text font-label text-label-sm">New</span>
+                  </td>
+                  <td class="px-sm py-md text-right">
+                    <button type="button" class="inline-flex items-center h-9 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-sm whitespace-nowrap">Review</button>
+                  </td>
+                </tr>
+                <tr class="hover:bg-background">
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-secondary">BR-000119</span>
+                      <span class="font-caption text-caption text-text-secondary">08 Dec</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-medium text-text-primary">Bukenya Ivan</span>
+                      <span class="font-caption text-caption text-text-secondary tabular-nums">+256 752 104 776</span>
+                    </div>
+                  </td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-primary">Root canal treatment</span></td>
+                  <td class="px-sm py-md tabular-nums whitespace-nowrap"><span class="font-body text-body-md text-text-primary">11 Dec · 11:00</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-secondary">Dr. Peter Okello</span></td>
+                  <td class="px-sm py-md"><span class="font-body text-body-md text-text-secondary">No insurance</span></td>
+                  <td class="px-sm py-md">
+                    <span class="inline-flex items-center whitespace-nowrap px-sm py-xs rounded-sm border border-status-pending-border bg-status-pending-bg text-status-pending-text font-label text-label-sm">Alt. proposed</span>
+                  </td>
+                  <td class="px-sm py-md text-right">
+                    <button type="button" class="inline-flex items-center h-9 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-sm whitespace-nowrap">Review</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Right Detail Panel -->
+          <aside class="bg-surface border border-border rounded p-xl flex flex-col gap-lg">
+            <header class="border-b border-border pb-md flex items-center justify-between">
+              <div>
+                <h2 data-design-text-token="card-title" class="font-title text-card-title text-text-primary tabular-nums">BR-000123</h2>
+                <p data-design-text-token="caption" class="font-caption text-caption text-text-secondary">Received today at 09:14</p>
+              </div>
+              <span class="px-sm py-xs rounded-sm border border-status-scheduled-border bg-status-scheduled-bg text-status-scheduled-text font-label text-label-sm">New</span>
+            </header>
+
+            <dl class="grid grid-cols-2 gap-md">
+              <div>
+                <dt class="font-caption text-caption text-text-secondary">Patient name</dt>
+                <dd class="font-body text-body-medium text-text-primary">Namukasa Grace</dd>
+              </div>
+              <div>
+                <dt class="font-caption text-caption text-text-secondary">Phone</dt>
+                <dd class="font-body text-body-medium text-text-primary tabular-nums">+256 772 123 456</dd>
+              </div>
+              <div>
+                <dt class="font-caption text-caption text-text-secondary">Service</dt>
+                <dd class="font-body text-body-medium text-text-primary">Check-up &amp; cleaning</dd>
+              </div>
+              <div>
+                <dt class="font-caption text-caption text-text-secondary">Preferred slot</dt>
+                <dd class="font-body text-body-medium text-text-primary tabular-nums">11 Dec · 09:00</dd>
+              </div>
+              <div>
+                <dt class="font-caption text-caption text-text-secondary">Preferred dentist</dt>
+                <dd class="font-body text-body-medium text-text-primary">Dr. Sarah Namutebi</dd>
+              </div>
+              <div>
+                <dt class="font-caption text-caption text-text-secondary">Insurance</dt>
+                <dd class="font-body text-body-medium text-text-primary">AAR Healthcare</dd>
+              </div>
+            </dl>
+
+            <!-- Possible existing patient match card -->
+            <div class="bg-primary-tint border border-primary-tint-border rounded p-md flex flex-col gap-xs">
+              <div class="flex items-center gap-xs text-primary-tint-text">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Possible existing patient</span>
+              </div>
+              <p data-design-text-token="body-semibold" class="font-body text-body-semibold text-text-primary">Namukasa Grace (TD-000123)</p>
+              <p data-design-text-token="caption" class="font-caption text-caption text-text-secondary">Last visit: 24 Nov 2026 · +256 772 123 456</p>
+            </div>
+
+            <!-- Action buttons -->
+            <div class="flex flex-col gap-sm pt-sm border-t border-border">
+              <button type="button" class="inline-flex items-center justify-center gap-sm h-10 w-full px-lg rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-lg transition-colors duration-state-change">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <span>Confirm appointment</span>
+              </button>
+              <button type="button" class="inline-flex items-center justify-center gap-sm h-10 w-full px-lg rounded border border-border bg-surface hover:bg-surface-subtle text-text-primary font-label text-label-lg">
+                <span>Propose another time</span>
+              </button>
+              <div class="grid grid-cols-2 gap-sm">
+                <button type="button" class="inline-flex items-center justify-center h-10 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-text-secondary font-label text-label-sm">
+                  <span>Decline</span>
+                </button>
+                <button type="button" class="inline-flex items-center justify-center h-10 px-md rounded border border-border bg-surface hover:bg-surface-subtle text-status-overdue-text font-label text-label-sm">
+                  <span>Mark as spam</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+        </section>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>
