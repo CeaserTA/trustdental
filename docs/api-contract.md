@@ -294,3 +294,34 @@ Payment methods: `cash`, `card`, `mobile_money`, `insurance`, `other`.
 | `GET` | `/dashboards/dentist` | Dentist | Today's queue, next patient, patients waiting, pending treatment plans, upcoming appointments. |
 | `GET` | `/dashboards/receptionist` | Receptionist | Today's appointments (with check-in status), checked-in count, awaiting payment count, new patients this week, upcoming appointments grouped by day. |
 | `GET` | `/dashboards/accountant` | Accountant | Today's income, this month's income, outstanding balances, recent payments, recent expenses. |
+
+---
+
+## 14. Public booking (W2 draft)
+
+The W2 website implements these endpoints with local development mocks. Public callers use JSON without staff credentials or cookies. The site content shape is described in the [website field map](design/website/SECTIONS.md).
+
+### GET `/public/availability`
+
+Query: required `service_id` (visible service ID), required `date` (Kampala date in YYYY-MM-DD), and optional `dentist_id` (visible dentist ID, omit for any dentist). The date window is tomorrow through 30 days ahead inclusive. A valid closed day or a day with no free time returns an empty list. Response 200:
+
+```json
+{ "slots": ["2026-12-11T08:30:00+03:00", "2026-12-11T09:00:00+03:00"] }
+```
+
+Slots are ordered by time. Availability excludes confirmed appointments and applies opening hours, closures and at least two hours' notice. New requests do not reserve a slot. Invalid selections return 422. Limit 60 lookups per IP per minute.
+
+### POST `/public/booking-requests`
+
+| Field | Input |
+| --- | --- |
+| `service_id`, `preferred_dentist_id` | Visible service ID and optional visible dentist ID. Send null for any dentist. |
+| `preferred_starts_at` | Timestamp returned by availability for the chosen service and dentist. |
+| `full_name`, `phone`, `email` | Name up to 120 characters, Ugandan phone normalized to +256, and optional email up to 254 characters. |
+| `is_returning_patient` | `yes`, `no` or `unsure`. |
+| `insurance_provider_id`, `insurance_other` | Optional visible provider ID or other name up to 100 characters. Both null when omitted or No insurance. |
+| `reason` | Optional plain text, maximum 300 characters. |
+| `consent_given`, `consent_text_version` | Required true and current consent text version. The server records the time of consent. |
+| `turnstile_token`, `website`, `form_loaded_at` | Turnstile token, hidden honeypot string, and UTC ISO timestamp set at form mount. |
+
+Success returns 201 with only `{ "reference": "BR-000123" }`. Patient matching never runs on the public route. A honeypot submission can receive the same success shape without creating a request. Invalid input, stale availability and failed security checks return 422. Field errors use `{ "message": "...", "errors": { "field": ["..."] } }` for fields the user can correct. Security failures return a generic message. Limits are five submissions per IP per hour and three accepted requests per normalized phone per rolling 24 hours. A rate limit returns 429 with a plain message and `Retry-After` in seconds. Temporary service failures return a plain message without implementation details.

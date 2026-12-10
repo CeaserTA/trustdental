@@ -1,7 +1,14 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Website Phase W1 (`web-w1-site`) — local public site ready for phase review.**
+**Website Phase W2 (`web-w2-booking`) — local booking flow ready for phase review.**
+
+- Added service preselection, optional dentist and insurance, Kampala dates, a live availability grid, contact fields, versioned consent and Turnstile test verification. The noindex receipt shows only the generated reference and clinic contact details.
+- Added development-only availability and booking mocks and documented the public API draft. The production build keeps call-to-book until the real API is connected.
+- The emulated 390px phone flow completed in 9 seconds using the hosted Turnstile test widget. Chrome checks covered keyboard interactions, the accessibility tree, recoverable errors, receipt privacy, and 320px, 768px and 1440px layouts.
+- API checks passed for closed days, dentist filters, stale slots and consent, invalid input and verification, the honeypot, early submissions, and the IP and phone limits. Production build and TypeScript passed, and production returned 404 for both mock endpoints.
+
+### Website Phase W1 (`web-w1-site`)
 
 - Built the standalone Next.js public app with a typed local seed payload. Home includes all planned sections, responsive navigation, an accessible insurance marquee, clinic-local hours and missing-content fallbacks. Added Privacy notice, a custom 404 and a call-to-book page.
 - Generated per-page metadata, clinic and FAQ structured data, sitemap, robots, favicon and social share image. The [website README](website/README.md) has review commands, visual differences and the local search checklist.
@@ -111,4 +118,4 @@
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- Obtain owner review of the W1 public site. Start the W2 booking request form and receipt only when the owner authorizes it.
+- Obtain owner review of the W2 booking flow. Start W3 staff booking screens only when the owner authorizes them.

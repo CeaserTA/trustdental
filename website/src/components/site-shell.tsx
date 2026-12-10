@@ -48,7 +48,11 @@ function Brand({ site }: { site: SiteContent }) {
   );
 }
 
-export function SiteHeader({ site, booking = false }: { site: SiteContent; booking?: boolean }) {
+export function SiteHeader({ site, booking = false, receipt = false }: {
+  site: SiteContent;
+  booking?: boolean;
+  receipt?: boolean;
+}) {
   const { services, dentists, hours, hasLocation, faqs } = getHomeSections(site);
   const links: NavigationItem[] = [];
   if (services.length) links.push({ href: '/#services', label: 'Services' });
@@ -57,12 +61,13 @@ export function SiteHeader({ site, booking = false }: { site: SiteContent; booki
   if (faqs.length) links.push({ href: '/#faq', label: 'FAQ' });
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-surface">
-      <div className="site-container flex min-h-16 items-center justify-between gap-3 py-1 md:gap-4 lg:min-h-20">
+    <header className={`border-b border-line bg-surface ${receipt ? '' : 'sticky top-0 z-20'}`}>
+      <div className={`site-container flex items-center justify-between gap-3 py-1 md:gap-4 ${receipt ? 'min-h-20' : 'min-h-16 lg:min-h-20'}`}>
         <Brand site={site} />
-        {booking ? (
+        {booking && (
           <CallLink phone={site.clinic.phone} label="Call" className="min-h-10 gap-1 px-3 py-1 text-sm" />
-        ) : (
+        )}
+        {!booking && !receipt && (
           <>
             {links.length > 0 && (
               <nav aria-label="Website navigation" className="hidden items-center gap-4 md:flex lg:gap-6">

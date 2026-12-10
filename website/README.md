@@ -1,6 +1,6 @@
 # Trust Dental public website
 
-Phase W1 serves Home, Privacy notice, a custom 404 and a call-to-book page from local content. The booking request form and receipt belong to W2.
+The public site serves Home, Privacy notice and a custom 404 from local content. Phase W2 adds an online request form and a receipt to the local development preview.
 
 ## Local review
 
@@ -14,6 +14,13 @@ npm run dev
 Open `http://localhost:3000`. To verify the production build, run `npm run build` and then `npm start`. Run `npm run typecheck` after a build or dev startup has generated Next.js route types.
 
 Copy [.env.example](.env.example) to `.env.local` and set `SITE_URL` to change the canonical public origin. The value is read at build time for metadata, sitemap, robots and structured data.
+
+## Booking preview
+
+- Open `/book-appointment` using `npm run dev`. A Home service card selects that service for you. Closed days are disabled, and each availability lookup uses the selected service, dentist and Kampala date.
+- The [public booking contract](../docs/api-contract.md#14-public-booking-w2-draft) describes the two development-only routes. The mock uses 30-minute appointments and a fixed set of occupied times. Restarting the dev server clears its rate counters and reference sequence. The mock does not retain patient contact details.
+- The widget and server verification require network access to Cloudflare. Both default to [Cloudflare's published test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Optional `TURNSTILE_TEST_SITE_KEY` and `TURNSTILE_TEST_SECRET_KEY` overrides in `.env.local` let reviewers test failed or expired verification.
+- The receipt is available immediately after a successful request. Its reference stays in page state and is omitted from the URL and sitemap. The production build retains call-to-book until the real booking API is connected.
 
 ## Content and images
 
@@ -32,6 +39,8 @@ Compared the production Home page with the W0 design at 1440px, 768px, 390px and
 - Step icon backplates and the white address card use the shared 6px radius. Dentist cards use initials pending the clinic’s portraits.
 - The three seeded insurers appear as a centered static group of text tiles. The hours table keeps its labels on phones. The location provides directions to the seeded address and shows a map when coordinates are configured.
 - The phone layout includes the final call to action, footer hours and copyright. The sticky booking label uses 14px text below 400px to fit on one line.
+
+The W2 booking review used the mobile form and receipt references. The native date select disables closures, the three-column time grid shows free times, consent starts unchecked, and the security area uses the Turnstile widget. The receipt keeps the centered reference card and stacked phone actions.
 
 ## Local search handoff
 

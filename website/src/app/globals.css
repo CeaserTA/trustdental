@@ -15,6 +15,10 @@
   --color-tint: #eff6ff;
   --color-tint-ink: #1d4ed8;
   --color-tint-line: #bfdbfe;
+  --color-error: #dc2626;
+  --color-error-ink: #991b1b;
+  --color-error-line: #fecaca;
+  --color-error-bg: #fef2f2;
   --radius-control: 6px;
   --container-site: 72rem;
   --container-faq: 56rem;
@@ -53,6 +57,7 @@
   .text-link { @apply text-primary underline decoration-transparent underline-offset-4 hover:decoration-current focus-visible:decoration-current; }
   .home-footer { padding-bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
   .mobile-actions { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
+  .booking-control { @apply min-h-12 scroll-mt-24; }
 }
 
 @media (min-width: 48rem) {
