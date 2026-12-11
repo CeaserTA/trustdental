@@ -1,6 +1,6 @@
 import {
   AlignHorizontalSpaceAround, CalendarDays, CircleCheck, ClipboardList, Clock3, Heart,
-  Layers, Mail, MapPin, Phone, Plus, ShieldCheck, Sun, Users,
+  Layers, Mail, MapPin, Minus, Phone, Plus, ShieldCheck, Sun, Users,
 } from 'lucide-react';
 import Image from 'next/image';
 import { clinicName, getClinicDate, getHomeSections, initials, phoneHref } from '@/content/public-details';
@@ -203,24 +203,38 @@ export function HoursSection({ site, hours, map, hasLocation }: {
 export function FaqSection({ faqs, phone }: { faqs: HomeSections['faqs']; phone?: string | null }) {
   if (!faqs.length) return null;
 
+  const contact = phoneHref(phone);
+
   return (
-    <section id="faq" className="section border-b-0 bg-surface" aria-labelledby="faq-title">
-      <div className="site-container grid items-start gap-6 lg:grid-cols-12 lg:gap-16">
-        <div className="flex flex-col items-start gap-4 lg:sticky lg:top-28 lg:col-span-5 lg:gap-6">
-          <h2 id="faq-title" className="section-heading lg:text-5xl lg:tracking-[-1.2px]">Frequently asked questions</h2>
-          <CallLink phone={phone} label="Ask reception" />
-        </div>
-        <div className="border-t border-line-strong lg:col-span-7">
+    <section id="faq" className="section border-b-0 bg-linear-to-b from-tint/70 via-surface to-surface" aria-labelledby="faq-title">
+      <div className="site-container">
+        <h2 id="faq-title" className="section-heading mx-auto max-w-2xl text-center lg:text-5xl lg:tracking-[-1.2px]">
+          Frequently asked questions
+        </h2>
+        <div className="mx-auto mt-7 grid max-w-2xl gap-2.5 lg:mt-10 lg:gap-3">
           {faqs.map(({ question, answer }, index) => (
-            <details key={question} open={index === 0 ? true : undefined} className="group border-b border-line">
-              <summary className="card-title flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-control py-4 hover:text-primary lg:py-6 lg:text-lg">
-                {question}
-                <Plus aria-hidden="true" strokeWidth={1.75} className="size-5 shrink-0 text-primary group-open:rotate-45" />
+            <details key={question} open={index === 0 ? true : undefined} className="group rounded-control border border-line bg-surface open:border-tint-line open:bg-tint/60">
+              <summary className="card-title flex min-h-14 cursor-pointer items-center justify-between gap-4 rounded-control px-4 py-3 hover:text-tint-ink group-open:text-tint-ink sm:px-5 lg:min-h-16 lg:text-lg">
+                <span className="min-w-0 wrap-anywhere">{question}</span>
+                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-subtle text-tint-ink group-open:bg-primary group-open:text-on-primary">
+                  <Plus strokeWidth={1.75} className="size-4 group-open:hidden" />
+                  <Minus strokeWidth={1.75} className="hidden size-4 group-open:block" />
+                </span>
               </summary>
-              <p className="max-w-2xl pb-4 text-secondary lg:pb-6">{answer}</p>
+              <p className="mx-4 border-t border-tint-line/70 pt-3 pb-4 text-sm leading-6 wrap-anywhere text-secondary sm:mx-5 lg:pb-5 lg:text-base">
+                {answer}
+              </p>
             </details>
           ))}
         </div>
+        {contact && (
+          <div className="mt-5 flex justify-center lg:mt-6">
+            <a href={contact} className="text-link inline-flex min-h-11 items-center gap-2 rounded-control px-2 text-sm font-medium">
+              <Phone aria-hidden="true" className="size-4" strokeWidth={1.75} />
+              Ask reception
+            </a>
+          </div>
+        )}
       </div>
     </section>
   );
