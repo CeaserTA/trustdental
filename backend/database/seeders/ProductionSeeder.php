@@ -34,6 +34,7 @@ class ProductionSeeder extends Seeder
             SettingSeeder::class,
             BillingSeeder::class,
             SmsSeeder::class,
+            WebsiteContentSeeder::class,
         ]);
     }
 }

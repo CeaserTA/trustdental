@@ -170,7 +170,8 @@ function RequestDetail({ item, managing, close }: { item: BookingDetail; managin
   const fields = [
     ["Full name", item.full_name], ["Phone", item.phone], ["Email", item.email],
     ["Service", item.service_name], ["Preferred dentist", item.preferred_dentist_name || "Any dentist"],
-    ["Preferred time", formatDateTime(item.preferred_starts_at)], ["Previous visit", { yes: "Yes", no: "No", unsure: "Not sure" }[item.is_returning_patient]],
+    ["Preferred time", formatDateTime(item.preferred_starts_at)],
+    ["Previous visit", item.is_returning_patient && { yes: "Yes", no: "No", unsure: "Not sure" }[item.is_returning_patient]],
     ["Insurance", item.insurance_provider_name || item.insurance_other], ["Reason", item.reason],
     ["Consent", `Version ${item.consent_text_version} · ${formatDateTime(item.consent_given_at)}`],
     ["Proposed time", item.proposed_starts_at ? formatDateTime(item.proposed_starts_at) : null],

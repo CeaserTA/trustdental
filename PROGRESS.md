@@ -1,7 +1,14 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Website Phase W3 (`web-w3-staff`) — staff workflows ready for review.**
+**Website Phase W4 (`web-w4-backend`) — booking and website content implemented in the existing Laravel API.**
+
+- Added public content, availability, media and booking endpoints backed by MariaDB, with Turnstile verification, request limits, staff-only matching and scheduled retention.
+- Connected the staff inbox and Website admin screens to Laravel by default. Confirming a request locks the dentist's schedule and creates the appointment, links the patient and audits the transition in one transaction.
+- Website edits call the authenticated Next.js revalidation endpoint. The approved public pages still use their bundled content and booking preview until W5.
+- Verified the full Laravel suite on the isolated MariaDB test schema, the staff TypeScript check and unit suite, and both production builds. The running Next.js build rejected an unauthenticated revalidation request and accepted the configured secret.
+
+### Website Phase W3 (`web-w3-staff`)
 
 - Added the mock booking inbox, filters and counts, patient matching, confirmation with conflict recheck, alternative proposals, decline, spam and status audit history. A confirmed request creates a mock appointment and links or creates the patient.
 - Added admin editing for clinic details, hours and closures, hero, services, dentists, insurance, FAQs, media, versioned privacy and consent, and search metadata. Saves update the public mock payload and record audit history.
@@ -125,4 +132,4 @@
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- Obtain owner review of W3. Start W4 backend implementation only when the owner authorizes it.
+- W5 connects the approved public site to the real API, configures production hosting and verifies booking end to end. W6 adds the booking SMS templates and automations.

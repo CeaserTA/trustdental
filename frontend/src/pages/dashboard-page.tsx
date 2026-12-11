@@ -24,7 +24,7 @@ import {
   type AppointmentStatus,
 } from "@/api";
 import { useAuth } from "@/context/auth-context";
-import { bookingPreviewEnabled, bookingRequestsApi, newBookingCountKey } from "@/api/booking-requests";
+import { bookingRequestsEnabled, bookingRequestsApi, newBookingCountKey } from "@/api/booking-requests";
 import { APPOINTMENT_STATUS_LABELS } from "@/lib/appointment-utils";
 import {
   formatClinicDayLabel,
@@ -65,7 +65,7 @@ export function DashboardPage() {
 
   const role = user?.role ?? "receptionist";
   const canViewReports = can(role, "reports.view");
-  const showBookingCount = bookingPreviewEnabled() && can(role, "booking_requests.manage");
+  const showBookingCount = bookingRequestsEnabled() && can(role, "booking_requests.manage");
   const bookings = useQuery({
     queryKey: newBookingCountKey,
     queryFn: () => bookingRequestsApi.list({ status: "new", per_page: 1 }),

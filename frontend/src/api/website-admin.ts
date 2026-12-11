@@ -61,6 +61,10 @@ export function websitePreviewEnabled() {
   return import.meta.env.DEV && (["auth", "website", "billing"] as const).every(isModuleMocked);
 }
 
+export function websiteAdminEnabled() {
+  return !isModuleMocked("website") || websitePreviewEnabled();
+}
+
 function request<T>(path: string, method: "GET" | "POST" | "PUT" | "DELETE" = "GET", body?: unknown) {
   return apiRequest<T>(`/website${path}`, { module: "website", method, body });
 }

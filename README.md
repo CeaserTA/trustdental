@@ -5,7 +5,8 @@ Web-based clinical records, scheduling, and billing system for Trust Dental Clin
 ## Repository Layout
 
 - `frontend/` — React + Vite + TypeScript SPA with Tailwind CSS, shadcn/ui (Radix primitives), React Router, TanStack Query, React Hook Form, Zod, and MSW mock API.
-- `backend/` — Laravel 12 REST API (to be built in Part B, Phases 10–17).
+- `backend/` — Laravel 12 REST API for staff and public website data and bookings.
+- `website/` — Next.js public site and booking experience.
 - `docs/` — API contract (`docs/api-contract.md`) and design system / screen references (`docs/design/`).
 - `PROGRESS.md` — Current phase status and completed work.
 - `DECISIONS.md` — Architectural or design deviations from the implementation plan.
@@ -18,7 +19,7 @@ Run from `frontend/`:
 # Install dependencies
 npm install
 
-# Start development server with MSW mocks enabled
+# Start development server with the Laravel API
 npm run dev
 
 # Run TypeScript type check
@@ -33,7 +34,7 @@ npm run build
 
 ## Mock Mode & Demo Accounts
 
-By default, all modules run against the browser MSW mock API (`VITE_MOCKED_MODULES` in `frontend/.env.example`) with realistic Ugandan clinic demo data persisted in `localStorage`.
+Set `VITE_MOCKED_MODULES=all` to run against the browser MSW demo data. The staff app uses Laravel by default.
 
 Seeded demo accounts (password for all: `Password123!`):
 
@@ -57,8 +58,22 @@ npm.cmd run dev -- --host localhost --port 5173 --strictPort
 
 Open `http://localhost:5173/booking-requests`. The demo opens as Receptionist. Select a seeded request to link an existing patient or enter new patient details, then confirm and open the mock appointment calendar. Sign out and use the Admin demo account above to open the Website section.
 
-Website edits are immediately available in the staff mock's `GET /api/v1/public/site` response. The separate landing page on port 3000 continues serving its own local content until W5. The draft staff endpoints are in the [API contract](docs/api-contract.md#15-staff-booking-and-website-content-w3-draft).
+In demo mode, website edits update the staff mock's `GET /api/v1/public/site` response. The separate landing page continues serving its bundled content until W5. See the [API contract](docs/api-contract.md#15-staff-booking-and-website-content).
 
 The inbox opens its detail panel when a request is reviewed and includes filters for all request statuses. The dentist and insurer panels use the existing mock directories and neutral initials until approved media is uploaded. Display order is edited numerically for listings and with move buttons for FAQs.
 
-Run the existing Laravel API from `backend/` with `php artisan serve --host=127.0.0.1 --port=8000`. Set `DB_PORT` in that terminal if the local MariaDB instance uses a different port. On this workstation, XAMPP MariaDB serves the existing Trust Dental database on port 3307 because a separate MySQL service occupies 3306. The W3 staff demo uses browser storage for bookings, patients, appointments and website edits.
+## W4 Laravel setup
+
+From `backend/`, point `.env` at the existing Trust Dental database and run:
+
+```powershell
+php artisan migrate
+php artisan db:seed --class=WebsiteContentSeeder
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+This workstation uses XAMPP MariaDB on port 3307. Start the staff app with `VITE_MOCKED_MODULES` empty and the Laravel API on the same browser hostname as the staff app. Use the configured staff accounts for that database.
+
+Configure `PUBLIC_WEBSITE_ORIGIN` and `TURNSTILE_SECRET_KEY` for public bookings. Use the published Turnstile test secret for local development. For on-demand revalidation set `WEBSITE_REVALIDATION_URL` in Laravel and the same `WEBSITE_REVALIDATION_SECRET` in Laravel and Next.js. The public media API serves optimized images from Laravel's public disk. The existing Laravel scheduler runs booking retention daily.
+
+W5 switches the public site to Laravel, sets the production domain and allowed origin, and verifies the live booking flow and HTTPS headers.

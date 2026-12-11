@@ -3,10 +3,35 @@
 namespace App\Services;
 
 use App\Models\Appointment;
+use App\Models\User;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 class AppointmentService
 {
+    public const CLINIC_ZONE = 'Africa/Kampala';
+
+    public static function clinicIso(?CarbonInterface $value): ?string
+    {
+        return $value ? CarbonImmutable::parse($value->toDateTimeString(), self::CLINIC_ZONE)->toIso8601String() : null;
+    }
+
+    public static function calendarInput(string $value): Carbon
+    {
+        $wall = Carbon::parse($value, self::CLINIC_ZONE)->setTimezone(self::CLINIC_ZONE)->toDateTimeString();
+        return Carbon::parse($wall, 'UTC');
+    }
+
+    public function withScheduleLock(array $dentistIds, callable $action): mixed
+    {
+        return DB::transaction(function () use ($dentistIds, $action) {
+            User::whereKey(array_values(array_unique($dentistIds)))->orderBy('id')->lockForUpdate()->get(['id']);
+            return $action();
+        }, 3);
+    }
+
     /**
      * Find any active (non-cancelled, non-no_show) appointment for the dentist overlapping [startsAt, endsAt).
      */
@@ -14,7 +39,8 @@ class AppointmentService
         int $dentistId,
         Carbon $startsAt,
         Carbon $endsAt,
-        ?int $excludeAppointmentId = null
+        ?int $excludeAppointmentId = null,
+        bool $lock = false
     ): ?Appointment {
         return Appointment::query()
             ->where('dentist_id', $dentistId)
@@ -22,6 +48,7 @@ class AppointmentService
             ->when($excludeAppointmentId, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
             ->where('starts_at', '<', $endsAt)
             ->where('ends_at', '>', $startsAt)
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->orderBy('starts_at')
             ->first();
     }
@@ -73,8 +100,8 @@ class AppointmentService
 
                 if (! $conflict) {
                     return [
-                        'starts_at' => $candidate->toIso8601String(),
-                        'ends_at' => $candidateEnd->toIso8601String(),
+                        'starts_at' => self::clinicIso($candidate),
+                        'ends_at' => self::clinicIso($candidateEnd),
                     ];
                 }
 
@@ -91,8 +118,8 @@ class AppointmentService
         $fallbackStart = $preferredStart->copy()->addDay()->setTime(8, 0, 0);
 
         return [
-            'starts_at' => $fallbackStart->toIso8601String(),
-            'ends_at' => $fallbackStart->copy()->addMinutes($durationMinutes)->toIso8601String(),
+            'starts_at' => self::clinicIso($fallbackStart),
+            'ends_at' => self::clinicIso($fallbackStart->copy()->addMinutes($durationMinutes)),
         ];
     }
 }

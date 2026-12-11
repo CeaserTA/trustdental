@@ -81,28 +81,30 @@ class AppointmentController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
-        $startsAt = Carbon::parse($data['starts_at']);
-        $endsAt = Carbon::parse($data['ends_at']);
+        $startsAt = AppointmentService::calendarInput($data['starts_at']);
+        $endsAt = AppointmentService::calendarInput($data['ends_at']);
         $durationMinutes = max(15, (int) $startsAt->diffInMinutes($endsAt));
 
-        if ($conflict = $this->appointments->findOverlap((int) $data['dentist_id'], $startsAt, $endsAt)) {
-            return $this->conflictResponse($conflict, (int) $data['dentist_id'], $startsAt, $durationMinutes);
-        }
+        return $this->appointments->withScheduleLock([(int) $data['dentist_id']], function () use ($data, $startsAt, $endsAt, $durationMinutes, $request) {
+            if ($conflict = $this->appointments->findOverlap((int) $data['dentist_id'], $startsAt, $endsAt, lock: true)) {
+                return $this->conflictResponse($conflict, (int) $data['dentist_id'], $startsAt, $durationMinutes);
+            }
 
-        $appointment = Appointment::create([
-            'patient_id' => $data['patient_id'],
-            'dentist_id' => $data['dentist_id'],
-            'starts_at' => $startsAt,
-            'ends_at' => $endsAt,
-            'status' => 'scheduled',
-            'reason' => $data['reason'],
-            'notes' => $data['notes'] ?? null,
-            'created_by' => $request->user()->id,
-        ]);
+            $appointment = Appointment::create([
+                'patient_id' => $data['patient_id'],
+                'dentist_id' => $data['dentist_id'],
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+                'status' => 'scheduled',
+                'reason' => $data['reason'],
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $request->user()->id,
+            ]);
 
-        return response()->json([
-            'data' => new AppointmentResource($appointment->load(['patient', 'dentist'])),
-        ], 201);
+            return response()->json([
+                'data' => new AppointmentResource($appointment->load(['patient', 'dentist'])),
+            ], 201);
+        });
     }
 
     public function show(Appointment $appointment): JsonResponse
@@ -128,25 +130,31 @@ class AppointmentController extends Controller
         ]);
 
         $dentistId = (int) ($data['dentist_id'] ?? $appointment->dentist_id);
-        $startsAt = isset($data['starts_at']) ? Carbon::parse($data['starts_at']) : $appointment->starts_at;
-        $endsAt = isset($data['ends_at']) ? Carbon::parse($data['ends_at']) : $appointment->ends_at;
+        $startsAt = isset($data['starts_at']) ? AppointmentService::calendarInput($data['starts_at']) : $appointment->starts_at;
+        $endsAt = isset($data['ends_at']) ? AppointmentService::calendarInput($data['ends_at']) : $appointment->ends_at;
+        abort_unless($endsAt->gt($startsAt), 422, 'End time must be after start time.');
         $durationMinutes = max(15, (int) $startsAt->diffInMinutes($endsAt));
 
-        if (! in_array($appointment->status, Appointment::INACTIVE_STATUSES, true)) {
-            if ($conflict = $this->appointments->findOverlap($dentistId, $startsAt, $endsAt, $appointment->id)) {
-                return $this->conflictResponse($conflict, $dentistId, $startsAt, $durationMinutes, $appointment->id);
+        return $this->appointments->withScheduleLock([$appointment->dentist_id, $dentistId], function () use ($appointment, $data, $dentistId, $startsAt, $endsAt, $durationMinutes) {
+            $current = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            abort_if($current->dentist_id !== $appointment->dentist_id
+                || ! $current->starts_at->eq($appointment->starts_at) || ! $current->ends_at->eq($appointment->ends_at), 409, 'The appointment changed. Reload it and try again.');
+            if (! in_array($current->status, Appointment::INACTIVE_STATUSES, true)) {
+                if ($conflict = $this->appointments->findOverlap($dentistId, $startsAt, $endsAt, $appointment->id, lock: true)) {
+                    return $this->conflictResponse($conflict, $dentistId, $startsAt, $durationMinutes, $appointment->id);
+                }
             }
-        }
 
-        $appointment->update([
-            ...$data,
-            'starts_at' => $startsAt,
-            'ends_at' => $endsAt,
-        ]);
+            $current->update([
+                ...$data,
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+            ]);
 
-        return response()->json([
-            'data' => new AppointmentResource($appointment->fresh()->load(['patient', 'dentist'])),
-        ]);
+            return response()->json([
+                'data' => new AppointmentResource($current->load(['patient', 'dentist'])),
+            ]);
+        });
     }
 
     public function updateStatus(Request $request, Appointment $appointment): JsonResponse
@@ -158,15 +166,24 @@ class AppointmentController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
-        $appointment->status = $data['status'];
-        if (array_key_exists('notes', $data) && $data['notes'] !== null) {
-            $appointment->notes = $data['notes'];
-        }
-        $appointment->save();
+        return $this->appointments->withScheduleLock([$appointment->dentist_id], function () use ($appointment, $data) {
+            $current = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            abort_if($current->dentist_id !== $appointment->dentist_id, 409, 'The appointment changed. Reload it and try again.');
+            if (in_array($current->status, Appointment::INACTIVE_STATUSES, true) && ! in_array($data['status'], Appointment::INACTIVE_STATUSES, true)) {
+                if ($conflict = $this->appointments->findOverlap($current->dentist_id, $current->starts_at, $current->ends_at, $current->id, lock: true)) {
+                    return $this->conflictResponse($conflict, $current->dentist_id, $current->starts_at, (int) $current->starts_at->diffInMinutes($current->ends_at), $current->id);
+                }
+            }
+            $current->status = $data['status'];
+            if (array_key_exists('notes', $data) && $data['notes'] !== null) {
+                $current->notes = $data['notes'];
+            }
+            $current->save();
 
-        return response()->json([
-            'data' => new AppointmentResource($appointment->fresh()->load(['patient', 'dentist'])),
-        ]);
+            return response()->json([
+                'data' => new AppointmentResource($current->load(['patient', 'dentist'])),
+            ]);
+        });
     }
 
     public function nextFreeSlot(Request $request): JsonResponse

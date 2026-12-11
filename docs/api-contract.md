@@ -299,7 +299,7 @@ Payment methods: `cash`, `card`, `mobile_money`, `insurance`, `other`.
 
 ## 14. Public booking (W2 draft)
 
-The W2 website implements these endpoints with local development mocks. Public callers use JSON without staff credentials or cookies. The site content shape is described in the [website field map](design/website/SECTIONS.md).
+Laravel implements these endpoints in W4. Public callers use JSON without staff credentials or cookies. The Next.js booking preview uses its local mocks until W5. The site content shape is described in the [website field map](design/website/SECTIONS.md).
 
 ### GET `/public/availability`
 
@@ -324,11 +324,11 @@ Slots are ordered by time. Availability excludes confirmed appointments and appl
 | `consent_given`, `consent_text_version` | Required true and current consent text version. The server records the time of consent. |
 | `turnstile_token`, `website`, `form_loaded_at` | Turnstile token, hidden honeypot string, and UTC ISO timestamp set at form mount. |
 
-Success returns 201 with only `{ "reference": "BR-000123" }`. Patient matching never runs on the public route. A honeypot submission can receive the same success shape without creating a request. Invalid input, stale availability and failed security checks return 422. Field errors use `{ "message": "...", "errors": { "field": ["..."] } }` for fields the user can correct. Security failures return a generic message. Limits are five submissions per IP per hour and three accepted requests per normalized phone per rolling 24 hours. A rate limit returns 429 with a plain message and `Retry-After` in seconds. Temporary service failures return a plain message without implementation details.
+Success returns 201 with only `{ "reference": "BR-619840254739" }`. Laravel uses opaque twelve-digit references. Patient matching happens through staff routes only. Honeypot submissions receive the same success shape and are discarded. Invalid input, stale availability and failed security checks return 422. Field errors use `{ "message": "...", "errors": { "field": ["..."] } }` for fields the user can correct. Security failures return a generic message. Limits are five submissions per IP per hour and three accepted requests per normalized phone per rolling 24 hours. A rate limit returns 429 with a plain message and `Retry-After` in seconds. Temporary service failures return a plain message without implementation details.
 
-## 15. Staff booking and website content (W3 draft)
+## 15. Staff booking and website content
 
-These draft endpoints use the staff session. Admins and receptionists can process booking requests. Dentists can read requests and accountants receive 403. Website administration and media are Admin-only. W3 provides the browser MSW implementation. W4 adds Laravel persistence and W5 connects the public website.
+Staff endpoints use the existing session. Admins and receptionists can process booking requests. Dentists can read requests and accountants receive 403. Website and media administration are Admin-only. The live staff app uses Laravel, and the W3 browser demo remains available through explicit mock mode.
 
 | Method and path | Input and response |
 | --- | --- |
@@ -343,6 +343,7 @@ These draft endpoints use the staff session. Admins and receptionists can proces
 | `PUT /website/faqs/reorder` | Accepts `{ids: number[]}` containing all FAQ IDs in new order. Returns the reordered collection. |
 | `PUT /website/services/{id}`, `PUT /website/dentists/{id}`, `PUT /website/insurance-providers/{id}` | Updates public copy, optional media IDs, visibility and order for an existing linked record. Returns `{data}` with the updated row. |
 | `GET /website/media`, `POST /website/media`, `PUT /website/media/{id}`, `DELETE /website/media/{id}` | List media, upload multipart `file` and `alt_text`, edit alt text, or delete. Media rows include ID, preview URL, dimensions, size and alt text. Delete clears website references to that image and returns 204. |
-| `GET /public/site` | Returns the public payload from the [website field map](design/website/SECTIONS.md), including visible and ordered directories and editable media alt text. W3 serves this projection inside the staff mock. |
+| `GET /public/site` | Returns the public payload from the [website field map](design/website/SECTIONS.md), including visible and ordered directories and editable media alt text. |
+| `GET /public/media/{id}` | Streams a published WebP from the website media library. The URL is included in public content for referenced images. |
 
-Missing resources return 404. Invalid dates, fields or record IDs return 422. Requests already handled and appointments whose times now overlap return 409. Confirmation creates the appointment, links or creates the patient and records request history as one mock database update.
+Missing resources return 404. Invalid dates, fields or record IDs return 422. Requests already handled and appointments whose times now overlap return 409. Confirmation creates the appointment, links or creates the patient and records the status change in one database transaction. Calendar times include the Kampala offset. Successful content saves trigger an authenticated revalidation call when configured. A timeout or rejected revalidation leaves the content saved.

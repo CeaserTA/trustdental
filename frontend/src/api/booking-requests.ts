@@ -21,7 +21,7 @@ export interface BookingRequest {
   preferred_dentist_id: number | null;
   preferred_dentist_name: string | null;
   preferred_starts_at: string;
-  is_returning_patient: "yes" | "no" | "unsure";
+  is_returning_patient: "yes" | "no" | "unsure" | null;
   insurance_provider_id: number | null;
   insurance_provider_name: string | null;
   insurance_other: string | null;
@@ -57,6 +57,10 @@ export type BookingList = PaginatedResponse<BookingRequest> & { counts: Record<B
 
 export function bookingPreviewEnabled() {
   return import.meta.env.DEV && (["auth", "booking-requests", "appointments", "patients", "billing"] as const).every(isModuleMocked);
+}
+
+export function bookingRequestsEnabled() {
+  return !isModuleMocked("booking-requests") || bookingPreviewEnabled();
 }
 
 export const newBookingCountKey = ["booking-requests", "new-count"] as const;

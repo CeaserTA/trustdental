@@ -18,3 +18,4 @@ Schedule::command('clinic:backup --keep=14')->dailyAt('02:00');
 
 // Automated SMS appointment & payment reminders (duplicate-safe)
 Schedule::command('clinic:send-sms-reminders')->hourly()->withoutOverlapping();
+Schedule::command('clinic:booking-retention')->dailyAt('02:30')->timezone('Africa/Kampala')->withoutOverlapping();

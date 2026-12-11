@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             ClinicalSeeder::class,
             BillingSeeder::class,
             SmsSeeder::class,
+            WebsiteContentSeeder::class,
         ]);
     }
 }

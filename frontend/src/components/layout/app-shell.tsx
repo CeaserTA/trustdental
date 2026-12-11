@@ -21,8 +21,8 @@ import {
   X,
 } from "lucide-react";
 import { patientsApi } from "@/api";
-import { bookingPreviewEnabled, bookingRequestsApi, newBookingCountKey } from "@/api/booking-requests";
-import { websitePreviewEnabled, websiteSections } from "@/api/website-admin";
+import { bookingRequestsEnabled, bookingRequestsApi, newBookingCountKey } from "@/api/booking-requests";
+import { websiteAdminEnabled, websiteSections } from "@/api/website-admin";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/context/auth-context";
 import { can, ROLE_LABELS, type PermissionAction } from "@/lib/permissions";
@@ -85,8 +85,8 @@ export function AppShell() {
   const visibleNavItems = React.useMemo(
     () =>
       NAV_ITEMS.filter((item) => {
-        if (item.to === "/booking-requests" && !bookingPreviewEnabled()) return false;
-        if (item.to === "/website" && !websitePreviewEnabled()) return false;
+        if (item.to === "/booking-requests" && !bookingRequestsEnabled()) return false;
+        if (item.to === "/website" && !websiteAdminEnabled()) return false;
         if (!item.permission) return true;
         return can(user?.role, item.permission);
       }),
@@ -103,7 +103,7 @@ export function AppShell() {
   const newRequests = useQuery({
     queryKey: newBookingCountKey,
     queryFn: () => bookingRequestsApi.list({ status: "new", per_page: 1 }),
-    enabled: bookingPreviewEnabled() && can(user?.role, "booking_requests.view"),
+    enabled: bookingRequestsEnabled() && can(user?.role, "booking_requests.view"),
   });
   const bookingCount = newRequests.data?.counts.new ?? 0;
 

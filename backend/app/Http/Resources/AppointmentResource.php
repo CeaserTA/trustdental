@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\AppointmentService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -16,8 +17,8 @@ class AppointmentResource extends JsonResource
             'patient_number' => $this->patient?->patient_number ?? '',
             'dentist_id' => $this->dentist_id,
             'dentist_name' => $this->dentist?->name ?? '',
-            'starts_at' => $this->starts_at?->toIso8601String(),
-            'ends_at' => $this->ends_at?->toIso8601String(),
+            'starts_at' => AppointmentService::clinicIso($this->starts_at),
+            'ends_at' => AppointmentService::clinicIso($this->ends_at),
             'status' => $this->status,
             'reason' => $this->reason,
             'notes' => $this->notes,

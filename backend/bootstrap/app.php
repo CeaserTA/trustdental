@@ -14,10 +14,18 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->replace(\Illuminate\Http\Middleware\HandleCors::class, \App\Http\Middleware\PublicWebsiteCors::class);
+        $middleware->convertEmptyStringsToNull(except: [fn (Request $request) => $request->is('api/v1/website/*')]);
         $middleware->append(\App\Http\Middleware\SecurityHeadersMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(function (Request $request, Throwable $e): bool {
             return $request->is('api/*') || $request->expectsJson();
+        });
+        $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, Throwable $exception, Request $request) {
+            if ($request->is('api/v1/public/*') && $response->isServerError()) {
+                $response->setContent('{"message":"Please try again shortly."}');
+            }
+            return $response;
         });
     })->create();

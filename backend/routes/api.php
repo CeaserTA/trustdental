@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AppointmentController;
+use App\Http\Controllers\Api\V1\BookingRequestController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
@@ -15,9 +16,19 @@ use App\Http\Controllers\Api\V1\SmsController;
 use App\Http\Controllers\Api\V1\TreatmentPlanController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VisitController;
+use App\Http\Controllers\Api\V1\PublicWebsiteController;
+use App\Http\Controllers\Api\V1\WebsiteAdminController;
+use App\Http\Middleware\RequireWebsiteAdmin;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 Route::prefix('v1')->group(function () {
+    Route::prefix('public')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function () {
+        Route::get('site', [PublicWebsiteController::class, 'site']);
+        Route::get('media/{media}', [PublicWebsiteController::class, 'media'])->name('website.media');
+        Route::get('availability', [PublicWebsiteController::class, 'availability']);
+        Route::post('booking-requests', [PublicWebsiteController::class, 'submit']);
+    });
     // Public auth routes
     Route::post('/auth/login', [AuthController::class, 'login']);
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
@@ -25,6 +36,30 @@ Route::prefix('v1')->group(function () {
 
     // Authenticated routes
     Route::middleware('auth:sanctum')->group(function () {
+        Route::prefix('booking-requests')->controller(BookingRequestController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('{booking}', 'show');
+            Route::post('{booking}/confirm', 'confirm');
+            Route::post('{booking}/propose', 'propose');
+            Route::post('{booking}/decline', 'decline');
+            Route::post('{booking}/spam', 'spam');
+        });
+        Route::prefix('website')->middleware(RequireWebsiteAdmin::class)->controller(WebsiteAdminController::class)->group(function () {
+            Route::get('settings', 'settings');
+            Route::put('settings', 'saveSettings');
+            Route::put('services/{service}', 'service');
+            Route::put('dentists/{dentist}', 'dentist');
+            Route::put('insurance-providers/{provider}', 'insurer');
+            Route::get('faqs', 'faqs');
+            Route::post('faqs', 'createFaq');
+            Route::put('faqs/reorder', 'reorderFaqs');
+            Route::put('faqs/{faq}', 'editFaq');
+            Route::delete('faqs/{faq}', 'deleteFaq');
+            Route::get('media', 'media');
+            Route::post('media', 'upload');
+            Route::put('media/{media}', 'editMedia');
+            Route::delete('media/{media}', 'deleteMedia');
+        });
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::put('/auth/password', [AuthController::class, 'changePassword']);

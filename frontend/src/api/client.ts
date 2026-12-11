@@ -33,7 +33,7 @@ export class ApiError extends Error {
 const DEFAULT_BASE_URL = "/api/v1";
 
 function getMockedModules(): Set<string> {
-  const raw = import.meta.env.VITE_MOCKED_MODULES ?? "all";
+  const raw = import.meta.env.VITE_MOCKED_MODULES ?? "";
   return new Set(
     raw
       .split(",")
@@ -55,7 +55,8 @@ function getBaseUrl(moduleName: ApiModuleName): string {
   if (isModuleMocked(moduleName)) {
     return DEFAULT_BASE_URL;
   }
-  return (import.meta.env.VITE_API_BASE_URL as string | undefined) || DEFAULT_BASE_URL;
+  return (import.meta.env.VITE_API_BASE_URL as string | undefined)
+    || (import.meta.env.DEV ? "http://localhost:8000/api/v1" : DEFAULT_BASE_URL);
 }
 
 function getCsrfToken(): string | null {
