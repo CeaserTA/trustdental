@@ -8,27 +8,25 @@ const defaultSteps = [
 
 export function BookingSteps({ steps }: { steps: SiteContent['booking_steps'] }) {
   return (
-    <section className="section bg-subtle" aria-labelledby="steps-title">
+    <section className="section bg-surface" aria-labelledby="steps-title">
       <div className="site-container">
-        <div className="rounded-control border border-tint-line bg-tint px-4 py-6 sm:p-8 lg:p-12">
-          <h2 id="steps-title" className="section-heading">How booking works</h2>
-          <ol role="list" className="mt-6 grid gap-4 md:mt-8 md:grid-cols-3 lg:gap-6">
-            {defaultSteps.map(({ title, description }, index) => (
-              <li key={title} className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 md:grid-cols-1 md:grid-rows-[auto_1fr] md:items-stretch md:gap-y-4">
-                {index < defaultSteps.length - 1 && (
-                  <span aria-hidden="true" className="absolute top-5 -bottom-5 left-5 w-px bg-tint-line md:bottom-auto md:h-px md:w-[calc(100%_+_1rem)] lg:w-[calc(100%_+_1.5rem)]" />
-                )}
-                <span aria-hidden="true" className="relative grid size-10 place-items-center rounded-full bg-primary text-base font-semibold text-on-primary tabular-nums">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 rounded-control border border-line bg-surface p-4 sm:p-5 lg:p-6">
-                  <h3 className="text-lg font-semibold tracking-[-0.3px] lg:text-xl">{steps?.[index]?.title?.trim() || title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-secondary lg:text-base">{steps?.[index]?.description?.trim() || description}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <h2 id="steps-title" className="section-heading text-center lg:text-5xl lg:tracking-[-1.2px]">How booking works</h2>
+        <ol role="list" className="mx-auto mt-8 grid max-w-6xl gap-y-7 md:mt-12 md:grid-cols-3 lg:mt-16">
+          {defaultSteps.map(({ title, description }, index) => (
+            <li key={title} className="relative grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-4 md:grid-cols-1 md:gap-y-5">
+              {index < defaultSteps.length - 1 && (
+                <span aria-hidden="true" className="absolute top-4 -bottom-11 left-4 border-l border-dashed border-line-strong md:bottom-auto md:w-full md:border-t md:border-l-0" />
+              )}
+              <span aria-hidden="true" className="relative grid size-8 place-items-center rounded-full border border-tint-line bg-tint text-sm font-semibold text-tint-ink tabular-nums">
+                {index + 1}
+              </span>
+              <div className="min-w-0 pt-0.5 md:pr-5 md:pt-0 lg:pr-8">
+                <h3 className="text-lg font-semibold tracking-[-0.3px] wrap-anywhere lg:text-xl">{steps?.[index]?.title?.trim() || title}</h3>
+                <p className="mt-2 max-w-xs text-sm leading-6 wrap-anywhere text-secondary lg:text-base">{steps?.[index]?.description?.trim() || description}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
