@@ -13,6 +13,11 @@ jobs:
   verify-and-build:
     name: Verify Tests & Build Artifacts
     runs-on: ubuntu-latest
+    outputs:
+      app_domain: ${{ steps.config.outputs.app_domain }}
+      cpanel_docroot: ${{ steps.config.outputs.cpanel_docroot }}
+      website_domain: ${{ steps.config.outputs.website_domain }}
+      website_app_root: ${{ steps.config.outputs.website_app_root }}
     services:
       mariadb:
         image: mariadb:10.6
@@ -29,30 +34,60 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate required repository variables
+      - name: Resolve and validate repository variables
+        id: config
+        env:
+          RAW_APP_DOMAIN: ${{ vars.APP_DOMAIN || 'app.trustdental.dsmpride.com' }}
+          RAW_CPANEL_DOCROOT: ${{ vars.CPANEL_DOCROOT }}
+          RAW_WEBSITE_DOMAIN: ${{ vars.WEBSITE_DOMAIN || 'trustdental.dsmpride.com' }}
+          RAW_WEBSITE_APP_ROOT: ${{ vars.WEBSITE_APP_ROOT }}
         run: |
-          if [ -z "${{ vars.CPANEL_DOCROOT }}" ]; then
-            echo "ERROR: Set repository variable CPANEL_DOCROOT in GitHub Settings -> Secrets and variables -> Actions -> Variables (e.g. ~/trustdental.dsmpride.com)."
+          APP_DOMAIN="$(printf '%s' "$RAW_APP_DOMAIN" | tr -d '[:space:]')"
+          CPANEL_DOCROOT="$(printf '%s' "$RAW_CPANEL_DOCROOT" | xargs)"
+          WEBSITE_DOMAIN="$(printf '%s' "$RAW_WEBSITE_DOMAIN" | tr -d '[:space:]')"
+          WEBSITE_APP_ROOT="$(printf '%s' "$RAW_WEBSITE_APP_ROOT" | xargs)"
+
+          if [ -z "$CPANEL_DOCROOT" ]; then
+            echo "ERROR: Set repository variable CPANEL_DOCROOT in GitHub Settings -> Secrets and variables -> Actions -> Variables (e.g. /home/wwwdsmpr/app.trustdental.dsmpride.com)."
             exit 1
           fi
+
+          echo "app_domain=${APP_DOMAIN}" >> "$GITHUB_OUTPUT"
+          echo "cpanel_docroot=${CPANEL_DOCROOT}" >> "$GITHUB_OUTPUT"
+          echo "website_domain=${WEBSITE_DOMAIN}" >> "$GITHUB_OUTPUT"
+          echo "website_app_root=${WEBSITE_APP_ROOT}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            website/package-lock.json
 
-      - name: Test & build React SPA
+      - name: Test & build Staff React SPA
         working-directory: frontend
         env:
-          VITE_API_BASE_URL: https://${{ vars.APP_DOMAIN || 'trustdental.dsmpride.com' }}/api/v1
+          VITE_API_BASE_URL: https://${{ steps.config.outputs.app_domain }}/api/v1
+          VITE_PUBLIC_SITE_URL: https://${{ steps.config.outputs.website_domain }}
           VITE_MOCKED_MODULES: ""
         run: |
           npm ci
           npm run typecheck
           npm run test
           npm run build
+
+      - name: Build & typecheck Public Next.js Website
+        working-directory: website
+        env:
+          SITE_URL: https://${{ steps.config.outputs.website_domain }}
+          PUBLIC_API_ORIGIN: https://${{ steps.config.outputs.app_domain }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: |
+          npm ci
+          npm run build
+          npm run typecheck
 
       - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
@@ -83,14 +118,14 @@ jobs:
           rm -f .env
           composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
-      - name: Package deployable frontend bundle (with Verpex .htaccess & laravel.php)
+      - name: Package deployable Staff SPA bundle (with Verpex .htaccess & laravel.php)
         run: |
           mkdir -p release/public
           cp -R frontend/dist/* release/public/
           cp deploy/verpex/.htaccess release/public/.htaccess
           cp deploy/verpex/laravel.php release/public/laravel.php
 
-      - name: Upload frontend release artifact
+      - name: Upload Staff SPA release artifact
         uses: actions/upload-artifact@v4
         with:
           name: verpex-public
@@ -98,7 +133,7 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
-      - name: Upload backend release artifact
+      - name: Upload Laravel backend release artifact
         uses: actions/upload-artifact@v4
         with:
           name: verpex-backend
@@ -110,19 +145,31 @@ jobs:
             !backend/storage/**
           retention-days: 1
 
+      - name: Upload Public Website release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: verpex-website
+          path: |
+            website
+            !website/.env*
+            !website/node_modules
+            !website/.next/cache
+          include-hidden-files: true
+          retention-days: 1
+
   deploy:
-    name: Deploy to Verpex via SSH
+    name: Deploy Staff App & Laravel API to Verpex
     needs: verify-and-build
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Download frontend artifact
+      - name: Download Staff SPA artifact
         uses: actions/download-artifact@v4
         with:
           name: verpex-public
           path: release/public
 
-      - name: Download backend artifact
+      - name: Download Laravel backend artifact
         uses: actions/download-artifact@v4
         with:
           name: verpex-backend
@@ -176,12 +223,12 @@ jobs:
             -e "ssh -i ~/.ssh/verpex_deploy -p ${SSH_PORT:-22}" \
             release/backend/ "${SSH_USER}@${SSH_HOST}:~/trustdental/backend/"
 
-      - name: Sync React SPA + Verpex bridge to document root
+      - name: Sync Staff SPA + Verpex bridge to document root
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
           SSH_USER: ${{ secrets.SSH_USER }}
-          CPANEL_DOCROOT: ${{ vars.CPANEL_DOCROOT }}
+          CPANEL_DOCROOT: ${{ needs.verify-and-build.outputs.cpanel_docroot }}
         run: |
           rsync -az --delete \
             --exclude='.well-known/' \
@@ -214,13 +261,87 @@ jobs:
             "$PHP_CMD" artisan up
           EOF
 
-      - name: Smoke test live API endpoint
+      - name: Smoke test live Staff API endpoint
         env:
-          APP_DOMAIN: ${{ vars.APP_DOMAIN || 'trustdental.dsmpride.com' }}
+          APP_DOMAIN: ${{ needs.verify-and-build.outputs.app_domain }}
         run: |
           STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "Accept: application/json" "https://${APP_DOMAIN}/api/v1/auth/me")
           echo "Smoke test /api/v1/auth/me returned HTTP ${STATUS}"
           if [ "$STATUS" != "401" ]; then
             echo "Expected HTTP 401 (unauthenticated JSON response from Laravel), got ${STATUS}"
+            exit 1
+          fi
+
+  deploy-website:
+    name: Deploy Public Website (Next.js) to Verpex Node App
+    needs: [verify-and-build, deploy]
+    if: ${{ needs.verify-and-build.outputs.website_app_root != '' }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download Public Website artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: verpex-website
+          path: release/website
+
+      - name: Configure SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/verpex_deploy
+          chmod 600 ~/.ssh/verpex_deploy
+          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Sync Next.js public website to Verpex Node app root
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          WEBSITE_APP_ROOT: ${{ needs.verify-and-build.outputs.website_app_root }}
+        run: |
+          rsync -az --delete \
+            --exclude='.env*' \
+            --exclude='.htaccess' \
+            --exclude='.well-known/' \
+            --exclude='cgi-bin/' \
+            --exclude='node_modules/' \
+            --exclude='tmp/' \
+            -e "ssh -i ~/.ssh/verpex_deploy -p ${SSH_PORT:-22}" \
+            release/website/ "${SSH_USER}@${SSH_HOST}:${WEBSITE_APP_ROOT}/"
+
+      - name: Install production Node dependencies and restart Passenger
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          WEBSITE_APP_ROOT: ${{ needs.verify-and-build.outputs.website_app_root }}
+          NODE_BIN_DIR: ${{ vars.WEBSITE_NODE_BIN_DIR || '/opt/alt/alt-nodejs22/root/usr/bin' }}
+        run: |
+          ssh -i ~/.ssh/verpex_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" bash -s -- "${WEBSITE_APP_ROOT}" "${NODE_BIN_DIR}" << 'EOF'
+            set -e
+            APP_ROOT="$1"
+            NODE_BIN_DIR="$2"
+            export PATH="${NODE_BIN_DIR}:${PATH}"
+
+            cd "$APP_ROOT"
+            npm ci --omit=dev --no-audit --no-fund
+            mkdir -p tmp .next/cache
+            chmod -R u+w .next/cache
+            touch tmp/restart.txt
+          EOF
+
+      - name: Smoke test live Public Website
+        env:
+          WEBSITE_DOMAIN: ${{ needs.verify-and-build.outputs.website_domain }}
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://${WEBSITE_DOMAIN}/")
+          echo "Smoke test https://${WEBSITE_DOMAIN}/ returned HTTP ${STATUS}"
+          if [ "$STATUS" != "200" ]; then
+            echo "Expected HTTP 200 from public website, got ${STATUS}"
             exit 1
           fi

@@ -55,8 +55,10 @@ function getBaseUrl(moduleName: ApiModuleName): string {
   if (isModuleMocked(moduleName)) {
     return DEFAULT_BASE_URL;
   }
-  return (import.meta.env.VITE_API_BASE_URL as string | undefined)
-    || (import.meta.env.DEV ? "http://localhost:8000/api/v1" : DEFAULT_BASE_URL);
+  const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)
+    ?.replace(/\s+/g, "")
+    .trim();
+  return configured || (import.meta.env.DEV ? "http://localhost:8000/api/v1" : DEFAULT_BASE_URL);
 }
 
 function getCsrfToken(): string | null {
