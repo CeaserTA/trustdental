@@ -18,6 +18,7 @@ function initials(name: string) {
 
 function CatalogForm({ catalog, item, media, close }: { catalog: CatalogName; item: Row; media: WebsiteMedia[]; close: () => void }) {
   const [row, setRow] = useState(item);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const mutation = useMutation({
@@ -30,14 +31,16 @@ function CatalogForm({ catalog, item, media, close }: { catalog: CatalogName; it
   });
   return <Card className="p-lg">
     <h3 className="mb-md font-title text-card-title">Edit {row.name}</h3>
-    <form className="grid gap-md" onSubmit={event => { event.preventDefault(); mutation.mutate(); }}>
+    <form className="grid gap-md" onSubmit={event => { event.preventDefault(); if (!uploadingPhoto) mutation.mutate(); }}>
       {"public_name" in row && <>
         <TextField label="Public name" required value={row.public_name} onChange={public_name => setRow({ ...row, public_name })} />
         <ParagraphField label="Short description" value={row.public_description} onChange={public_description => setRow({ ...row, public_description })} />
         <IconField value={row.icon} onChange={icon => setRow({ ...row, icon })} />
       </>}
       {"specialty" in row && <>
-        <MediaField label="Photo" options={media} selected={row.photo_media_id} upload onChange={photo_media_id => setRow({ ...row, photo_media_id })} />
+        <MediaField label="Photo" options={media} selected={row.photo_media_id} upload dentistId={row.id}
+          onUploading={setUploadingPhoto}
+          onChange={photo_media_id => setRow(previous => ({ ...previous, photo_media_id }))} />
         <TextField label="Specialty" value={row.specialty} onChange={specialty => setRow({ ...row, specialty })} />
         <ParagraphField label="Short bio" value={row.public_bio} onChange={public_bio => setRow({ ...row, public_bio })} />
       </>}
@@ -50,8 +53,8 @@ function CatalogForm({ catalog, item, media, close }: { catalog: CatalogName; it
         <Input type="number" min={0} max={9999} required value={row.website_order}
           onChange={event => setRow({ ...row, website_order: Number(event.target.value) })} />
       </label>
-      <SaveBar pending={mutation.isPending} error={mutation.error?.message}>
-        <Button variant="secondary" onClick={close} disabled={mutation.isPending}>Cancel</Button>
+      <SaveBar pending={mutation.isPending || uploadingPhoto} error={mutation.error?.message}>
+        <Button variant="secondary" onClick={close} disabled={mutation.isPending || uploadingPhoto}>Cancel</Button>
       </SaveBar>
     </form>
   </Card>;

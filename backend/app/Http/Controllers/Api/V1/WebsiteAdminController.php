@@ -161,6 +161,7 @@ class WebsiteAdminController
         $data = $request->validate([
             'file' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
             'alt_text' => 'required|string|max:200',
+            'dentist_id' => ['sometimes', 'required', 'integer', Rule::exists('users', 'id')->where('role', Role::Dentist->value)],
         ]);
         $file = $data['file'];
         $path = 'website/'.Str::uuid().'.webp';
@@ -191,12 +192,19 @@ class WebsiteAdminController
         abort_unless($encoded && $bytes && $disk->put($path, $bytes), 503, 'The image could not be saved.');
 
         try {
-            return $this->write(fn () => $this->data($this->content->mediaData(SiteMedia::create([
-                'original_name' => Str::limit(basename(str_replace('\\', '/', $file->getClientOriginalName())), 200, ''),
-                'stored_path' => $path, 'mime_type' => 'image/webp', 'size' => strlen($bytes),
-                'width' => $width, 'height' => $height, 'alt_text' => $data['alt_text'],
-                'uploaded_by' => $request->user()->id,
-            ])), 201));
+            return $this->write(function () use ($request, $data, $file, $path, $bytes, $width, $height) {
+                $media = SiteMedia::create([
+                    'original_name' => Str::limit(basename(str_replace('\\', '/', $file->getClientOriginalName())), 200, ''),
+                    'stored_path' => $path, 'mime_type' => 'image/webp', 'size' => strlen($bytes),
+                    'width' => $width, 'height' => $height, 'alt_text' => $data['alt_text'],
+                    'uploaded_by' => $request->user()->id,
+                ]);
+                if (isset($data['dentist_id'])) {
+                    $dentist = User::where('role', Role::Dentist->value)->lockForUpdate()->findOrFail($data['dentist_id']);
+                    DentistProfile::updateOrCreate(['user_id' => $dentist->id], ['photo_media_id' => $media->id]);
+                }
+                return $this->data($this->content->mediaData($media), 201);
+            });
         } catch (\Throwable $e) {
             $disk->delete($path);
             throw $e;

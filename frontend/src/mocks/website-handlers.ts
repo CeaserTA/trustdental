@@ -255,6 +255,7 @@ export const websiteHandlers = [
     const form = await request.formData().catch(() => null);
     const file = form?.get("file");
     const alt = altSchema.safeParse(form?.get("alt_text"));
+    const dentistId = form?.get("dentist_id");
     if (!(file instanceof File) || !alt.success) return invalid("Choose an image and enter its alt text.");
     let image: Omit<WebsiteMedia, "id">;
     try {
@@ -263,9 +264,16 @@ export const websiteHandlers = [
       return invalid(error instanceof Error && !(error instanceof DOMException) ? error.message : "The file could not be read as an image.");
     }
     return admin((db, commit) => {
-      const list = website(db).media;
+      const profile = dentistId === null ? undefined : adminData(db).catalogs.dentists.find(row => String(row.id) === dentistId);
+      if (dentistId !== null && !profile) return invalid("Choose a dentist.");
+      const state = website(db);
+      const list = state.media;
       const row = { id: Math.max(0, ...list.map(item => item.id)) + 1, ...image };
       list.unshift(row);
+      if (profile) {
+        const { id, specialty, public_bio, show_on_website, website_order } = profile;
+        state.dentists[id] = { specialty, public_bio, show_on_website, website_order, photo_media_id: row.id };
+      }
       return commit(data(row, 201), { type: "WebsiteMedia", id: row.id, action: "created", after: { original_name: row.original_name, alt_text: row.alt_text } });
     });
   }),

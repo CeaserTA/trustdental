@@ -80,10 +80,11 @@ export const websiteAdminApi = {
   deleteFaq: (id: number) => request<void>(`/faqs/${id}`, "DELETE"),
   reorderFaqs: (ids: number[]) => request<SingleResponse<WebsiteFaq[]>>("/faqs/reorder", "PUT", { ids }),
   media: () => request<SingleResponse<WebsiteMedia[]>>("/media"),
-  uploadMedia: (file: File, alt_text: string) => {
+  uploadMedia: (file: File, alt_text: string, dentistId?: number) => {
     const data = new FormData();
     data.set("file", file);
     data.set("alt_text", alt_text);
+    if (dentistId !== undefined) data.set("dentist_id", String(dentistId));
     return request<SingleResponse<WebsiteMedia>>("/media", "POST", data);
   },
   editMedia: (id: number, alt_text: string) => request<SingleResponse<WebsiteMedia>>(`/media/${id}`, "PUT", { alt_text }),

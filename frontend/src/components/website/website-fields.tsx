@@ -38,18 +38,26 @@ export function IconField({ value, onChange }: { value: WebsiteIcon; onChange: (
   </label>;
 }
 
-export function WebsiteUpload({ onUploaded, label = "Upload image" }: { onUploaded?: (id: number) => void; label?: string }) {
+export function WebsiteUpload({ onUploaded, onUploading, dentistId, label = "Upload image" }: {
+  onUploaded?: (id: number) => void;
+  onUploading?: (uploading: boolean) => void;
+  dentistId?: number;
+  label?: string;
+}) {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [alt, setAlt] = useState("");
   const [inputKey, setInputKey] = useState(0);
   const mutation = useMutation({
-    mutationFn: (values: { file: File; alt: string }) => websiteAdminApi.uploadMedia(values.file, values.alt),
+    mutationFn: (values: { file: File; alt: string }) => websiteAdminApi.uploadMedia(values.file, values.alt, dentistId),
+    onMutate: () => { onUploading?.(true); },
     onSuccess: ({ data }) => {
       queryClient.setQueryData<{ data: WebsiteMedia[] }>(["website", "media"], previous => ({ data: [data, ...(previous?.data ?? [])] }));
       setFile(null); setAlt(""); setInputKey(value => value + 1);
       onUploaded?.(data.id);
+      if (dentistId !== undefined) void queryClient.invalidateQueries({ queryKey: ["website", "settings"] });
     },
+    onSettled: () => { onUploading?.(false); },
   });
   return <div className="grid gap-sm">
     <label className={websiteLabel}>Image file
@@ -57,13 +65,15 @@ export function WebsiteUpload({ onUploaded, label = "Upload image" }: { onUpload
     </label>
     <TextField label="Alt text" value={alt} onChange={setAlt} />
     {mutation.error && <p role="alert" className="text-alert-danger-text">{mutation.error.message}</p>}
+    {dentistId !== undefined && mutation.isSuccess && <p role="status" className="text-body-md">Photo saved to this dentist.</p>}
     <div><Button type="button" disabled={!file || !alt.trim() || mutation.isPending}
       onClick={() => file && mutation.mutate({ file, alt })}>{mutation.isPending ? "Uploading…" : label}</Button></div>
   </div>;
 }
 
-export function MediaField({ label, selected, options, onChange, upload = false }: {
+export function MediaField({ label, selected, options, onChange, upload = false, dentistId, onUploading }: {
   label: string; selected: number | null; options: WebsiteMedia[]; onChange: (id: number | null) => void; upload?: boolean;
+  dentistId?: number; onUploading?: (uploading: boolean) => void;
 }) {
   const current = options.find(item => item.id === selected);
   return <div className="flex min-w-0 flex-col gap-sm">
@@ -76,7 +86,8 @@ export function MediaField({ label, selected, options, onChange, upload = false 
     </label>
     {upload ? <details className="rounded border border-border p-sm">
       <summary className="cursor-pointer text-body-md text-primary">Upload {label.toLowerCase()}</summary>
-      <div className="mt-sm"><WebsiteUpload onUploaded={onChange} /></div>
+      <div className="mt-sm"><WebsiteUpload dentistId={dentistId} onUploading={onUploading} onUploaded={onChange}
+        label={dentistId === undefined ? "Upload image" : "Upload and save photo"} /></div>
     </details> : <Link className="text-body-md text-primary underline" to="/website/media">Open media library</Link>}
   </div>;
 }

@@ -342,7 +342,7 @@ Staff endpoints use the existing session. Admins and receptionists can process b
 | `GET /website/faqs`, `POST /website/faqs`, `PUT /website/faqs/{id}`, `DELETE /website/faqs/{id}` | List or mutate the FAQ collection. A row contains question, answer, visibility and display order. Delete returns 204. |
 | `PUT /website/faqs/reorder` | Accepts `{ids: number[]}` containing all FAQ IDs in new order. Returns the reordered collection. |
 | `PUT /website/services/{id}`, `PUT /website/dentists/{id}`, `PUT /website/insurance-providers/{id}` | Updates public copy, optional media IDs, visibility and order for an existing linked record. Returns `{data}` with the updated row. |
-| `GET /website/media`, `POST /website/media`, `PUT /website/media/{id}`, `DELETE /website/media/{id}` | List media, upload multipart `file` and `alt_text`, edit alt text, or delete. Media rows include ID, preview URL, dimensions, size and alt text. Delete clears website references to that image and returns 204. |
+| `GET /website/media`, `POST /website/media`, `PUT /website/media/{id}`, `DELETE /website/media/{id}` | List media, upload multipart `file` and `alt_text`, edit alt text, or delete. When an upload includes `dentist_id`, it also sets that dentist's photo in the same operation. Media rows include ID, preview URL, dimensions, size and alt text. Delete clears website references to that image and returns 204. |
 | `GET /public/site` | Returns the public payload from the [website field map](design/website/SECTIONS.md), including visible and ordered directories and editable media alt text. |
 | `GET /public/media/{id}` | Streams a published WebP from the website media library. The URL is included in public content for referenced images. |
 

@@ -237,6 +237,29 @@ class WebsiteBookingTest extends TestCase
             ->assertJsonPath('clinic.map.directions_url', '');
     }
 
+    public function test_dentist_upload_attaches_and_publishes_the_photo_without_overwriting_the_profile(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->staff(Role::Admin), 'sanctum');
+        $this->putJson(self::ADMIN_API.'/dentists/'.$this->dentist->id, [
+            'specialty' => 'Orthodontics', 'public_bio' => 'Profile bio', 'website_order' => 5,
+            'show_on_website' => true, 'photo_media_id' => null,
+        ])->assertOk();
+        $media = $this->post(self::ADMIN_API.'/media', [
+            'file' => UploadedFile::fake()->image('dentist.png', 400, 500),
+            'alt_text' => 'Dentist portrait', 'dentist_id' => $this->dentist->id,
+        ], ['Accept' => 'application/json'])->assertCreated()->json('data');
+
+        $this->assertDatabaseHas('dentist_profiles', [
+            'user_id' => $this->dentist->id, 'photo_media_id' => $media['id'], 'specialty' => 'Orthodontics',
+            'public_bio' => 'Profile bio', 'display_order' => 5,
+        ]);
+        $this->getJson(self::ADMIN_API.'/settings')->assertJsonPath('data.catalogs.dentists.0.photo_media_id', $media['id']);
+        $this->getJson(self::PUBLIC_API.'/site')->assertJsonPath('dentists.0.photo_url', $media['url'])
+            ->assertJsonPath('dentists.0.photo_alt', 'Dentist portrait');
+        $this->get($media['url'])->assertOk()->assertHeader('Content-Type', 'image/webp');
+    }
+
     public function test_media_upload_is_optimized_and_deletion_clears_website_references(): void
     {
         Storage::fake('public');
