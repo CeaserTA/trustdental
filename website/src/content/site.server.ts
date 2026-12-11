@@ -49,7 +49,7 @@ const loadSite = unstable_cache(async (origin: string): Promise<SiteContent> => 
     dentists: site.dentists.map((dentist) => ({ ...dentist, photo_url: media(dentist.photo_url, origin) })),
     insurance_partners: site.insurance_partners.map((partner) => ({ ...partner, logo_url: media(partner.logo_url, origin) })),
   };
-}, [siteContentTag], { revalidate: 300, tags: [siteContentTag] });
+}, [siteContentTag], { revalidate: 60, tags: [siteContentTag] });
 
 export const getSiteResult = cache(async (): Promise<{ site: SiteContent; live: boolean }> => {
   const api = publicApiOrigin();

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Setting;
+use App\Services\WebsiteContent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,7 +19,7 @@ class SettingController extends Controller
         ]);
     }
 
-    public function update(Request $request): JsonResponse
+    public function update(Request $request, WebsiteContent $website): JsonResponse
     {
         Gate::authorize('update', Setting::class);
 
@@ -51,6 +52,10 @@ class SettingController extends Controller
             oldValues: $before,
             newValues: $after,
         );
+
+        if (array_intersect_key($validated, WebsiteContent::CLINIC_FIELDS)) {
+            $website->revalidate();
+        }
 
         return response()->json(['data' => $after]);
     }

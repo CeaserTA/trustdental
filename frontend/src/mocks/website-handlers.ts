@@ -59,6 +59,9 @@ function adminData(db: MockDatabase): WebsiteAdminData {
   const state = website(db);
   return {
     ...state.settings,
+    clinic: {
+      ...state.settings.clinic, name: db.settings.clinic_name, phone: db.settings.phone, address: db.settings.address,
+    },
     catalogs: {
       services: db.services.map(({ id, name, is_active }, index) => ({
         id, name, is_active, ...(state.services[id] ?? {

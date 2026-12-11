@@ -28,7 +28,7 @@ class PublicWebsiteController
     public function site(Request $request): JsonResponse
     {
         return $this->limited('site', $this->ipKey($request), 120, 60)
-            ?? response()->json($this->content->publicPayload());
+            ?? response()->json($this->content->publicPayload())->header('Cache-Control', 'no-store');
     }
 
     public function media(SiteMedia $media)

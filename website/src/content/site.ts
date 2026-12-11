@@ -12,6 +12,7 @@ export type InsurancePartner = {
   id: number;
   name: string;
   logo_url: OptionalText;
+  logo_alt?: OptionalText;
   order: number;
 };
 

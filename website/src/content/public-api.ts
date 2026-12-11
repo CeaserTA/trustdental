@@ -13,3 +13,14 @@ export function publicApiOrigin() {
   }
   return { url, loopback };
 }
+
+export function staffLoginHref() {
+  const api = publicApiOrigin();
+  const local = api?.loopback || (!api && process.env.NODE_ENV === 'development');
+  const origin = process.env.STAFF_APP_ORIGIN?.trim() || (local ? 'http://localhost:5173' : api?.url.origin);
+
+  if (!origin) return undefined;
+  const url = new URL(origin);
+  if (url.username || url.password || (url.protocol !== 'http:' && url.protocol !== 'https:')) return undefined;
+  return new URL('/login', url).href;
+}

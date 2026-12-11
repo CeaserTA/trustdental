@@ -30,7 +30,7 @@ export default async function HomePage() {
         <ServiceSection services={sections.services} />
         <BookingSteps steps={site.booking_steps} />
         <DentistSection dentists={sections.dentists} />
-        <InsuranceSection partners={sections.insurance} />
+        <InsuranceSection partners={sections.insurance} intro={site.insurance?.intro} />
         <HoursSection site={site} hours={sections.hours} map={sections.map} hasLocation={sections.hasLocation} />
         <FaqSection faqs={sections.faqs} phone={site.clinic.phone} />
         <FinalCallToAction site={site} />

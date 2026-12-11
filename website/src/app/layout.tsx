@@ -5,6 +5,8 @@ import { pageMetadata } from '@/content/seo';
 import { getSite } from '@/content/site.server';
 import './globals.css';
 
+export const revalidate = 60;
+
 const inter = localFont({
   src: './fonts/inter-latin.woff2',
   weight: '400 700',

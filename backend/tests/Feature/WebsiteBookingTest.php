@@ -216,6 +216,27 @@ class WebsiteBookingTest extends TestCase
         $this->getJson(self::PUBLIC_API.'/site')->assertJsonPath('clinic.tagline', 'Updated tagline')->assertJsonPath('consent.version', 2);
     }
 
+    public function test_public_contact_details_follow_clinic_settings_and_website_editors_cannot_override_them(): void
+    {
+        $this->actingAs($this->staff(Role::Admin), 'sanctum');
+        config(['website.revalidation_url' => 'https://site.example/api/revalidate', 'website.revalidation_secret' => 'test-hook-key']);
+        Http::fake(['site.example/*' => Http::response(['revalidated' => true])]);
+        $this->putJson('/api/v1/settings', [
+            'clinic_name' => 'Updated clinic', 'phone' => '+256772100200', 'address' => 'Updated address',
+        ])->assertOk();
+        Http::assertSent(fn ($request) => $request->url() === 'https://site.example/api/revalidate'
+            && $request->hasHeader('Authorization', 'Bearer test-hook-key'));
+
+        $clinic = $this->getJson(self::ADMIN_API.'/settings')->assertOk()->json('data.clinic');
+        $this->putJson(self::ADMIN_API.'/settings', ['section' => 'clinic', 'values' => array_replace($clinic, [
+            'name' => 'Old website name', 'phone' => '+256772100201', 'address' => 'Old website address', 'tagline' => 'Public tagline',
+        ])])->assertOk();
+        $this->getJson(self::PUBLIC_API.'/site')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('clinic.name', 'Updated clinic')->assertJsonPath('clinic.phone', '+256772100200')
+            ->assertJsonPath('clinic.address', 'Updated address')->assertJsonPath('clinic.tagline', 'Public tagline')
+            ->assertJsonPath('clinic.map.directions_url', '');
+    }
+
     public function test_media_upload_is_optimized_and_deletion_clears_website_references(): void
     {
         Storage::fake('public');

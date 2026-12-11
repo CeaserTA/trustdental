@@ -110,12 +110,12 @@ export function DentistSection({ dentists }: { dentists: HomeSections['dentists'
   );
 }
 
-export function InsuranceSection({ partners }: { partners: HomeSections['insurance'] }) {
+export function InsuranceSection({ partners, intro }: { partners: HomeSections['insurance']; intro?: string | null }) {
   if (!partners.length) return null;
 
   return (
     <section id="insurance" className="border-b border-line bg-surface py-10 lg:py-14" aria-labelledby="insurance-title">
-      <InsuranceMarquee partners={partners} />
+      <InsuranceMarquee partners={partners} intro={intro} />
     </section>
   );
 }

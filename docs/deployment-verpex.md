@@ -145,8 +145,11 @@ The owner selected the Verpex Node hosting option. The public Node app runs alon
    | --- | --- |
    | `SITE_URL` | Public website HTTPS origin |
    | `PUBLIC_API_ORIGIN` | Laravel HTTPS origin without the API path |
+   | `STAFF_APP_ORIGIN` | Optional staff frontend HTTPS origin. Defaults to the production API origin |
    | `TURNSTILE_SITE_KEY` | The production widget's public site key |
    | `WEBSITE_REVALIDATION_SECRET` | Same secret as Laravel |
 
-4. Enable HTTPS on both origins and redirect public HTTP to HTTPS. Check the website's CSP and HSTS, the API's CORS response to the website origin and the absence of session cookies on a public submission. If fronted by a proxy, ensure the existing Laravel deployment recognizes the secure request. Configure any CDN HTML caching so it respects the site's five-minute revalidation. [Next.js CDN caching](https://nextjs.org/docs/app/guides/cdn-caching)
+4. Enable HTTPS on both origins and redirect public HTTP to HTTPS. Check the website's CSP and HSTS, the API's CORS response to the website origin and the absence of session cookies on a public submission. If fronted by a proxy, ensure the existing Laravel deployment recognizes the secure request. Public HTML caching at the CDN should respect the site's one-minute refresh period. [Next.js CDN caching](https://nextjs.org/docs/app/guides/cdn-caching)
 5. Make a synthetic booking via the public form with the production Turnstile widget, confirm it in the staff inbox and verify its time in the calendar. Save an approved website change from staff admin and check that it appears on a fresh public request. Use staging to simulate an API outage and verify a warm site still loads. Run Lighthouse and keyboard and mobile checks on the public HTTPS domain, then complete the [local search checklist](../website/README.md#local-search-handoff).
+
+If changes are visible at `/api/v1/public/site` but not on the public page, check the Laravel log for the revalidation result. An HTTP 401 means the Next.js process did not accept Laravel's shared secret. Confirm both runtime values, refresh Laravel's configuration cache and restart the Verpex Node app after changes. An HTTP 404 can indicate that the revalidation URL points to the staff domain or the wrong path.

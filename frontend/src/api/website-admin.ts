@@ -2,7 +2,7 @@ import { apiRequest, isModuleMocked } from "@/api/client";
 import type { SingleResponse } from "@/api/types";
 
 export const websiteSections = [
-  ["clinic", "Clinic information"], ["hours", "Opening hours"], ["hero", "Hero and call to action"],
+  ["clinic", "Clinic information"], ["hero", "Hero and call to action"],
   ["services", "Services"], ["dentists", "Dentists"], ["insurance", "Insurance partners"],
   ["faq", "FAQ"], ["media", "Media library"], ["privacy", "Privacy and consent"], ["search", "Search settings"],
 ] as const;

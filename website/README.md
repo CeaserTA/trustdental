@@ -13,7 +13,7 @@ npm run dev
 
 Open `http://localhost:3000`. To verify the production build, run `npm run build` and then `npm start`. Run `npm run typecheck` after a build or dev startup has generated Next.js route types.
 
-Copy [.env.example](.env.example) to `.env.local`. Set `SITE_URL` for canonical URLs and `PUBLIC_API_ORIGIN` to the Laravel origin. Keep the same values at build and runtime.
+Copy [.env.example](.env.example) to `.env.local`. Set `SITE_URL` for canonical URLs and `PUBLIC_API_ORIGIN` to the Laravel origin. The navbar's Staff login link uses the production API origin by default. Set `STAFF_APP_ORIGIN` when the staff frontend has its own origin or for a custom local port. Keep these values consistent at build and runtime.
 
 ## Booking and content verification
 
@@ -24,7 +24,7 @@ Copy [.env.example](.env.example) to `.env.local`. Set `SITE_URL` for canonical 
 
 ## Content and images
 
-- [Bundled site content](src/content/site.json) uses the [W0 public field map](../docs/design/website/SECTIONS.md). [The server content loader](src/content/site.server.ts) reads Laravel's published directories and keeps the result for five minutes between refreshes.
+- [Bundled site content](src/content/site.json) uses the [W0 public field map](../docs/design/website/SECTIONS.md). [The server content loader](src/content/site.server.ts) reads Laravel's published content and attempts to refresh after one minute. Manage the public clinic name, phone, address and opening hours in the staff app's Clinic Settings.
 - Weekly hours use Sunday = 0 through Saturday = 6 and clinic-local 24-hour time. Use `closed: true` for a scheduled closure and YYYY-MM-DD in `closed_dates` for a date-specific closure. Today’s hours are shown in the Africa/Kampala timezone.
 - Use root-relative URLs for approved media bundled under `public/`. The photo, logo and map fallbacks render with the supplied content. The map embed needs no API key. It searches for the clinic address until verified latitude and longitude are entered, which also place the pin exactly and supply a directions link. A directions URL can be provided independently of the map.
 - Inter is bundled locally through `next/font`. The Latin variable WOFF2 comes from [Google Fonts](https://fonts.google.com/specimen/Inter) and is distributed under its [SIL Open Font License](src/app/fonts/OFL.txt).

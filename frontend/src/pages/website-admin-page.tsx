@@ -15,6 +15,7 @@ export function WebsiteAdminPage() {
   const catalog = section === "services" || section === "dentists" ? section : section === "insurance" ? "insurance-providers" : undefined;
   const settings = useQuery({ queryKey: ["website", "settings"], queryFn: websiteAdminApi.settings, enabled: Boolean(selection && !isFaq && !isMedia) });
   const media = useQuery({ queryKey: ["website", "media"], queryFn: websiteAdminApi.media, enabled: Boolean(selection && !isFaq) });
+  if (section === "hours") return <Navigate to="/settings" replace />;
   if (!selection) return <Navigate to="/website/clinic" replace />;
   const publicUrl = import.meta.env.VITE_PUBLIC_SITE_URL || "http://localhost:3000";
   const settingsKey = selection[0] === "search" ? "search_settings" : selection[0];
@@ -30,7 +31,7 @@ export function WebsiteAdminPage() {
     {isFaq && <FaqEditor />}
     {isMedia && media.data && <MediaEditor media={media.data.data} />}
     {catalog && settings.data && media.data && <CatalogEditor key={catalog} catalog={catalog} rows={settings.data.data.catalogs[catalog]} media={media.data.data} />}
-    {settings.data && media.data && (settingsKey === "clinic" || settingsKey === "hours" || settingsKey === "hero"
+    {settings.data && media.data && (settingsKey === "clinic" || settingsKey === "hero"
       || settingsKey === "privacy" || settingsKey === "search_settings") && (
       <SettingsEditor key={settingsKey} section={settingsKey} initial={settings.data.data} media={media.data.data} />
     )}

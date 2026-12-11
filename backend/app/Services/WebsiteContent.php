@@ -7,6 +7,7 @@ use App\Models\DentistProfile;
 use App\Models\Faq;
 use App\Models\InsuranceProvider;
 use App\Models\Service;
+use App\Models\Setting;
 use App\Models\SiteMedia;
 use App\Models\User;
 use App\Models\WebsiteSetting;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Log;
 class WebsiteContent
 {
     public const ICONS = ['check', 'shield', 'plus', 'clipboard', 'sun', 'align', 'heart', 'layers', 'calendar', 'clock', 'users'];
+    public const CLINIC_FIELDS = ['clinic_name' => 'name', 'phone' => 'phone', 'address' => 'address'];
 
     public function seed(): array
     {
@@ -96,6 +98,16 @@ class WebsiteContent
             ->sortBy('website_order')->values();
 
         $clinic = $settings['clinic'];
+        $shared = Setting::whereIn('key', array_keys(self::CLINIC_FIELDS))->pluck('value', 'key');
+        foreach (self::CLINIC_FIELDS as $key => $field) {
+            if ($shared->has($key)) {
+                $clinic[$field] = $shared->get($key);
+            }
+        }
+        if ($clinic['address'] !== $seed['clinic']['address']
+            && $clinic['map']['directions_url'] === $seed['clinic']['map']['directions_url']) {
+            $clinic['map']['directions_url'] = '';
+        }
         $hero = $settings['hero'];
         $heroImage = $hero['image_media_id'] ? $image($hero['image_media_id'], 'image') : Arr::only($seed['hero'], ['image_url', 'image_alt']);
 
@@ -121,8 +133,7 @@ class WebsiteContent
             ] + $image($row['photo_media_id'], 'photo'))->all(),
             'insurance_partners' => $visible('insurance-providers')->map(fn ($row) => [
                 'id' => $row['id'], 'name' => $row['name'], 'order' => $row['website_order'],
-                'logo_url' => $image($row['logo_media_id'], 'logo')['logo_url'],
-            ])->all(),
+            ] + $image($row['logo_media_id'], 'logo'))->all(),
             'faqs' => Faq::where('is_visible', true)->orderBy('display_order')->orderBy('id')->get(['question', 'answer', 'display_order']),
             'privacy_notice' => Arr::only($settings['privacy'], ['version', 'body']),
             'consent' => ['version' => $settings['privacy']['version'], 'text' => $settings['privacy']['consent_text']],
@@ -135,12 +146,16 @@ class WebsiteContent
         $url = config('website.revalidation_url');
         $secret = config('website.revalidation_secret');
         if (! $url || ! $secret) {
+            if (app()->isProduction()) {
+                Log::warning('Website revalidation is missing its URL or shared secret.');
+            }
             return;
         }
 
         try {
-            if (! Http::withToken($secret)->withoutRedirecting()->connectTimeout(1)->timeout(2)->post($url)->successful()) {
-                Log::warning('Website revalidation could not be delivered.');
+            $response = Http::withToken($secret)->withoutRedirecting()->connectTimeout(2)->timeout(5)->post($url);
+            if (! $response->successful()) {
+                Log::warning('Website revalidation was rejected.', ['status' => $response->status()]);
             }
         } catch (\Exception) {
             Log::warning('Website revalidation could not be delivered.');

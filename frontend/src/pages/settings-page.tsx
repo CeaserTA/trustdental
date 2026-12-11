@@ -2,6 +2,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Save } from "lucide-react";
 import { hasAnyMockedModule, settingsApi, smsAdminApi, type AuditLogEntry, type ClinicSettings } from "@/api";
+import { websiteAdminApi, websiteAdminEnabled } from "@/api/website-admin";
 import { formatDateTime } from "@/lib/formatters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { DataTable, type TableColumn } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import { SettingsEditor } from "@/components/website/settings-editor";
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
@@ -23,6 +25,7 @@ export function SettingsPage() {
   const [tab, setTab] = React.useState("clinic");
   const [auditSearch, setAuditSearch] = React.useState("");
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
+  const showOpeningHours = websiteAdminEnabled();
 
   const settingsQuery = useQuery({
     queryKey: ["settings"],
@@ -33,6 +36,11 @@ export function SettingsPage() {
     queryKey: ["audit-logs", auditSearch],
     queryFn: () => smsAdminApi.listAuditLogs({ search: auditSearch.trim() || undefined }),
     enabled: tab === "audit",
+  });
+  const websiteSettings = useQuery({
+    queryKey: ["website", "settings"],
+    queryFn: websiteAdminApi.settings,
+    enabled: tab === "clinic" && showOpeningHours,
   });
 
   const [draft, setDraft] = React.useState<ClinicSettings | null>(null);
@@ -151,13 +159,13 @@ export function SettingsPage() {
                     onChange={(e) => setDraft({ ...draft, address: e.target.value })}
                   />
                 </FormField>
-                <FormField label="Working hours" htmlFor="st-hours">
+                {!showOpeningHours && <FormField label="Working hours" htmlFor="st-hours">
                   <Input
                     id="st-hours"
                     value={draft.working_hours}
                     onChange={(e) => setDraft({ ...draft, working_hours: e.target.value })}
                   />
-                </FormField>
+                </FormField>}
                 <FormField label="Currency" htmlFor="st-curr">
                   <Input id="st-curr" value={draft.currency} disabled />
                 </FormField>
@@ -208,6 +216,15 @@ export function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          {showOpeningHours && <section className="flex flex-col gap-md" aria-labelledby="opening-hours-heading">
+            <h2 id="opening-hours-heading" className="font-title text-section-title">Opening hours</h2>
+            {websiteSettings.isPending && <p role="status">Loading opening hours…</p>}
+            {websiteSettings.isError && <p role="alert">
+              Could not load opening hours. <Button variant="secondary" onClick={() => void websiteSettings.refetch()}>Retry</Button>
+            </p>}
+            {websiteSettings.data && <SettingsEditor section="hours" initial={websiteSettings.data.data} media={[]} />}
+          </section>}
 
           {hasAnyMockedModule() ? (
             <Card>

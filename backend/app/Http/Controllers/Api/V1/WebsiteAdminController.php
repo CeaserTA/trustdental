@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WebsiteSetting;
 use App\Services\WebsiteContent;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -38,6 +39,11 @@ class WebsiteAdminController
             $data = $request->validate(['values' => 'required|array:'.implode(',', $allowed)] + $this->nest($rules))['values'];
             $row = WebsiteSetting::firstOrNew(['key' => $section]);
             $before = $row->value ?? $this->content->defaults()[$section];
+            if ($section === 'clinic') {
+                // Preserve older website contact values as a fallback for unset clinic settings.
+                $fields = array_values(WebsiteContent::CLINIC_FIELDS);
+                $data = Arr::except($data, $fields) + Arr::only($before, $fields);
+            }
             if ($section === 'privacy') {
                 abort_if((int) $data['version'] !== (int) $before['version'], 409, 'The notice was updated elsewhere. Reload it before editing.');
                 if ($data['body'] !== $before['body'] || $data['consent_text'] !== $before['consent_text']) {
@@ -292,9 +298,9 @@ class WebsiteAdminController
         }
         return match ($section) {
             'clinic' => [
-                'name' => 'required|string|max:200', 'tagline' => $optional, 'phone' => $optional,
+                'name' => 'sometimes|string|max:255', 'tagline' => $optional, 'phone' => 'sometimes|string|max:30',
                 'whatsapp' => $optional, 'email' => 'present|email|max:200',
-                'address' => $optional, 'address_note' => $optional,
+                'address' => 'sometimes|string|max:500', 'address_note' => $optional,
                 'map' => 'required|array:latitude,longitude,directions_url',
                 'map.latitude' => 'present|nullable|numeric|between:-90,90',
                 'map.longitude' => 'present|nullable|numeric|between:-180,180',

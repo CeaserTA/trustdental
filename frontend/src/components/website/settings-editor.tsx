@@ -1,5 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { websiteAdminApi, websitePageLabels, type HeroContent, type WebsiteMedia, type WebsiteSettings } from "@/api/website-admin";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,12 +13,15 @@ const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 
 function ClinicFields({ value, set, media }: { value: WebsiteSettings["clinic"]; set: Update<WebsiteSettings["clinic"]>; media: WebsiteMedia[] }) {
   const fields = [
-    ["name", "Clinic name", "text"], ["tagline", "Tagline", "text"], ["phone", "Phone", "tel"], ["whatsapp", "WhatsApp", "tel"],
-    ["email", "Email", "email"], ["address", "Address", "text"], ["address_note", "Address note", "text"],
+    ["tagline", "Tagline", "text"], ["whatsapp", "WhatsApp", "tel"],
+    ["email", "Email", "email"], ["address_note", "Address note", "text"],
   ] as const;
   return <>
+    <p className="text-body-md text-text-secondary">
+      Manage the clinic name, phone number, address and opening hours in <Link className="text-primary underline" to="/settings">Clinic settings</Link>.
+    </p>
     <div className="grid gap-md md:grid-cols-2">
-      {fields.map(([key, label, type]) => <TextField key={key} label={label} type={type} required={key === "name"}
+      {fields.map(([key, label, type]) => <TextField key={key} label={label} type={type}
         value={value[key]} onChange={text => set(previous => ({ ...previous, [key]: text }))} />)}
     </div>
     <fieldset className="grid gap-md md:grid-cols-2">
@@ -182,7 +186,7 @@ export function SettingsEditor({ section, initial, media }: {
     onSuccess: ({ data }) => {
       setValues(data);
       queryClient.setQueryData(["website", "settings"], { data });
-      toast({ title: "Website content saved", variant: "success" });
+      toast({ title: section === "hours" ? "Opening hours saved" : "Website content saved", variant: "success" });
     },
   });
   return <Card className="max-w-4xl p-lg">

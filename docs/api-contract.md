@@ -299,7 +299,7 @@ Payment methods: `cash`, `card`, `mobile_money`, `insurance`, `other`.
 
 ## 14. Public booking
 
-The website calls Laravel directly for availability and submissions using JSON without staff credentials or cookies. It fetches the public site payload on the server and keeps it in a five-minute cache, with on-demand refresh through the protected website endpoint. The site content shape is described in the [website field map](design/website/SECTIONS.md).
+The website calls Laravel directly for availability and submissions without staff credentials or cookies. It caches the public site payload server-side for up to one minute between refresh attempts and can refresh sooner through the protected website endpoint. The site content shape is described in the [website field map](design/website/SECTIONS.md).
 
 ### GET `/public/availability`
 
@@ -346,4 +346,4 @@ Staff endpoints use the existing session. Admins and receptionists can process b
 | `GET /public/site` | Returns the public payload from the [website field map](design/website/SECTIONS.md), including visible and ordered directories and editable media alt text. |
 | `GET /public/media/{id}` | Streams a published WebP from the website media library. The URL is included in public content for referenced images. |
 
-Missing resources return 404. Invalid dates, fields or record IDs return 422. Requests already handled and appointments whose times now overlap return 409. Confirmation creates the appointment, links or creates the patient and records the status change in one database transaction. Calendar times include the Kampala offset. Successful content saves trigger an authenticated revalidation call when configured. A timeout or rejected revalidation leaves the content saved.
+Missing resources return 404. Invalid dates, fields or record IDs return 422. Requests already handled and appointments whose times now overlap return 409. Confirmation creates the appointment, links or creates the patient and records the status change in one database transaction. Calendar times include the Kampala offset. The name, phone and address in the public payload use Clinic Settings when those fields have been saved. Existing website contact values provide a fallback if those settings have never been saved. The structured hours editor is in Clinic Settings and uses the existing `hours` section. Successful website content or clinic contact saves trigger an authenticated revalidation call when configured. A timeout or rejected revalidation leaves the content saved.

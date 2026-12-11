@@ -1,6 +1,7 @@
 import { Phone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { staffLoginHref } from '@/content/public-api';
 import { clinicName, getHomeSections, httpUrl, initials, mapLinks, phoneHref, weeklyRows } from '@/content/public-details';
 import type { SiteContent } from '@/content/site';
 import { MobileMenu, type NavigationItem } from './mobile-menu';
@@ -64,6 +65,8 @@ export function SiteHeader({ site, booking = false, receipt = false }: {
   receipt?: boolean;
 }) {
   const links = homeLinks(site);
+  const staffLogin = staffLoginHref();
+  if (staffLogin) links.push({ href: staffLogin, label: 'Staff login' });
 
   return (
     <header className={`border-b border-line bg-surface ${receipt ? '' : 'sticky top-0 z-20'}`}>
@@ -75,9 +78,9 @@ export function SiteHeader({ site, booking = false, receipt = false }: {
         {!booking && !receipt && (
           <>
             {links.length > 0 && (
-              <nav aria-label="Website navigation" className="hidden items-center gap-4 md:flex lg:gap-6">
+              <nav aria-label="Website navigation" className="hidden items-center gap-3 text-sm md:flex lg:gap-6 lg:text-base">
                 {links.map(({ href, label }) => (
-                  <a key={href} href={href} className="rounded-control py-2 text-secondary hover:text-ink">{label}</a>
+                  <a key={href} href={href} className="shrink-0 rounded-control py-2 text-secondary hover:text-ink">{label}</a>
                 ))}
               </nav>
             )}
@@ -99,7 +102,7 @@ export function SiteFooter({ site, home = false }: { site: SiteContent; home?: b
   const whatsapp = phoneHref(clinic.whatsapp)?.slice(4).replace('+', '');
   const hours = weeklyRows(site.hours?.weekly);
   const links = homeLinks(site);
-  const directions = mapLinks(clinic.map).directions;
+  const directions = mapLinks(clinic.map, clinic.address).directions;
   const name = clinicName(site);
   const credits = home ? site.photo_credits ?? [] : [];
 

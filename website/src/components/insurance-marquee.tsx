@@ -14,10 +14,10 @@ function PartnerLogos({ partners, duplicate = false }: { partners: InsurancePart
       aria-hidden={duplicate || undefined}
       aria-label={duplicate ? undefined : 'Insurance partners'}
     >
-      {partners.map(({ id, name, logo_url }) => (
+      {partners.map(({ id, name, logo_url, logo_alt }) => (
         <li key={id} className="flex h-10 shrink-0 items-center justify-center text-center font-semibold text-secondary lg:h-12">
           {logo_url
-            ? <Image src={logo_url} alt={duplicate ? '' : name} width={320} height={112} loading="eager" className="h-full w-auto max-w-28 object-contain opacity-70 grayscale lg:max-w-36" />
+            ? <Image src={logo_url} alt={duplicate ? '' : logo_alt?.trim() || name} width={320} height={112} loading="eager" className="h-full w-auto max-w-28 object-contain opacity-70 grayscale lg:max-w-36" />
             : name}
         </li>
       ))}
@@ -25,7 +25,7 @@ function PartnerLogos({ partners, duplicate = false }: { partners: InsurancePart
   );
 }
 
-export function InsuranceMarquee({ partners }: { partners: InsurancePartner[] }) {
+export function InsuranceMarquee({ partners, intro }: { partners: InsurancePartner[]; intro?: string | null }) {
   const [paused, setPaused] = useState(false);
   const MotionIcon = paused ? Play : Pause;
   // Short lists repeat so each half of the track always fills the screen.
@@ -38,7 +38,10 @@ export function InsuranceMarquee({ partners }: { partners: InsurancePartner[] })
       style={{ '--track-duration': `${partners.length * repeats * 5}s`, '--track-repeats': repeats } as CSSProperties}
     >
       <div className="site-container mb-6 flex min-h-10 items-center justify-between gap-4 lg:mb-8">
-        <h2 id="insurance-title" className="section-heading">Accepted insurance</h2>
+        <div>
+          <h2 id="insurance-title" className="section-heading">Accepted insurance</h2>
+          {intro?.trim() && <p className="mt-2 text-secondary">{intro}</p>}
+        </div>
         <button
           type="button"
           onClick={() => setPaused((previous) => !previous)}
