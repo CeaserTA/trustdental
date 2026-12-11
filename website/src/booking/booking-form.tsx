@@ -182,45 +182,56 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
           {dentists.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
       </Field>
-      <div className="col-span-full grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <BookingDatePicker dates={dates} selected={dateField.value} fieldRef={dateField.ref} onBlur={dateField.onBlur}
-          onChange={(value) => { dateField.onChange(value); clearTime(); }} error={errors.date?.message} />
-        <fieldset aria-describedby={errors.preferred_starts_at ? 'time-status time-error' : 'time-status'} className="min-w-0">
-          <legend className={`mb-2 ${controlLabel}`}>Preferred time</legend>
-          <div id="time-status" aria-live="polite" className="text-sm text-secondary">
-            {!availability.ready && <p>Choose a service and date to see times.</p>}
-            {availability.loading && <p>Finding available times…</p>}
-            {availability.error && <p>{availability.error}</p>}
-            {availability.ready && !availability.loading && !availability.error && !availability.slots.length && (
-              <p>No times are available on this date. Choose another date.</p>
-            )}
+      <BookingDatePicker
+        dates={dates}
+        selected={dateField.value}
+        fieldRef={dateField.ref}
+        onBlur={dateField.onBlur}
+        onChange={(value) => {
+          dateField.onChange(value);
+          clearTime();
+        }}
+        error={errors.date?.message}
+      />
+      <Field
+        name="preferred_starts_at"
+        label="Preferred time"
+        message={errors.preferred_starts_at?.message}
+        className="lg:col-span-3"
+      >
+        <select
+          {...register('preferred_starts_at')}
+          {...bind('preferred_starts_at')}
+          required
+          disabled={!availability.ready || availability.loading || availability.slots.length === 0}
+          className={`${control} disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary`}
+        >
+          <option value="">
+            {!availability.ready
+              ? 'Choose a service and date first'
+              : availability.loading
+                ? 'Finding available times…'
+                : availability.error
+                  ? 'Could not load times'
+                  : availability.slots.length === 0
+                    ? 'No times available on this date'
+                    : 'Choose a time'}
+          </option>
+          {availability.slots.map((slot) => (
+            <option key={slot} value={slot}>
+              {slotLabel(slot)}
+            </option>
+          ))}
+        </select>
+        {availability.error && (
+          <div className="mt-1 flex items-center gap-2 text-xs text-error-ink">
+            <span>{availability.error}</span>
+            <button type="button" className="font-medium text-primary underline" onClick={availability.retry}>
+              Try again
+            </button>
           </div>
-          {availability.error && (
-            <button type="button" className="action action-secondary mt-2" onClick={availability.retry}>Try again</button>
-          )}
-          {availability.slots.length > 0 && (
-            <div className="grid grid-cols-3 gap-2 min-[26rem]:grid-cols-4">
-              {availability.slots.map((slot) => (
-                <label key={slot} className="relative cursor-pointer">
-                  <input
-                    {...register('preferred_starts_at')}
-                    type="radio"
-                    value={slot}
-                    required
-                    className="peer sr-only"
-                    aria-invalid={Boolean(errors.preferred_starts_at) || undefined}
-                    aria-describedby={errors.preferred_starts_at ? 'time-error' : undefined}
-                  />
-                  <span className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-1 text-sm font-medium tabular-nums hover:bg-subtle peer-checked:border-primary peer-checked:bg-primary peer-checked:text-on-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
-                    {slotLabel(slot)}
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-          {errors.preferred_starts_at && <p id="time-error" className="mt-1 text-sm text-error-ink">{errors.preferred_starts_at.message}</p>}
-        </fieldset>
-      </div>
+        )}
+      </Field>
       <Field name="full_name" label="Full name" message={errors.full_name?.message}>
         <input {...register('full_name')} {...bind('full_name')} required autoComplete="name" maxLength={120} className={control} />
       </Field>

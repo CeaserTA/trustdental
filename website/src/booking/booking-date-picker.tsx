@@ -1,24 +1,61 @@
 'use client';
 
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState, type Ref } from 'react';
+import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import type { BookingDate } from './details';
 
-const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const monthLabel = new Intl.DateTimeFormat('en-UG', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = new Intl.DateTimeFormat('en-UG', { dateStyle: 'full', timeZone: 'UTC' });
-const navigation = 'grid size-11 place-items-center rounded-control border border-line bg-surface text-primary enabled:hover:bg-tint disabled:text-muted';
+const navBtn =
+  'grid size-8 place-items-center rounded-control border border-line bg-surface text-primary enabled:hover:bg-tint disabled:text-muted';
 
-export function BookingDatePicker({ dates, selected, onChange, onBlur, fieldRef, error }: {
+export function BookingDatePicker({
+  dates,
+  selected,
+  onChange,
+  onBlur,
+  fieldRef,
+  error,
+}: {
   dates: BookingDate[];
   selected: string;
   onChange: (date: string) => void;
   onBlur: () => void;
-  fieldRef: Ref<HTMLFieldSetElement>;
+  fieldRef: Ref<HTMLButtonElement>;
   error?: string;
 }) {
   const months = [...new Set(dates.map(({ value }) => value.slice(0, 7)))];
-  const [monthIndex, setMonthIndex] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [monthIndex, setMonthIndex] = useState(() => {
+    if (!selected) return 0;
+    const idx = months.indexOf(selected.slice(0, 7));
+    return idx >= 0 ? idx : 0;
+  });
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+        onBlur();
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        onBlur();
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onBlur]);
+
   const month = months[monthIndex];
   if (!month) return null;
 
@@ -26,48 +63,111 @@ export function BookingDatePicker({ dates, selected, onChange, onBlur, fieldRef,
   const startingColumn = (first.getUTCDay() + 6) % 7;
   const daysInMonth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   const byDate = new Map(dates.map((date) => [date.value, date]));
+  const selectedLabel = selected ? byDate.get(selected)?.label ?? selected : '';
 
   return (
-    <fieldset ref={fieldRef} tabIndex={-1} className="min-w-0 rounded-control"
-      aria-invalid={Boolean(error) || undefined} aria-describedby={error ? 'booking-date-help booking-date-error' : 'booking-date-help'}>
-      <legend className="mb-2 text-sm font-medium">Preferred date</legend>
-      <div className="rounded-control border border-line-strong bg-surface p-2 sm:p-3">
-        <div className="mb-2 grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-1">
-          <button type="button" className={navigation} aria-label="Previous month" disabled={monthIndex === 0}
-            onClick={() => setMonthIndex(monthIndex - 1)}>
-            <ChevronLeft aria-hidden="true" className="size-4" />
-          </button>
-          <span aria-live="polite" className="text-center text-sm font-semibold tabular-nums">{monthLabel.format(first)}</span>
-          <button type="button" className={navigation} aria-label="Next month" disabled={monthIndex >= months.length - 1}
-            onClick={() => setMonthIndex(monthIndex + 1)}>
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </button>
-        </div>
-        <div className="grid grid-cols-7 gap-y-1 text-center">
-          {weekdays.map((day) => <span key={day} aria-hidden="true" className="py-1 text-xs font-medium text-secondary">{day}</span>)}
-          {Array.from({ length: startingColumn }, (_, index) => <span key={index} aria-hidden="true" />)}
-          {Array.from({ length: daysInMonth }, (_, index) => {
-            const day = index + 1;
-            const value = `${month}-${String(day).padStart(2, '0')}`;
-            const option = byDate.get(value);
-            const unavailable = option ? option.availability : 'Outside booking window';
-            const label = dayLabel.format(new Date(`${value}T00:00:00Z`));
-            return (
-              <label key={value} className="relative min-w-0">
-                <input type="radio" name="date" value={value} checked={value === selected} disabled={Boolean(unavailable)}
+    <div ref={containerRef} className="relative flex min-w-0 flex-col gap-1 lg:col-span-3">
+      <label htmlFor="date" className="text-sm font-medium">
+        Preferred date
+      </label>
+      <button
+        id="date"
+        ref={fieldRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? 'booking-date-error' : undefined}
+        onClick={() => setOpen((prev) => !prev)}
+        className="booking-control flex w-full items-center justify-between gap-2 rounded-control border border-line-strong bg-surface px-3 py-2 text-left text-base text-ink aria-invalid:border-error"
+      >
+        <span className={selectedLabel ? 'truncate text-ink' : 'truncate text-secondary'}>
+          {selectedLabel || 'Choose a date'}
+        </span>
+        <Calendar aria-hidden="true" className="size-4 shrink-0 text-secondary" strokeWidth={1.75} />
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Choose a preferred date"
+          className="absolute top-full left-0 z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-control border border-line-strong bg-surface p-3 shadow-md"
+        >
+          <div className="mb-2 flex items-center justify-between gap-1">
+            <button
+              type="button"
+              className={navBtn}
+              aria-label="Previous month"
+              disabled={monthIndex === 0}
+              onClick={() => setMonthIndex(monthIndex - 1)}
+            >
+              <ChevronLeft aria-hidden="true" className="size-4" />
+            </button>
+            <span aria-live="polite" className="text-sm font-semibold tabular-nums text-ink">
+              {monthLabel.format(first)}
+            </span>
+            <button
+              type="button"
+              className={navBtn}
+              aria-label="Next month"
+              disabled={monthIndex >= months.length - 1}
+              onClick={() => setMonthIndex(monthIndex + 1)}
+            >
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-0.5 text-center">
+            {weekdays.map((day) => (
+              <span key={day} aria-hidden="true" className="py-1 text-xs font-medium text-secondary">
+                {day}
+              </span>
+            ))}
+            {Array.from({ length: startingColumn }, (_, index) => (
+              <span key={index} aria-hidden="true" />
+            ))}
+            {Array.from({ length: daysInMonth }, (_, index) => {
+              const day = index + 1;
+              const value = `${month}-${String(day).padStart(2, '0')}`;
+              const option = byDate.get(value);
+              const unavailable = option ? option.availability : 'Outside booking window';
+              const isSelected = value === selected;
+              const label = dayLabel.format(new Date(`${value}T00:00:00Z`));
+
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={Boolean(unavailable)}
                   aria-label={unavailable ? `${label}, ${unavailable}` : label}
-                  className="peer sr-only" onChange={() => onChange(value)} onBlur={onBlur} />
-                <span className="grid min-h-11 place-items-center rounded-control text-sm tabular-nums peer-enabled:cursor-pointer peer-enabled:hover:bg-tint peer-disabled:text-muted peer-disabled:line-through peer-checked:bg-primary peer-checked:text-on-primary peer-enabled:peer-checked:hover:bg-primary-hover peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-primary">
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    onChange(value);
+                    setOpen(false);
+                    onBlur();
+                  }}
+                  className={`grid size-9 place-items-center rounded-control text-sm tabular-nums transition-colors ${
+                    isSelected
+                      ? 'bg-primary font-medium text-on-primary hover:bg-primary-hover'
+                      : 'text-ink enabled:cursor-pointer enabled:hover:bg-tint disabled:text-muted disabled:line-through'
+                  }`}
+                >
                   {day}
-                </span>
-              </label>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 border-t border-line pt-2 text-xs text-secondary">
+            Crossed-out days are unavailable.
+          </p>
         </div>
-      </div>
-      <p id="booking-date-help" className="mt-2 text-xs text-secondary">Crossed-out days are unavailable.</p>
-      <p aria-live="polite" className="text-sm font-medium text-primary">{selected && byDate.get(selected)?.label}</p>
-      {error && <p id="booking-date-error" className="text-sm text-error-ink">{error}</p>}
-    </fieldset>
+      )}
+
+      {error && (
+        <p id="booking-date-error" className="text-sm text-error-ink">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
