@@ -10,7 +10,7 @@ type Availability = {
   error?: string;
 };
 
-export function useAvailability(service: string, dentist: string, date: string) {
+export function useAvailability(apiOrigin: string, service: string, dentist: string, date: string) {
   const [result, setResult] = useState<Availability>();
   const [attempt, setAttempt] = useState(0);
   const key = service && date ? [service, dentist, date, attempt].join(':') : '';
@@ -25,7 +25,7 @@ export function useAvailability(service: string, dentist: string, date: string) 
 
     void (async () => {
       try {
-        const response = await fetch(`${availabilityPath}?${params}`, {
+        const response = await fetch(`${apiOrigin}${availabilityPath}?${params}`, {
           signal: controller.signal, cache: 'no-store', credentials: 'omit',
         });
         if (!response.ok) {
@@ -48,7 +48,7 @@ export function useAvailability(service: string, dentist: string, date: string) 
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [date, dentist, key, service]);
+  }, [apiOrigin, date, dentist, key, service]);
 
   const current = result?.key === key ? result : undefined;
   return {

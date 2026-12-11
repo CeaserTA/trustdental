@@ -10,9 +10,6 @@ export const returningOptions = [
   { value: 'unsure', label: 'Not sure' },
 ] as const;
 
-export const invalidRequestMessage = 'We couldn’t send your request. Check the form and try again.';
-export const limitedMessage = 'Too many requests. Please try again later.';
-export const unavailableSlotMessage = 'This time is no longer available. Choose another time.';
 export const serviceErrorMessage = 'The booking service is temporarily unavailable. Please try again.';
 export const testSiteKey = '1x00000000000000000000AA';
 

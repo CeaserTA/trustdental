@@ -1,7 +1,15 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Website Phase W4 (`web-w4-backend`) — booking and website content implemented in the existing Laravel API.**
+**Website Phase W5 (`web-w5-connect`) — public site connected and verified locally. Verpex deployment awaits production access and settings.**
+
+- Replaced the website mocks with direct Laravel availability and submission requests. Home, Privacy notice, booking, metadata and generated images read the cached Laravel content.
+- Verified public requests using Cloudflare's test widget, staff confirmation and the resulting calendar appointments against a separate MariaDB preview schema. The 13:30 booking appeared in both Week and Day views. A staff content edit appeared on the public page after revalidation.
+- Verified that a production build renders with Laravel offline, that the authenticated hook can recover from a cold fallback, and that warm cached content survives an outage.
+- Local Home Lighthouse scores were 91 mobile and 98 desktop for Performance, and 100 at both widths for Accessibility, Best Practices and SEO.
+- Added the Verpex Node startup entry point and the deployment and local search runbook.
+
+### Website Phase W4 (`web-w4-backend`)
 
 - Added public content, availability, media and booking endpoints backed by MariaDB, with Turnstile verification, request limits, staff-only matching and scheduled retention.
 - Connected the staff inbox and Website admin screens to Laravel by default. Confirming a request locks the dentist's schedule and creates the appointment, links the patient and audits the transition in one transaction.
@@ -132,4 +140,4 @@
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
 ## Next
-- W5 connects the approved public site to the real API, configures production hosting and verifies booking end to end. W6 adds the booking SMS templates and automations.
+- Deploy W5 to the confirmed Verpex public domain and run the live booking, revalidation, accessibility and HTTPS acceptance checks. W6 adds the booking SMS templates and automations.

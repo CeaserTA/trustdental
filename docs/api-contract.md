@@ -297,9 +297,9 @@ Payment methods: `cash`, `card`, `mobile_money`, `insurance`, `other`.
 
 ---
 
-## 14. Public booking (W2 draft)
+## 14. Public booking
 
-Laravel implements these endpoints in W4. Public callers use JSON without staff credentials or cookies. The Next.js booking preview uses its local mocks until W5. The site content shape is described in the [website field map](design/website/SECTIONS.md).
+The website calls Laravel directly for availability and submissions using JSON without staff credentials or cookies. It fetches the public site payload on the server and keeps it in a five-minute cache, with on-demand refresh through the protected website endpoint. The site content shape is described in the [website field map](design/website/SECTIONS.md).
 
 ### GET `/public/availability`
 

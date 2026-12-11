@@ -1,5 +1,3 @@
-import localSite from './site.json';
-
 type OptionalText = string | null;
 
 export type WeeklyHours = { day: number; closed?: boolean; opens?: string; closes?: string };
@@ -79,8 +77,3 @@ export type SiteContent = {
   consent?: { version: number; text: string };
   search_settings?: Partial<Record<SitePage, { title?: OptionalText; description?: OptionalText }>>;
 };
-
-// The source is local in W1. Page components consume only the public content shape.
-export function getSite(): SiteContent {
-  return localSite;
-}

@@ -46,7 +46,7 @@ import { AppointmentFormModal } from "@/components/appointments/appointment-form
 type ViewMode = "week" | "day" | "list" | "queue";
 
 const CLINIC_TODAY = getClinicTodayIso();
-const HOURS = [8, 9, 10, 11, 12, 14, 15, 16] as const;
+const HOURS = [8, 9, 10, 11, 12, "lunch", 13, 14, 15, 16] as const;
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_SHORT = [
   "Jan",
@@ -513,11 +513,11 @@ export function AppointmentsPage() {
             </thead>
             <tbody className="divide-y divide-border">
               {HOURS.map((hour) => {
-                if (hour === 12) {
+                if (hour === "lunch") {
                   return (
                     <tr key={hour} className="bg-surface-subtle/60 align-top">
                       <td className="border-r border-border px-md py-sm font-caption text-caption tabular-nums text-text-secondary">
-                        12:00
+                        12:30
                       </td>
                       <td
                         colSpan={6}
@@ -619,11 +619,11 @@ export function AppointmentsPage() {
                   dentistFilter === "all"
                     ? dentists
                     : dentists.filter((d) => String(d.id) === dentistFilter);
-                if (hour === 12) {
+                if (hour === "lunch") {
                   return (
                     <tr key={hour} className="bg-surface-subtle/60 align-top">
                       <td className="border-r border-border px-md py-sm font-caption text-caption tabular-nums text-text-secondary">
-                        12:00
+                        12:30
                       </td>
                       <td
                         colSpan={Math.max(1, visibleDentists.length)}

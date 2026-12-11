@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import { pageMetadata } from '@/content/seo';
-import { getSite } from '@/content/site';
+import { getSite } from '@/content/site.server';
 import './globals.css';
 
 const inter = localFont({
@@ -13,7 +13,9 @@ const inter = localFont({
   fallback: ['Arial', 'sans-serif'],
 });
 
-export const metadata: Metadata = pageMetadata(getSite(), 'not_found');
+export async function generateMetadata(): Promise<Metadata> {
+  return pageMetadata(await getSite(), 'not_found');
+}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

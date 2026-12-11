@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
-import { revalidatePath } from 'next/cache';
+import { revalidateTag } from 'next/cache';
+import { siteContentTag } from '@/content/public-api';
 
 export async function POST(request: Request) {
   const secret = process.env.WEBSITE_REVALIDATION_SECRET;
@@ -10,6 +11,6 @@ export async function POST(request: Request) {
     return Response.json({ message: 'Unauthorized' }, { status: 401 });
   }
 
-  revalidatePath('/', 'layout');
+  revalidateTag(siteContentTag, 'max');
   return Response.json({ revalidated: true });
 }

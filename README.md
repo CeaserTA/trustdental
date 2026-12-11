@@ -58,7 +58,7 @@ npm.cmd run dev -- --host localhost --port 5173 --strictPort
 
 Open `http://localhost:5173/booking-requests`. The demo opens as Receptionist. Select a seeded request to link an existing patient or enter new patient details, then confirm and open the mock appointment calendar. Sign out and use the Admin demo account above to open the Website section.
 
-In demo mode, website edits update the staff mock's `GET /api/v1/public/site` response. The separate landing page continues serving its bundled content until W5. See the [API contract](docs/api-contract.md#15-staff-booking-and-website-content).
+In demo mode, website edits update the staff mock's `GET /api/v1/public/site` response. The public site uses Laravel when configured in W5. See the [API contract](docs/api-contract.md#15-staff-booking-and-website-content).
 
 The inbox opens its detail panel when a request is reviewed and includes filters for all request statuses. The dentist and insurer panels use the existing mock directories and neutral initials until approved media is uploaded. Display order is edited numerically for listings and with move buttons for FAQs.
 
@@ -76,4 +76,4 @@ This workstation uses XAMPP MariaDB on port 3307. Start the staff app with `VITE
 
 Configure `PUBLIC_WEBSITE_ORIGIN` and `TURNSTILE_SECRET_KEY` for public bookings. Use the published Turnstile test secret for local development. For on-demand revalidation set `WEBSITE_REVALIDATION_URL` in Laravel and the same `WEBSITE_REVALIDATION_SECRET` in Laravel and Next.js. The public media API serves optimized images from Laravel's public disk. The existing Laravel scheduler runs booking retention daily.
 
-W5 switches the public site to Laravel, sets the production domain and allowed origin, and verifies the live booking flow and HTTPS headers.
+For W5 public site setup, see the [website README](website/README.md). For hosting and live verification, use the [Verpex runbook](docs/deployment-verpex.md#public-website-on-verpex-w5).

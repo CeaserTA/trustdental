@@ -1,12 +1,16 @@
 import { CallLink } from '@/components/site-actions';
 import { SiteFooter, SiteHeader } from '@/components/site-shell';
 import { pageMetadata } from '@/content/seo';
-import { getSite } from '@/content/site';
+import { getSite } from '@/content/site.server';
 
-export const metadata = pageMetadata(getSite(), 'privacy', '/privacy');
+export const revalidate = 300;
 
-export default function PrivacyPage() {
-  const site = getSite();
+export async function generateMetadata() {
+  return pageMetadata(await getSite(), 'privacy', '/privacy');
+}
+
+export default async function PrivacyPage() {
+  const site = await getSite();
   const notice = site.privacy_notice;
   const sections = notice?.body?.filter(({ text }) => text.trim()) ?? [];
 

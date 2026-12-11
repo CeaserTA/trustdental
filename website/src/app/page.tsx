@@ -6,12 +6,16 @@ import {
 import { EmergencyStrip, MobileActions, SiteFooter, SiteHeader } from '@/components/site-shell';
 import { getHomeSections } from '@/content/public-details';
 import { homeStructuredData, pageMetadata } from '@/content/seo';
-import { getSite } from '@/content/site';
+import { getSite } from '@/content/site.server';
 
-export const metadata = pageMetadata(getSite(), 'home', '/');
+export const revalidate = 300;
 
-export default function HomePage() {
-  const site = getSite();
+export async function generateMetadata() {
+  return pageMetadata(await getSite(), 'home', '/');
+}
+
+export default async function HomePage() {
+  const site = await getSite();
   const sections = getHomeSections(site);
 
   return (

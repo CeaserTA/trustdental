@@ -1,11 +1,12 @@
 import { ImageResponse } from 'next/og';
 import { clinicName, initials } from '@/content/public-details';
-import { getSite } from '@/content/site';
+import { getSite } from '@/content/site.server';
 
 export const dynamic = 'force-static';
+export const revalidate = 300;
 
-export function GET() {
-  const site = getSite();
+export async function GET() {
+  const site = await getSite();
   const name = clinicName(site);
 
   return new ImageResponse(

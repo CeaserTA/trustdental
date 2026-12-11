@@ -125,3 +125,28 @@ This single cron runs:
     ├── api/index.php       # Bridge booting ~/trustdental/backend
     └── .htaccess           # HTTPS redirect, /api/* -> api/index.php, SPA fallback
 ```
+## Public website on Verpex (W5)
+
+The owner selected the Verpex Node hosting option. The public Node app runs alongside the existing Laravel and staff deployment. The current GitHub Actions workflow deploys the Laravel and staff apps. Set up and publish the website as a separate Node application in cPanel.
+
+1. Confirm the public domain, the HTTPS origin of the existing Laravel API, and the clinic details, public clinician directory, service copy, image rights, privacy notice and consent. Issue a Cloudflare Turnstile widget for the public hostname. [Cloudflare widget setup](https://developers.cloudflare.com/turnstile/get-started/widget-management/)
+2. Deploy the existing Laravel API with the W4 migration. Run `php artisan migrate --force` and `php artisan db:seed --class=WebsiteContentSeeder --force` from the production backend. The content seeder fills missing settings and preserves existing edits. Update Laravel's production environment and run `php artisan config:cache`. Keep the existing staff session and CORS configuration. PHP needs outbound HTTPS access and a trusted CA bundle for Turnstile verification.
+
+   | Laravel variable | Value |
+   | --- | --- |
+   | `PUBLIC_WEBSITE_ORIGIN` | Exact public website origin with HTTPS and no trailing slash |
+   | `TURNSTILE_SECRET_KEY` | The production widget's secret |
+   | `WEBSITE_REVALIDATION_URL` | Public HTTPS website origin followed by `/api/revalidate` |
+   | `WEBSITE_REVALIDATION_SECRET` | A strong random secret shared with Next.js |
+
+3. In cPanel, create the Node app with a supported Node.js LTS version that meets `website/package.json`, the public domain as the application URL and `app.cjs` as the startup file. Copy the contents of `website/` into the application root. Run `npm ci` and `npm run build` in the Node app environment with the settings below. Use cPanel to restart the app after the build. Ensure the app can write its Next.js cache. [Verpex Node app setup](https://kb.verpex.com/docs/how-to-setup-nodejs-app-in-cpanel)
+
+   | Next.js variable | Value |
+   | --- | --- |
+   | `SITE_URL` | Public website HTTPS origin |
+   | `PUBLIC_API_ORIGIN` | Laravel HTTPS origin without the API path |
+   | `TURNSTILE_SITE_KEY` | The production widget's public site key |
+   | `WEBSITE_REVALIDATION_SECRET` | Same secret as Laravel |
+
+4. Enable HTTPS on both origins and redirect public HTTP to HTTPS. Check the website's CSP and HSTS, the API's CORS response to the website origin and the absence of session cookies on a public submission. If fronted by a proxy, ensure the existing Laravel deployment recognizes the secure request. Configure any CDN HTML caching so it respects the site's five-minute revalidation. [Next.js CDN caching](https://nextjs.org/docs/app/guides/cdn-caching)
+5. Make a synthetic booking via the public form with the production Turnstile widget, confirm it in the staff inbox and verify its time in the calendar. Save an approved website change from staff admin and check that it appears on a fresh public request. Use staging to simulate an API outage and verify a warm site still loads. Run Lighthouse and keyboard and mobile checks on the public HTTPS domain, then complete the [local search checklist](../website/README.md#local-search-handoff).

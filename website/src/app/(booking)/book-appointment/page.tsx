@@ -4,19 +4,26 @@ import { BookingForm } from '@/booking/booking-form';
 import { bookingDates, bookingOptions, testSiteKey } from '@/booking/details';
 import { CallLink } from '@/components/site-actions';
 import { SiteHeader } from '@/components/site-shell';
+import { publicApiOrigin } from '@/content/public-api';
 import { phoneHref } from '@/content/public-details';
 import { pageMetadata } from '@/content/seo';
-import { getSite } from '@/content/site';
+import { getSite, getSiteResult } from '@/content/site.server';
 
-export const metadata = pageMetadata(getSite(), 'booking', '/book-appointment');
+export const revalidate = 300;
 
-export default function BookingPage() {
-  const site = getSite();
+export async function generateMetadata() {
+  return pageMetadata(await getSite(), 'booking', '/book-appointment');
+}
+
+export default async function BookingPage() {
+  const { site, live } = await getSiteResult();
   const { clinic } = site;
   const { services, dentists, insurance, consent } = bookingOptions(site);
   const dates = bookingDates(site.hours);
-  const mockEnabled = process.env.NODE_ENV === 'development';
-  const canBook = mockEnabled && services.length > 0 && dates.some(({ availability }) => !availability) && consent;
+  const api = publicApiOrigin();
+  const origin = api?.url.origin;
+  const siteKey = process.env.TURNSTILE_SITE_KEY?.trim() || (api?.loopback ? testSiteKey : undefined);
+  const canBook = live && origin && siteKey && services.length > 0 && dates.some(({ availability }) => !availability) && consent;
 
   return (
     <>
@@ -34,7 +41,8 @@ export default function BookingPage() {
               insurance={insurance}
               dates={dates}
               consent={consent}
-              siteKey={process.env.TURNSTILE_TEST_SITE_KEY || testSiteKey}
+              siteKey={siteKey}
+              apiOrigin={origin}
             />
           </Suspense>
         ) : (

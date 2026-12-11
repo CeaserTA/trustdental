@@ -1,12 +1,16 @@
 import { BookingReceipt } from '@/booking/receipt';
 import { SiteHeader } from '@/components/site-shell';
 import { pageMetadata } from '@/content/seo';
-import { getSite } from '@/content/site';
+import { getSite } from '@/content/site.server';
 
-export const metadata = pageMetadata(getSite(), 'booking_received', '/booking-received');
+export const revalidate = 300;
 
-export default function BookingReceivedPage() {
-  const site = getSite();
+export async function generateMetadata() {
+  return pageMetadata(await getSite(), 'booking_received', '/booking-received');
+}
+
+export default async function BookingReceivedPage() {
+  const site = await getSite();
   return (
     <>
       <SiteHeader site={site} receipt />

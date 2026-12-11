@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { BookLink, CallLink } from '@/components/site-actions';
 import { SiteFooter, SiteHeader } from '@/components/site-shell';
-import { getSite } from '@/content/site';
+import { getSite } from '@/content/site.server';
 
-export default function NotFound() {
-  const site = getSite();
+export default async function NotFound() {
+  const site = await getSite();
   return (
     <>
       <SiteHeader site={site} />

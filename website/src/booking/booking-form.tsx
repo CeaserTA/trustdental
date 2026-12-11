@@ -50,13 +50,14 @@ function Field({ name, label, optional, message, hint, className = 'lg:col-span-
   );
 }
 
-export function BookingForm({ services, dentists, insurance, dates, consent, siteKey }: {
+export function BookingForm({ services, dentists, insurance, dates, consent, siteKey, apiOrigin }: {
   services: BookingOption[];
   dentists: BookingOption[];
   insurance: BookingOption[];
   dates: DateOption[];
   consent: { text: string; version: number };
   siteKey: string;
+  apiOrigin: string;
 }) {
   const router = useRouter();
   const query = useSearchParams();
@@ -84,7 +85,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
   }, [showReceipt]);
 
   const [service, dentist, date, insuranceChoice] = watch(['service_id', 'preferred_dentist_id', 'date', 'insurance_choice']);
-  const availability = useAvailability(service, dentist, date);
+  const availability = useAvailability(apiOrigin, service, dentist, date);
   const clearTime = () => resetField('preferred_starts_at');
   const bind = (name: FormField, hasHint = false) => {
     const descriptions = [hasHint && `${name}-hint`, errors[name] && `${name}-error`].filter(Boolean);
@@ -121,7 +122,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
     };
     sending.current = true;
     try {
-      const response = await fetch(bookingRequestsPath, {
+      const response = await fetch(apiOrigin + bookingRequestsPath, {
         method: 'POST',
         credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
