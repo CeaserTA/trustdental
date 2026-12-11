@@ -1,4 +1,4 @@
-import { Phone } from 'lucide-react';
+import { ArrowUpRight, Clock, Mail, MapPin, Phone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { staffLoginHref } from '@/content/public-api';
@@ -95,8 +95,102 @@ export function SiteHeader({ site, booking = false, receipt = false }: {
 
 const footerHeading = 'text-base font-semibold text-ink';
 const footerLink = 'hover:text-primary hover:underline underline-offset-4';
+const landingFooterLink = 'rounded-control text-line-strong underline-offset-4 hover:text-on-primary hover:underline focus-visible:outline-tint-line';
+
+function LandingFooter({ site }: { site: SiteContent }) {
+  const { clinic } = site;
+  const name = clinicName(site);
+  const phone = phoneHref(clinic.phone);
+  const whatsapp = phoneHref(clinic.whatsapp)?.slice(4).replace('+', '');
+  const directions = mapLinks(clinic.map, clinic.address).directions;
+  const hours = weeklyRows(site.hours?.weekly);
+  const links = homeLinks(site);
+
+  return (
+    <footer className="home-footer border-t border-line/20 bg-ink pt-10 text-on-primary lg:pt-14">
+      <div className="site-container">
+        <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)] lg:gap-x-12">
+          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+            <div className="mb-5 inline-flex text-xl [&_a:focus-visible]:outline-tint-line [&_img]:rounded-control [&_img]:bg-surface [&_img]:p-1 lg:text-2xl">
+              <Brand site={site} />
+            </div>
+            <address className="flex min-w-0 flex-col items-start gap-3 text-sm leading-6 not-italic">
+              {clinic.address?.trim() && (
+                <span className="flex items-start gap-2.5 text-line-strong">
+                  <MapPin aria-hidden="true" className="mt-1 size-4 shrink-0 text-tint-line" />
+                  <span className="wrap-anywhere">{clinic.address}</span>
+                </span>
+              )}
+              {phone && (
+                <a href={phone} className={`inline-flex max-w-full items-start gap-2.5 tabular-nums ${landingFooterLink}`}>
+                  <Phone aria-hidden="true" className="mt-1 size-4 shrink-0 text-tint-line" />
+                  <span className="wrap-anywhere">{clinic.phone}</span>
+                </a>
+              )}
+              {clinic.email?.trim() && (
+                <a href={`mailto:${clinic.email.trim()}`} className={`inline-flex max-w-full items-start gap-2.5 ${landingFooterLink}`}>
+                  <Mail aria-hidden="true" className="mt-1 size-4 shrink-0 text-tint-line" />
+                  <span className="wrap-anywhere">{clinic.email}</span>
+                </a>
+              )}
+            </address>
+          </div>
+          <nav aria-labelledby="footer-visit" className="border-t border-line/20 pt-6 sm:border-0 sm:pt-0">
+            <h2 id="footer-visit" className="mb-3 text-base font-semibold">Plan your visit</h2>
+            <ul className="grid gap-2.5 text-sm leading-6">
+              <li>
+                <Link href={bookingPath} className={`inline-flex items-center gap-2 font-semibold ${landingFooterLink}`}>
+                  Book appointment <ArrowUpRight aria-hidden="true" className="size-4 text-tint-line" />
+                </Link>
+              </li>
+              {directions && <li><a href={directions} className={landingFooterLink}>Get directions</a></li>}
+              {whatsapp && <li><a href={`https://wa.me/${whatsapp}`} className={landingFooterLink}>WhatsApp</a></li>}
+              {links.map(({ href, label }) => <li key={href}><a href={href} className={landingFooterLink}>{label}</a></li>)}
+            </ul>
+          </nav>
+          {hours.length > 0 && (
+            <section aria-labelledby="footer-hours" className="min-w-0 self-start rounded-control border border-line/20 bg-surface/5 p-5 lg:p-6">
+              <h2 id="footer-hours" className="flex items-center gap-2.5 text-base font-semibold">
+                <Clock aria-hidden="true" className="size-4 text-tint-line" /> Opening hours
+              </h2>
+              <dl className="mt-3 divide-y divide-line/15 text-sm leading-6 text-line-strong tabular-nums">
+                {hours.map(({ day, label }) => (
+                  <div key={day} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2 last:pb-0">
+                    <dt>{day}</dt><dd className="text-on-primary">{label}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+        </div>
+        <div className="mt-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3 border-t border-line/20 pt-5 text-sm text-line-strong lg:mt-12">
+          <small className="text-sm">© {new Date().getUTCFullYear()} {name}</small>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href="/privacy" className={landingFooterLink}>Privacy notice</Link>
+            {clinic.social_links?.map(({ url, label }) => {
+              const href = httpUrl(url);
+              return href && label.trim() ? <a key={href} href={href} className={landingFooterLink}>{label}</a> : null;
+            })}
+          </div>
+        </div>
+        {Boolean(site.photo_credits?.length) && (
+          <small className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs leading-5 text-line-strong">
+            {site.photo_credits?.map(({ label, author, source_url, license, license_url }) => (
+              <span key={source_url}>
+                <a href={source_url} className={`underline ${landingFooterLink}`}>{label}</a> by {author},{' '}
+                <a href={license_url} className={`underline ${landingFooterLink}`}>{license}</a>, cropped
+              </span>
+            ))}
+          </small>
+        )}
+      </div>
+    </footer>
+  );
+}
 
 export function SiteFooter({ site, home = false }: { site: SiteContent; home?: boolean }) {
+  if (home) return <LandingFooter site={site} />;
+
   const { clinic } = site;
   const phone = phoneHref(clinic.phone);
   const whatsapp = phoneHref(clinic.whatsapp)?.slice(4).replace('+', '');
@@ -104,10 +198,8 @@ export function SiteFooter({ site, home = false }: { site: SiteContent; home?: b
   const links = homeLinks(site);
   const directions = mapLinks(clinic.map, clinic.address).directions;
   const name = clinicName(site);
-  const credits = home ? site.photo_credits ?? [] : [];
-
   return (
-    <footer className={`bg-surface py-8 text-secondary lg:pt-12 ${home ? 'home-footer' : ''}`}>
+    <footer className="bg-surface py-8 text-secondary lg:pt-12">
       <div className="site-container">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1.4fr]">
           <div className="flex flex-col items-start gap-3">
@@ -147,16 +239,6 @@ export function SiteFooter({ site, home = false }: { site: SiteContent; home?: b
                 return href && label.trim() ? <a key={href} href={href} className={footerLink}>{label}</a> : null;
               })}
             </div>
-          )}
-          {credits.length > 0 && (
-            <small className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              {credits.map(({ label, author, source_url, license, license_url }) => (
-                <span key={source_url}>
-                  <a href={source_url} className="underline underline-offset-2">{label}</a> by {author},{' '}
-                  <a href={license_url} className="underline underline-offset-2">{license}</a>, cropped
-                </span>
-              ))}
-            </small>
           )}
         </div>
       </div>
