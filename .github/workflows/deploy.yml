@@ -321,14 +321,24 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           WEBSITE_APP_ROOT: ${{ needs.verify-and-build.outputs.website_app_root }}
           NODE_BIN_DIR: ${{ vars.WEBSITE_NODE_BIN_DIR || '/opt/alt/alt-nodejs22/root/usr/bin' }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
-          ssh -i ~/.ssh/verpex_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" bash -s -- "${WEBSITE_APP_ROOT}" "${NODE_BIN_DIR}" << 'EOF'
+          ssh -i ~/.ssh/verpex_deploy -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" bash -s -- "${WEBSITE_APP_ROOT}" "${NODE_BIN_DIR}" "${TURNSTILE_SITE_KEY}" << 'EOF'
             set -e
             APP_ROOT="$1"
             NODE_BIN_DIR="$2"
+            SITE_KEY="$(printf '%s' "$3" | tr -d '[:space:]')"
             export PATH="${NODE_BIN_DIR}:${PATH}"
 
             cd "$APP_ROOT"
+            if [ -n "$SITE_KEY" ] && [ -f .env.local ]; then
+              if grep -q '^TURNSTILE_SITE_KEY=' .env.local; then
+                sed -i "s|^TURNSTILE_SITE_KEY=.*|TURNSTILE_SITE_KEY=${SITE_KEY}|" .env.local
+              else
+                printf '\nTURNSTILE_SITE_KEY=%s\n' "$SITE_KEY" >> .env.local
+              fi
+              chmod 600 .env.local
+            fi
             npm ci --omit=dev --no-audit --no-fund
             mkdir -p tmp .next/cache
             chmod -R u+w .next/cache
