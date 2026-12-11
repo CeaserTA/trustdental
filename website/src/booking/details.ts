@@ -14,6 +14,7 @@ export const serviceErrorMessage = 'The booking service is temporarily unavailab
 export const testSiteKey = '1x00000000000000000000AA';
 
 export type BookingOption = { id: number; name: string };
+export type BookingDate = { value: string; label: string; availability?: 'Closed' | 'Unavailable' };
 
 export function bookingOptions(site: SiteContent) {
   const { services, dentists, insurance } = getHomeSections(site);
@@ -50,9 +51,9 @@ export function clinicSchedule(date: string, hours: SiteContent['hours']) {
   return hours?.closed_dates?.includes(date) ? undefined : hours?.weekly?.find((entry) => entry.day === day);
 }
 
-export function bookingDates(hours: SiteContent['hours'], now = new Date()) {
+export function bookingDates(hours: SiteContent['hours'], now = new Date()): BookingDate[] {
   const { min, max } = dateLimits(now);
-  const options = [];
+  const options: BookingDate[] = [];
   for (let date = min; date <= max; date = shiftDate(date, 1)) {
     const schedule = clinicSchedule(date, hours);
     const closed = schedule?.closed || hours?.closed_dates?.includes(date);

@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { type FieldErrors, type Resolver, useForm } from 'react-hook-form';
-import { bookingRequestsPath, type BookingOption, receivedPath, returningOptions, serviceErrorMessage, slotLabel } from './details';
+import { type FieldErrors, type Resolver, useController, useForm } from 'react-hook-form';
+import { BookingDatePicker } from './booking-date-picker';
+import { bookingRequestsPath, type BookingDate, type BookingOption, receivedPath, returningOptions, serviceErrorMessage, slotLabel } from './details';
 import {
   bookingFormSchema, type BookingError, type BookingFormValues, type BookingReceipt,
   type BookingRequest,
@@ -15,8 +16,6 @@ import { useAvailability } from './use-availability';
 
 type FormField = keyof BookingFormValues;
 type FormOutput = ReturnType<typeof bookingFormSchema.parse>;
-type DateOption = { value: string; label: string; availability?: string };
-
 const control = 'booking-control w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-base text-ink aria-invalid:border-error';
 const controlLabel = 'text-sm font-medium';
 
@@ -54,7 +53,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
   services: BookingOption[];
   dentists: BookingOption[];
   insurance: BookingOption[];
-  dates: DateOption[];
+  dates: BookingDate[];
   consent: { text: string; version: number };
   siteKey: string;
   apiOrigin: string;
@@ -69,7 +68,7 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
   const sending = useRef(false);
   const selectedService = query.get('service_id') ?? '';
   const preselected = services.some(({ id }) => String(id) === selectedService) ? selectedService : '';
-  const { register, watch, resetField, setError, handleSubmit, formState: { errors, isSubmitting } } =
+  const { control: formControl, register, watch, resetField, setError, handleSubmit, formState: { errors, isSubmitting } } =
     useForm<BookingFormValues, unknown, FormOutput>({
       resolver: resolveForm,
       defaultValues: {
@@ -78,14 +77,15 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
         insurance_other: '', reason: '', consent_given: false, website: '',
       },
     });
+  const { field: dateField } = useController({ name: 'date', control: formControl });
 
   useEffect(() => {
     loadedAt.current ||= new Date().toISOString();
     showReceipt(null);
   }, [showReceipt]);
 
-  const [service, dentist, date, insuranceChoice] = watch(['service_id', 'preferred_dentist_id', 'date', 'insurance_choice']);
-  const availability = useAvailability(apiOrigin, service, dentist, date);
+  const [service, dentist, insuranceChoice] = watch(['service_id', 'preferred_dentist_id', 'insurance_choice']);
+  const availability = useAvailability(apiOrigin, service, dentist, dateField.value);
   const clearTime = () => resetField('preferred_starts_at');
   const bind = (name: FormField, hasHint = false) => {
     const descriptions = [hasHint && `${name}-hint`, errors[name] && `${name}-error`].filter(Boolean);
@@ -170,61 +170,57 @@ export function BookingForm({ services, dentists, insurance, dates, consent, sit
       onSubmit={handleSubmit(submit, () => setSubmitMessage('Check the highlighted fields and try again.'))}
       className="card grid gap-4 p-4 md:grid-cols-2 lg:grid-cols-6 lg:gap-x-6 lg:p-6"
     >
-      <Field name="service_id" label="Service" message={errors.service_id?.message}>
+      <Field name="service_id" label="Service" message={errors.service_id?.message} className="lg:col-span-3">
         <select {...register('service_id', { onChange: clearTime })} {...bind('service_id')} required className={control}>
           <option value="">Choose a service</option>
           {services.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
       </Field>
-      <Field name="preferred_dentist_id" label="Dentist" optional message={errors.preferred_dentist_id?.message}>
+      <Field name="preferred_dentist_id" label="Dentist" optional message={errors.preferred_dentist_id?.message} className="lg:col-span-3">
         <select {...register('preferred_dentist_id', { onChange: clearTime })} {...bind('preferred_dentist_id')} className={control}>
           <option value="">Any dentist</option>
           {dentists.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
       </Field>
-      <Field name="date" label="Preferred date" message={errors.date?.message}>
-        <select {...register('date', { onChange: clearTime })} {...bind('date')} required className={control}>
-          <option value="">Choose a date</option>
-          {dates.map(({ value, label, availability }) => (
-            <option key={value} value={value} disabled={Boolean(availability)}>{label}{availability ? ` · ${availability}` : ''}</option>
-          ))}
-        </select>
-      </Field>
-      <fieldset aria-describedby="time-status time-error" className="min-w-0 md:col-span-full">
-        <legend className={`mb-1 ${controlLabel}`}>Preferred time</legend>
-        <div id="time-status" aria-live="polite" className="text-sm text-secondary">
-          {!availability.ready && <p>Choose a service and date to see times.</p>}
-          {availability.loading && <p>Finding available times…</p>}
-          {availability.error && <p>{availability.error}</p>}
-          {availability.ready && !availability.loading && !availability.error && !availability.slots.length && (
-            <p>No times are available on this date. Choose another date.</p>
-          )}
-        </div>
-        {availability.error && (
-          <button type="button" className="action action-secondary mt-2" onClick={availability.retry}>Try again</button>
-        )}
-        {availability.slots.length > 0 && (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-9">
-            {availability.slots.map((slot) => (
-              <label key={slot} className="relative cursor-pointer">
-                <input
-                  {...register('preferred_starts_at')}
-                  type="radio"
-                  value={slot}
-                  required
-                  className="peer sr-only"
-                  aria-invalid={Boolean(errors.preferred_starts_at) || undefined}
-                  aria-describedby={errors.preferred_starts_at ? 'time-error' : undefined}
-                />
-                <span className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-1 text-sm font-medium tabular-nums hover:bg-subtle peer-checked:border-primary peer-checked:bg-primary peer-checked:text-on-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
-                  {slotLabel(slot)}
-                </span>
-              </label>
-            ))}
+      <div className="col-span-full grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <BookingDatePicker dates={dates} selected={dateField.value} fieldRef={dateField.ref} onBlur={dateField.onBlur}
+          onChange={(value) => { dateField.onChange(value); clearTime(); }} error={errors.date?.message} />
+        <fieldset aria-describedby={errors.preferred_starts_at ? 'time-status time-error' : 'time-status'} className="min-w-0">
+          <legend className={`mb-2 ${controlLabel}`}>Preferred time</legend>
+          <div id="time-status" aria-live="polite" className="text-sm text-secondary">
+            {!availability.ready && <p>Choose a service and date to see times.</p>}
+            {availability.loading && <p>Finding available times…</p>}
+            {availability.error && <p>{availability.error}</p>}
+            {availability.ready && !availability.loading && !availability.error && !availability.slots.length && (
+              <p>No times are available on this date. Choose another date.</p>
+            )}
           </div>
-        )}
-        {errors.preferred_starts_at && <p id="time-error" className="mt-1 text-sm text-error-ink">{errors.preferred_starts_at.message}</p>}
-      </fieldset>
+          {availability.error && (
+            <button type="button" className="action action-secondary mt-2" onClick={availability.retry}>Try again</button>
+          )}
+          {availability.slots.length > 0 && (
+            <div className="grid grid-cols-3 gap-2 min-[26rem]:grid-cols-4">
+              {availability.slots.map((slot) => (
+                <label key={slot} className="relative cursor-pointer">
+                  <input
+                    {...register('preferred_starts_at')}
+                    type="radio"
+                    value={slot}
+                    required
+                    className="peer sr-only"
+                    aria-invalid={Boolean(errors.preferred_starts_at) || undefined}
+                    aria-describedby={errors.preferred_starts_at ? 'time-error' : undefined}
+                  />
+                  <span className="flex min-h-12 items-center justify-center rounded-control border border-line-strong px-1 text-sm font-medium tabular-nums hover:bg-subtle peer-checked:border-primary peer-checked:bg-primary peer-checked:text-on-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+                    {slotLabel(slot)}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          {errors.preferred_starts_at && <p id="time-error" className="mt-1 text-sm text-error-ink">{errors.preferred_starts_at.message}</p>}
+        </fieldset>
+      </div>
       <Field name="full_name" label="Full name" message={errors.full_name?.message}>
         <input {...register('full_name')} {...bind('full_name')} required autoComplete="name" maxLength={120} className={control} />
       </Field>

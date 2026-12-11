@@ -44,7 +44,7 @@ Compared the production Home page with the W0 design at 1440px, 768px, 390px and
 - The three seeded insurers appear as a centered static group of text tiles. The hours table keeps its labels on phones. The location provides directions to the seeded address and shows a map when coordinates are configured.
 - The phone layout includes the final call to action, footer hours and copyright. The sticky booking label uses 14px text below 400px to fit on one line.
 
-The W2 booking review used the mobile form and receipt references. The native date select disables closures, the three-column time grid shows free times, consent starts unchecked, and the security area uses the Turnstile widget. The receipt keeps the centered reference card and stacked phone actions.
+The booking calendar disables weekly closure days, one-off closures and dates outside the booking window. Choosing a day loads available Kampala times and clears any previously selected time. Consent starts unchecked, and the security area uses the Turnstile widget. The receipt keeps the centered reference card and stacked phone actions.
 
 ## Local search handoff
 
