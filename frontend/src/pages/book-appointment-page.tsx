@@ -1,15 +1,23 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { AppointmentForm } from "@/components/appointments/appointment-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { parseAppointmentDate } from "@/lib/appointment-utils";
 
 export function BookAppointmentPage() {
   const { state } = useLocation();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const fromDashboard = state?.fromDashboard === true;
-  const returnPath = fromDashboard ? "/" : "/appointments";
+  const defaultDate = parseAppointmentDate(params.get("date"));
+  const calendarParams = new URLSearchParams();
+  const view = params.get("view");
+  if (defaultDate) calendarParams.set("date", defaultDate);
+  if (view) calendarParams.set("view", view);
+  const appointmentsPath = calendarParams.size > 0 ? `/appointments?${calendarParams}` : "/appointments";
+  const returnPath = fromDashboard ? "/" : appointmentsPath;
   const returnLabel = fromDashboard ? "Back to dashboard" : "Back to appointments";
   const returnToSource = () => navigate(returnPath, { replace: true });
 
@@ -29,7 +37,7 @@ export function BookAppointmentPage() {
       />
       <Card>
         <CardContent>
-          <AppointmentForm onCancel={returnToSource} onSaved={returnToSource} />
+          <AppointmentForm defaultDate={defaultDate} onCancel={returnToSource} onSaved={returnToSource} />
         </CardContent>
       </Card>
     </div>

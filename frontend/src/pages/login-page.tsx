@@ -71,12 +71,7 @@ export function LoginPage() {
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-primary text-on-primary">
               <span className="font-title text-body-semibold tracking-tight">TD</span>
             </div>
-            <div className="flex flex-col">
-              <span className="font-title text-card-title text-text-primary">Trust Dental</span>
-              <span className="font-caption text-caption text-text-secondary">
-                Kampala Clinic Records System
-              </span>
-            </div>
+            <span className="font-title text-card-title text-text-primary">Trust Dental</span>
           </div>
           <div className="border-t border-border pt-md">
             <h1 className="font-title text-page-title text-text-primary">Sign in</h1>

@@ -1,6 +1,13 @@
 import { z } from "zod";
 import type { Appointment, AppointmentStatus } from "@/api/types";
 
+const isoDateSchema = z.string().date();
+
+export function parseAppointmentDate(value: string | null): string | undefined {
+  const result = isoDateSchema.safeParse(value);
+  return result.success ? result.data : undefined;
+}
+
 export const appointmentFormSchema = z.object({
   patient_id: z.number({ invalid_type_error: "Select a patient." }).min(1, "Select a patient."),
   dentist_id: z.number({ invalid_type_error: "Select a dentist." }).min(1, "Select a dentist."),

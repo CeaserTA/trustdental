@@ -19,6 +19,7 @@ import { getPlainErrorMessage } from "@/lib/api-errors";
 import {
   APPOINTMENT_STATUS_LABELS,
   getMondayOfWeek,
+  parseAppointmentDate,
   toIsoDate,
 } from "@/lib/appointment-utils";
 import { formatDate, formatTime, formatClinicDayLabel, getClinicTodayIso } from "@/lib/formatters";
@@ -80,11 +81,21 @@ export function AppointmentsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [params] = useSearchParams();
-  const initialDate = params.get("date") ?? "";
+  const [params, setParams] = useSearchParams();
+  const requestedView = params.get("view");
+  const defaultView = user?.role === "dentist" ? "queue" : "week";
+  const view: ViewMode =
+    requestedView === "week" || requestedView === "day" || requestedView === "list" || requestedView === "queue"
+      ? requestedView
+      : defaultView;
+  const anchorDate = parseAppointmentDate(params.get("date")) ?? CLINIC_TODAY;
+  const bookingPath = `/appointments/new?${new URLSearchParams({ date: anchorDate, view })}`;
 
-  const [view, setView] = React.useState<ViewMode>(user?.role === "dentist" ? "queue" : "week");
-  const [anchorDate, setAnchorDate] = React.useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDate) && Number.isFinite(Date.parse(initialDate)) ? initialDate : CLINIC_TODAY);
+  const updateCalendarParam = (name: "date" | "view", value: string) => {
+    const nextParams = new URLSearchParams(params);
+    nextParams.set(name, value);
+    setParams(nextParams, { replace: true });
+  };
   const [dentistFilter, setDentistFilter] = React.useState<string>(
     user?.role === "dentist" ? String(user.id) : "all"
   );
@@ -92,7 +103,6 @@ export function AppointmentsPage() {
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [search, setSearch] = React.useState("");
 
-  const [bookingOpen, setBookingOpen] = React.useState(false);
   const [editingAppointment, setEditingAppointment] = React.useState<Appointment | null>(null);
   const [selectedAppointment, setSelectedAppointment] = React.useState<Appointment | null>(null);
 
@@ -172,7 +182,7 @@ export function AppointmentsPage() {
   const shiftDate = (days: number) => {
     const d = new Date(`${anchorDate}T12:00:00+03:00`);
     d.setDate(d.getDate() + days);
-    setAnchorDate(toIsoDate(d));
+    updateCalendarParam("date", toIsoDate(d));
   };
 
   const canModifyAppt = (appt: Appointment) =>
@@ -314,7 +324,7 @@ export function AppointmentsPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setView(item.id)}
+                  onClick={() => updateCalendarParam("view", item.id)}
                   className={cn(
                     "inline-flex h-10 items-center gap-xs px-md font-label text-label-sm transition-colors duration-state-change",
                     idx > 0 && "border-l border-border",
@@ -344,7 +354,7 @@ export function AppointmentsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAnchorDate(CLINIC_TODAY)}
+                  onClick={() => updateCalendarParam("date", CLINIC_TODAY)}
                   className="inline-flex h-10 items-center justify-center border-r border-border px-lg font-label text-label-lg text-text-primary hover:bg-surface-subtle"
                 >
                   Today
@@ -383,16 +393,11 @@ export function AppointmentsPage() {
         </div>
 
         {canCreate ? (
-          <Button
-            variant="primary"
-            onClick={() => {
-              setEditingAppointment(null);
-              setBookingOpen(true);
-            }}
-            className="shrink-0"
-          >
-            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            <span>Book appointment</span>
+          <Button variant="primary" className="shrink-0" asChild>
+            <Link to={bookingPath}>
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>Book appointment</span>
+            </Link>
           </Button>
         ) : null}
       </div>
@@ -700,9 +705,11 @@ export function AppointmentsPage() {
           emptyDescription="Try changing the date range, dentist, or status filter, or book a new appointment."
           emptyAction={
             canCreate ? (
-              <Button variant="primary" onClick={() => setBookingOpen(true)}>
-                <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Book appointment</span>
+              <Button variant="primary" asChild>
+                <Link to={bookingPath}>
+                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Book appointment</span>
+                </Link>
               </Button>
             ) : undefined
           }
@@ -829,22 +836,17 @@ export function AppointmentsPage() {
 
       {/* Modals */}
       <AppointmentFormModal
-        open={bookingOpen}
+        open={Boolean(editingAppointment)}
         onOpenChange={(open) => {
-          setBookingOpen(open);
           if (!open) setEditingAppointment(null);
         }}
         appointment={editingAppointment}
-        defaultDate={anchorDate}
       />
 
       <AppointmentDetailModal
         appointment={selectedAppointment}
         onClose={() => setSelectedAppointment(null)}
-        onReschedule={(appt) => {
-          setEditingAppointment(appt);
-          setBookingOpen(true);
-        }}
+        onReschedule={setEditingAppointment}
       />
     </div>
   );
