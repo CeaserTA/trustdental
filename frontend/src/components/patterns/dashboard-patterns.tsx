@@ -11,18 +11,29 @@ export interface StatCardProps {
   value: string | number;
   context?: string;
   className?: string;
+  compact?: boolean;
 }
 
-export function StatCard({ label, value, context, className }: StatCardProps) {
+export function StatCard({ label, value, context, className, compact = false }: StatCardProps) {
   return (
     <article
       className={cn(
-        "flex h-full flex-col gap-xs rounded border border-border bg-surface p-xl",
+        "flex h-full flex-col gap-xs rounded border border-border bg-surface",
+        compact ? "p-md" : "p-xl",
         className
       )}
     >
-      <span className="font-label text-label-lg text-text-secondary">{label}</span>
-      <span className="font-metric text-metric-value tabular-nums text-text-primary">{value}</span>
+      <span className={cn("font-label text-text-secondary", compact ? "text-label-sm" : "text-label-lg")}>
+        {label}
+      </span>
+      <span
+        className={cn(
+          "font-metric tabular-nums text-text-primary",
+          compact ? "break-words text-xl font-semibold leading-6" : "text-metric-value"
+        )}
+      >
+        {value}
+      </span>
       {context ? (
         <span className="font-caption text-caption text-text-muted">{context}</span>
       ) : null}
@@ -59,14 +70,14 @@ export function QuickActionsGrid({
       className={cn("flex flex-col gap-md rounded border border-border bg-surface p-xl", className)}
     >
       <h3 className="font-title text-card-title text-text-primary">{title}</h3>
-      <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-sm">
         {actions.map((action) => (
           <button
             key={action.id}
             type="button"
             onClick={action.onClick}
             className={cn(
-              "inline-flex h-10 w-full items-center justify-start gap-sm rounded px-md font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+              "inline-flex min-h-10 w-full items-center justify-start gap-sm rounded px-md py-sm text-left font-label text-label-lg transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
               action.primary
                 ? "bg-primary text-on-primary hover:bg-primary-hover"
                 : "border border-border bg-surface text-text-primary hover:bg-surface-subtle"
@@ -78,7 +89,7 @@ export function QuickActionsGrid({
             >
               {action.icon}
             </span>
-            <span className="truncate">{action.label}</span>
+            <span className="min-w-0 break-words">{action.label}</span>
           </button>
         ))}
       </div>

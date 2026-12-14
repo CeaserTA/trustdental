@@ -35,6 +35,7 @@ import {
   getClinicTodayIso,
 } from "@/lib/formatters";
 import { can, ROLE_LABELS } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 import {
   QuickActionsGrid,
   StatCard,
@@ -293,13 +294,27 @@ export function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-xl">
-      {showBookingCount && (
-        <Link to="/booking-requests" className="w-full rounded hover:underline sm:max-w-xs">
-          <StatCard label="New booking requests" value={bookings.data?.counts.new ?? "—"} context="Review website appointment requests" />
-        </Link>
-      )}
-      {/* Row of 4 white bordered stat cards (role-specific) */}
-      <section aria-label="Today's summary" className="grid grid-cols-1 gap-lg sm:grid-cols-2 lg:grid-cols-4">
+      <section
+        aria-label="Today's summary"
+        className={cn(
+          "grid grid-cols-1 sm:grid-cols-2",
+          showBookingCount ? "gap-md lg:grid-cols-5" : "gap-lg lg:grid-cols-4"
+        )}
+      >
+        {showBookingCount && (
+          <Link
+            to="/booking-requests"
+            aria-label="New booking requests"
+            className="min-w-0 rounded hover:underline"
+          >
+            <StatCard
+              compact
+              label="New booking requests"
+              value={bookings.data?.counts.new ?? "—"}
+              context="Review website appointment requests"
+            />
+          </Link>
+        )}
         {role === "accountant" ? (
           <>
             <StatCard
@@ -352,21 +367,25 @@ export function DashboardPage() {
         ) : role === "admin" ? (
           <>
             <StatCard
+              compact={showBookingCount}
               label="Today's appointments"
               value={todayAppts.length}
               context={`${checkedInCount} checked in`}
             />
             <StatCard
+              compact={showBookingCount}
               label="Today's revenue"
               value={formatUGX(todayRevenue)}
               context="Whole UGX collected today"
             />
             <StatCard
+              compact={showBookingCount}
               label="Outstanding balances"
               value={formatUGX(totalOutstanding)}
               context={`${openInvoices.length} unpaid invoices`}
             />
             <StatCard
+              compact={showBookingCount}
               label="Registered patients"
               value={patients.length}
               context="Active clinic records"
@@ -375,21 +394,25 @@ export function DashboardPage() {
         ) : (
           <>
             <StatCard
+              compact={showBookingCount}
               label="Today's appointments"
               value={todayAppts.length}
               context={todayFullLabel}
             />
             <StatCard
+              compact={showBookingCount}
               label="Checked in"
               value={checkedInCount}
               context="Ready for dentist"
             />
             <StatCard
+              compact={showBookingCount}
               label="Awaiting payment"
               value={openInvoices.length}
               context={formatUGX(totalOutstanding)}
             />
             <StatCard
+              compact={showBookingCount}
               label="Registered patients"
               value={patients.length}
               context="Active clinic directory"

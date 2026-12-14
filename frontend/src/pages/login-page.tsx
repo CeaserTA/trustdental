@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, Eye, EyeOff, LogIn, UserCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, Eye, EyeOff, LogIn, UserCheck } from "lucide-react";
 import { hasAnyMockedModule } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
@@ -11,6 +11,9 @@ import { DEMO_PASSWORD } from "@/mocks/db";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+
+const publicWebsiteUrl = import.meta.env.VITE_PUBLIC_SITE_URL?.trim()
+  || (import.meta.env.DEV ? "http://localhost:3000" : "https://trustdental.dsmpride.com");
 
 const DEMO_ACCOUNTS = [
   { role: "Admin", name: "Kigozi David", email: "admin@trustdental.ug" },
@@ -56,6 +59,13 @@ export function LoginPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-background px-lg py-2xl">
       <div className="w-full max-w-md rounded border border-border bg-surface p-2xl">
+        <a
+          href={publicWebsiteUrl}
+          className="mb-lg inline-flex items-center gap-sm rounded-sm font-label text-label-lg text-primary hover:text-primary-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          Back to website
+        </a>
         <header className="mb-xl flex flex-col gap-sm">
           <div className="flex items-center gap-md">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-primary text-on-primary">
