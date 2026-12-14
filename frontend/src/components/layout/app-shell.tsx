@@ -1,5 +1,5 @@
 import * as React from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -64,6 +64,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/patients": "Patients",
   "/patients/new": "Register patient",
   "/appointments": "Appointments",
+  "/appointments/new": "Book appointment",
   "/booking-requests": "Booking requests",
   "/website": "Website",
   "/billing": "Billing",
@@ -94,11 +95,16 @@ export function AppShell() {
   );
 
   const websiteSection = websiteSections.find(([key]) => location.pathname === `/website/${key}`);
-  const pageTitle = websiteSection ? `Website · ${websiteSection[1]}` : location.pathname.startsWith("/patients/")
-    ? "Patient record"
-    : location.pathname.startsWith("/billing/invoices/")
-      ? "Billing"
-      : ROUTE_TITLES[location.pathname] ?? "Trust Dental";
+  let pageTitle = ROUTE_TITLES[location.pathname] ?? "Trust Dental";
+  if (websiteSection) {
+    pageTitle = `Website · ${websiteSection[1]}`;
+  } else if (matchPath("/patients/:id/visits/new", location.pathname)) {
+    pageTitle = "Record clinical visit";
+  } else if (matchPath("/patients/:id", location.pathname) && !ROUTE_TITLES[location.pathname]) {
+    pageTitle = "Patient record";
+  } else if (location.pathname.startsWith("/billing/invoices/")) {
+    pageTitle = "Billing";
+  }
 
   const newRequests = useQuery({
     queryKey: newBookingCountKey,

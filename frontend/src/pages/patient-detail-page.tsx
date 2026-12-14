@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -56,12 +56,12 @@ function appointmentStatusLabel(status: string): string {
 
 export function PatientDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const patientId = Number(id);
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const [activeTab, setActiveTab] = React.useState("overview");
   const [editPatientOpen, setEditPatientOpen] = React.useState(false);
   const [contactModalOpen, setContactModalOpen] = React.useState(false);
   const [editingContact, setEditingContact] = React.useState<EmergencyContact | null>(null);
@@ -69,7 +69,6 @@ export function PatientDetailPage() {
   const [bookApptOpen, setBookApptOpen] = React.useState(false);
   const [editingAppt, setEditingAppt] = React.useState<Appointment | null>(null);
   const [selectedAppt, setSelectedAppt] = React.useState<Appointment | null>(null);
-  const [newVisitSignal, setNewVisitSignal] = React.useState(0);
 
   const canEditPatient = can(user?.role, "patients.edit");
   const canViewClinical = can(user?.role, "clinical.history.view");
@@ -80,6 +79,20 @@ export function PatientDetailPage() {
   const canUploadDocumentFile = can(user?.role, "files.upload_document");
   const canDeleteFile = can(user?.role, "files.delete");
   const canTakePayment = can(user?.role, "billing.take_payment");
+
+  const requestedTab = searchParams.get("tab") ?? "overview";
+  const visibleTabs = ["overview", "appointments", "billing", "messages"];
+  if (canViewClinical) visibleTabs.push("medical", "plans", "visits", "files");
+  const activeTab = visibleTabs.includes(requestedTab) ? requestedTab : "overview";
+  const setActiveTab = (tab: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (tab === "overview") {
+      params.delete("tab");
+    } else {
+      params.set("tab", tab);
+    }
+    setSearchParams(params, { replace: true });
+  };
 
   const patientQuery = useQuery({
     queryKey: ["patients", patientId],
@@ -206,15 +219,11 @@ export function PatientDetailPage() {
                 </Button>
               ) : null}
               {canCreateVisit ? (
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setActiveTab("visits");
-                    setNewVisitSignal((n) => n + 1);
-                  }}
-                >
-                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>New visit</span>
+                <Button variant="primary" asChild>
+                  <Link to={`/patients/${patient.id}/visits/new`}>
+                    <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>New visit</span>
+                  </Link>
                 </Button>
               ) : null}
             </div>
@@ -633,9 +642,7 @@ export function PatientDetailPage() {
         {activeTab === "visits" && canViewClinical ? (
           <PatientVisitsTab
             patientId={patient.id}
-            upcomingAppointments={patient.upcoming_appointments}
             canEdit={canCreateVisit}
-            openCreateSignal={newVisitSignal}
           />
         ) : null}
 

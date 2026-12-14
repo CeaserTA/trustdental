@@ -10,11 +10,13 @@ import { ForgotPasswordPage } from "@/pages/forgot-password-page";
 import { LoginPage } from "@/pages/login-page";
 import { AccessDeniedPage } from "@/pages/access-denied-page";
 import { AppointmentsPage } from "@/pages/appointments-page";
+import { BookAppointmentPage } from "@/pages/book-appointment-page";
 import { BillingPage } from "@/pages/billing-page";
 import { InvoiceDetailPage } from "@/pages/invoice-detail-page";
 import { PatientDetailPage } from "@/pages/patient-detail-page";
 import { PatientRegisterPage } from "@/pages/patient-register-page";
 import { PatientsPage } from "@/pages/patients-page";
+import { RecordVisitPage } from "@/pages/record-visit-page";
 import { ReportsPage } from "@/pages/reports-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { SettingsPage } from "@/pages/settings-page";
@@ -118,10 +120,26 @@ export function App() {
                   }
                 />
                 <Route
+                  path="/patients/:id/visits/new"
+                  element={
+                    <RequirePermission action="clinical.records.edit">
+                      <RecordVisitPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
                   path="/appointments"
                   element={
                     <RequirePermission action="appointments.view">
                       <AppointmentsPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/appointments/new"
+                  element={
+                    <RequirePermission action="appointments.create">
+                      <BookAppointmentPage />
                     </RequirePermission>
                   }
                 />

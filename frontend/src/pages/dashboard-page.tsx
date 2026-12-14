@@ -43,7 +43,6 @@ import {
   type QuickActionItem,
 } from "@/components/patterns/dashboard-patterns";
 import { appointmentStatusVariant } from "@/components/appointments/appointment-detail-modal";
-import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -61,7 +60,6 @@ export function DashboardPage() {
   const todayShortLabel = formatClinicDayLabel(CLINIC_TODAY, true);
   const tomorrowShortLabel = formatClinicDayLabel(CLINIC_TOMORROW, true);
 
-  const [bookOpen, setBookOpen] = React.useState(false);
   const [copiedInviteId, setCopiedInviteId] = React.useState<number | null>(null);
 
   const role = user?.role ?? "receptionist";
@@ -185,7 +183,7 @@ export function DashboardPage() {
           id: "book",
           label: "Book appointment",
           icon: <CalendarPlus className="h-4 w-4" strokeWidth={1.75} />,
-          onClick: () => setBookOpen(true),
+          onClick: () => navigate("/appointments/new", { state: { fromDashboard: true } }),
         },
         {
           id: "reports",
@@ -275,7 +273,7 @@ export function DashboardPage() {
         id: "book",
         label: "Book appointment",
         icon: <CalendarPlus className="h-4 w-4" strokeWidth={1.75} />,
-        onClick: () => setBookOpen(true),
+        onClick: () => navigate("/appointments/new", { state: { fromDashboard: true } }),
       },
       {
         id: "pay",
@@ -632,7 +630,6 @@ export function DashboardPage() {
         </aside>
       </section>
 
-      <AppointmentFormModal open={bookOpen} onOpenChange={setBookOpen} />
     </div>
   );
 }
