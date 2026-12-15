@@ -339,9 +339,10 @@ jobs:
               fi
               chmod 600 .env.local
             fi
-            npm ci --omit=dev --no-audit --no-fund
-            mkdir -p tmp .next/cache
+            npm ci --omit=dev --omit=optional --no-audit --no-fund
+            mkdir -p tmp .next/cache/images
             chmod -R u+w .next/cache
+            pkill -f "lsnode:${APP_ROOT}" || true
             touch tmp/restart.txt
           EOF
 

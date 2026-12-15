@@ -31,6 +31,7 @@ const config = {
   experimental: { agentUpgrade: false },
   poweredByHeader: false,
   images: {
+    unoptimized: true,
     remotePatterns: api ? [new URL('/api/v1/public/media/*', api.url)] : [],
     maximumRedirects: 0,
     dangerouslyAllowLocalIP: api?.loopback ?? false,
