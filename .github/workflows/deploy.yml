@@ -183,9 +183,22 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          echo "$SSH_PRIVATE_KEY" > ~/.ssh/verpex_deploy
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/verpex_deploy
           chmod 600 ~/.ssh/verpex_deploy
-          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          CLEAN_HOST="$(printf '%s' "$SSH_HOST" | tr -d '[:space:]')"
+          CLEAN_PORT="$(printf '%s' "${SSH_PORT:-22}" | tr -d '[:space:]')"
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 15 -p "${CLEAN_PORT:-22}" -H "$CLEAN_HOST" >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then
+              break
+            fi
+            echo "ssh-keyscan attempt ${attempt} failed; retrying in 5s..."
+            sleep 5
+          done
+          if [ ! -s ~/.ssh/known_hosts ]; then
+            echo "ssh-keyscan could not pre-fetch host key; enabling StrictHostKeyChecking=accept-new"
+            printf 'Host *\n  StrictHostKeyChecking accept-new\n' > ~/.ssh/config
+            chmod 600 ~/.ssh/config
+          fi
 
       - name: Pre-deploy backup & maintenance mode
         env:
@@ -293,9 +306,22 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          echo "$SSH_PRIVATE_KEY" > ~/.ssh/verpex_deploy
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/verpex_deploy
           chmod 600 ~/.ssh/verpex_deploy
-          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          CLEAN_HOST="$(printf '%s' "$SSH_HOST" | tr -d '[:space:]')"
+          CLEAN_PORT="$(printf '%s' "${SSH_PORT:-22}" | tr -d '[:space:]')"
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 15 -p "${CLEAN_PORT:-22}" -H "$CLEAN_HOST" >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then
+              break
+            fi
+            echo "ssh-keyscan attempt ${attempt} failed; retrying in 5s..."
+            sleep 5
+          done
+          if [ ! -s ~/.ssh/known_hosts ]; then
+            echo "ssh-keyscan could not pre-fetch host key; enabling StrictHostKeyChecking=accept-new"
+            printf 'Host *\n  StrictHostKeyChecking accept-new\n' > ~/.ssh/config
+            chmod 600 ~/.ssh/config
+          fi
 
       - name: Sync Next.js public website to Verpex Node app root
         env:
