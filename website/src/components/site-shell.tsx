@@ -27,19 +27,23 @@ export function EmergencyStrip({ site }: { site: SiteContent }) {
   );
 }
 
-function Brand({ site }: { site: SiteContent }) {
+function Brand({ site, large = false }: { site: SiteContent; large?: boolean }) {
   const name = clinicName(site);
   const logoSrc = site.clinic.logo_url || '/images/trust-dental-logo.png';
   return (
-    <Link href="/" className="flex min-w-0 items-center gap-2 rounded-control font-semibold tracking-[-0.1px] lg:gap-3">
+    <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-control font-semibold tracking-[-0.1px] lg:gap-3">
       <Image
         src={logoSrc}
         alt={site.clinic.logo_alt?.trim() === name ? '' : site.clinic.logo_alt?.trim() || ''}
-        width={40}
-        height={40}
-        className="size-9 shrink-0 rounded-full object-contain lg:size-10"
+        width={64}
+        height={64}
+        className={
+          large
+            ? 'size-14 shrink-0 rounded-full bg-surface p-0.5 object-contain shadow-xs lg:size-16'
+            : 'size-12 shrink-0 rounded-full object-contain lg:size-14'
+        }
       />
-      <span>{name}</span>
+      <span className="text-lg lg:text-xl">{name}</span>
     </Link>
   );
 }
@@ -90,7 +94,7 @@ export function SiteHeader({ site, booking = false, receipt = false }: {
 
 const footerHeading = 'text-base font-semibold text-ink';
 const footerLink = 'hover:text-primary hover:underline underline-offset-4';
-const landingFooterLink = 'rounded-control text-line-strong underline-offset-4 hover:text-on-primary hover:underline focus-visible:outline-tint-line';
+const landingFooterLink = 'rounded-control text-[#d8eedb] underline-offset-4 hover:text-on-primary hover:underline focus-visible:outline-tint-line';
 
 function LandingFooter({ site }: { site: SiteContent }) {
   const { clinic } = site;
@@ -102,16 +106,16 @@ function LandingFooter({ site }: { site: SiteContent }) {
   const links = homeLinks(site);
 
   return (
-    <footer className="home-footer border-t border-line/20 bg-ink pt-10 text-on-primary lg:pt-14">
+    <footer className="home-footer border-t-2 border-t-accent bg-[#103819] pt-10 text-on-primary lg:pt-14">
       <div className="site-container">
         <div className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.8fr)_minmax(0,1fr)] lg:gap-x-12">
           <div className="min-w-0 sm:col-span-2 lg:col-span-1">
-            <div className="mb-5 inline-flex text-xl [&_a:focus-visible]:outline-tint-line [&_img]:rounded-control [&_img]:bg-surface [&_img]:p-1 lg:text-2xl">
-              <Brand site={site} />
+            <div className="mb-5 inline-flex text-xl [&_a:focus-visible]:outline-tint-line lg:text-2xl">
+              <Brand site={site} large />
             </div>
             <address className="flex min-w-0 flex-col items-start gap-3 text-sm leading-6 not-italic">
               {clinic.address?.trim() && (
-                <span className="flex items-start gap-2.5 text-line-strong">
+                <span className="flex items-start gap-2.5 text-[#d8eedb]">
                   <MapPin aria-hidden="true" className="mt-1 size-4 shrink-0 text-tint-line" />
                   <span className="wrap-anywhere">{clinic.address}</span>
                 </span>
@@ -130,7 +134,7 @@ function LandingFooter({ site }: { site: SiteContent }) {
               )}
             </address>
           </div>
-          <nav aria-labelledby="footer-visit" className="border-t border-line/20 pt-6 sm:border-0 sm:pt-0">
+          <nav aria-labelledby="footer-visit" className="border-t border-on-primary/15 pt-6 sm:border-0 sm:pt-0">
             <h2 id="footer-visit" className="mb-3 text-base font-semibold">Plan your visit</h2>
             <ul className="grid gap-2.5 text-sm leading-6">
               <li>
@@ -144,11 +148,11 @@ function LandingFooter({ site }: { site: SiteContent }) {
             </ul>
           </nav>
           {hours.length > 0 && (
-            <section aria-labelledby="footer-hours" className="min-w-0 self-start rounded-control border border-line/20 bg-surface/5 p-5 lg:p-6">
+            <section aria-labelledby="footer-hours" className="min-w-0 self-start rounded-control border border-on-primary/15 bg-surface/10 p-5 lg:p-6">
               <h2 id="footer-hours" className="flex items-center gap-2.5 text-base font-semibold">
                 <Clock aria-hidden="true" className="size-4 text-tint-line" /> Opening hours
               </h2>
-              <dl className="mt-3 divide-y divide-line/15 text-sm leading-6 text-line-strong tabular-nums">
+              <dl className="mt-3 divide-y divide-on-primary/15 text-sm leading-6 text-[#d8eedb] tabular-nums">
                 {hours.map(({ day, label }) => (
                   <div key={day} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2 last:pb-0">
                     <dt>{day}</dt><dd className="text-on-primary">{label}</dd>
@@ -158,7 +162,7 @@ function LandingFooter({ site }: { site: SiteContent }) {
             </section>
           )}
         </div>
-        <div className="mt-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3 border-t border-line/20 pt-5 text-sm text-line-strong lg:mt-12">
+        <div className="mt-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3 border-t border-on-primary/15 pt-5 text-sm text-[#d8eedb] lg:mt-12">
           <small className="text-sm">© {new Date().getUTCFullYear()} {name}</small>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <Link href="/privacy" className={landingFooterLink}>Privacy notice</Link>
@@ -169,7 +173,7 @@ function LandingFooter({ site }: { site: SiteContent }) {
           </div>
         </div>
         {Boolean(site.photo_credits?.length) && (
-          <small className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs leading-5 text-line-strong">
+          <small className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs leading-5 text-[#c6e3ca]">
             {site.photo_credits?.map(({ label, author, source_url, license, license_url }) => (
               <span key={source_url}>
                 <a href={source_url} className={`underline ${landingFooterLink}`}>{label}</a> by {author},{' '}

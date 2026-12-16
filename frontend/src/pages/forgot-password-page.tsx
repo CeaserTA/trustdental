@@ -45,7 +45,7 @@ export function ForgotPasswordPage() {
             <img
               src="/logo.png"
               alt="Trust Dental"
-              className="h-11 w-11 shrink-0 rounded-full object-contain"
+              className="h-14 w-14 shrink-0 rounded-full object-contain"
             />
             <div className="flex flex-col">
               <span className="font-title text-card-title text-text-primary">Trust Dental</span>

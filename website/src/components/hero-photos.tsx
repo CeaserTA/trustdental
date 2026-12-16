@@ -18,7 +18,7 @@ export function HeroPhotoShapes() {
   );
 }
 
-export function HeroMainPhoto({ image, badge, mark }: { image?: SectionImage | null; badge?: string | null; mark: string }) {
+export function HeroMainPhoto({ image }: { image?: SectionImage | null; badge?: string | null; mark: string }) {
   return (
     <div className="relative aspect-[740/640]">
       <div className="absolute inset-0 bg-tint [clip-path:url(#hero-main-shape)]">
@@ -26,17 +26,18 @@ export function HeroMainPhoto({ image, badge, mark }: { image?: SectionImage | n
           <Image src={image.url} alt={image.alt?.trim() || ''} fill preload decoding="sync" sizes="(min-width: 1280px) 580px, 58vw" className="object-cover" />
         )}
       </div>
-      <svg aria-hidden="true" viewBox="0 0 150 150" className="absolute right-0 bottom-0 w-[20.27%]">
-        <circle cx="75" cy="75" r="75" className="fill-primary" />
-        <circle cx="75" cy="75" r="41" className="fill-primary-hover" />
-        <path id="hero-badge-text" d="M75 130A55 55 0 1 1 75.01 130" fill="none" />
-        {badge?.trim() && (
-          <text className="hidden fill-on-primary text-[13px] font-semibold sm:block">
-            <textPath href="#hero-badge-text" textLength="338" lengthAdjust="spacing">{badge}</textPath>
-          </text>
-        )}
-        <text x="75" y="75" textAnchor="middle" dominantBaseline="central" className="fill-on-primary text-[32px] font-semibold">{mark}</text>
-      </svg>
+      <div
+        aria-hidden="true"
+        className="absolute right-0 bottom-0 flex aspect-square w-[21%] items-center justify-center rounded-full bg-surface p-1 shadow-md ring-2 ring-primary/20"
+      >
+        <Image
+          src="/images/trust-dental-logo.png"
+          alt=""
+          width={150}
+          height={150}
+          className="h-full w-full rounded-full object-contain"
+        />
+      </div>
     </div>
   );
 }

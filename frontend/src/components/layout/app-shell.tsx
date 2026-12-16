@@ -131,7 +131,7 @@ export function AppShell() {
           <img
             src="/logo.png"
             alt="Trust Dental"
-            className="h-9 w-9 shrink-0 rounded-full object-contain"
+            className="h-11 w-11 shrink-0 rounded-full object-contain"
           />
           <div className="flex flex-col">
             <span className="font-title text-body-semibold leading-tight text-text-primary">

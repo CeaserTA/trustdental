@@ -9,7 +9,7 @@ import { phoneHref } from '@/content/public-details';
 import { pageMetadata } from '@/content/seo';
 import { getSite, getSiteResult } from '@/content/site.server';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata() {
   return pageMetadata(await getSite(), 'booking', '/book-appointment');
