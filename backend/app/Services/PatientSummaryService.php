@@ -22,6 +22,7 @@ class PatientSummaryService
         foreach (Role::cases() as $role) {
             Cache::forget("patients:summary:{$role->value}");
         }
+        PatientInsightsService::clearCache();
     }
 
     public function recallMonths(): int

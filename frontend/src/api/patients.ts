@@ -5,8 +5,13 @@ import type {
   MedicalHistory,
   PaginatedResponse,
   Patient,
+  PatientAgeGroupKey,
   PatientDataQualityReport,
   PatientDetail,
+  PatientGenderFilterKey,
+  PatientInsightsData,
+  PatientInsightsGranularity,
+  PatientInsightsRange,
   PatientSummaryData,
   RegistrationSource,
   SingleResponse,
@@ -22,6 +27,11 @@ export interface PatientListParams {
   upcoming?: "all" | "none";
   insurance?: "all" | "insured" | "self_pay";
   registered?: "all" | "this_month";
+  registered_from?: string;
+  registered_to?: string;
+  registration_source?: "all" | RegistrationSource;
+  age_group?: "all" | PatientAgeGroupKey;
+  gender?: "all" | PatientGenderFilterKey;
   sort?: string;
 }
 
@@ -79,6 +89,13 @@ export const patientsApi = {
     return apiRequest<SingleResponse<PatientSummaryData>>("/patients/summary", {
       method: "GET",
       module: "patients",
+    });
+  },
+  insights(params: { range: PatientInsightsRange; granularity?: PatientInsightsGranularity }) {
+    return apiRequest<SingleResponse<PatientInsightsData>>("/patients/insights", {
+      method: "GET",
+      module: "patients",
+      query: { ...params },
     });
   },
   dataQuality() {

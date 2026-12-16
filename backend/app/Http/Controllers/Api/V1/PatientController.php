@@ -12,6 +12,7 @@ use App\Http\Resources\PatientResource;
 use App\Models\EmergencyContact;
 use App\Models\Patient;
 use App\Rules\UgandaPhone;
+use App\Services\PatientInsightsService;
 use App\Services\PatientSummaryService;
 use App\Services\SequenceService;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,7 @@ class PatientController extends Controller
     public function __construct(
         private readonly SequenceService $sequences,
         private readonly PatientSummaryService $summary,
+        private readonly PatientInsightsService $insights,
     ) {}
 
     public function summary(Request $request): JsonResponse
@@ -31,6 +33,24 @@ class PatientController extends Controller
 
         return response()->json([
             'data' => $this->summary->summaryForRole($request->user()->role),
+        ]);
+    }
+
+    public function insights(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', Patient::class);
+        abort_if($request->user()->role === Role::Accountant, 403);
+
+        $validated = $request->validate([
+            'range' => ['sometimes', 'string', Rule::in(PatientInsightsService::RANGES)],
+            'granularity' => ['sometimes', 'nullable', 'string', Rule::in(PatientInsightsService::GRANULARITIES)],
+        ]);
+
+        $range = $validated['range'] ?? '12m';
+        $granularity = $validated['granularity'] ?? null;
+
+        return response()->json([
+            'data' => $this->insights->insightsForRole($request->user()->role, $range, $granularity),
         ]);
     }
 
@@ -74,6 +94,14 @@ class PatientController extends Controller
             'upcoming' => $request->query('upcoming'),
             'insurance' => $request->query('insurance'),
             'last_visit' => $request->query('last_visit'),
+        ]);
+
+        $this->insights->applyInsightsFilters($query, $role, [
+            'registered_from' => $request->query('registered_from'),
+            'registered_to' => $request->query('registered_to'),
+            'registration_source' => $request->query('registration_source'),
+            'age_group' => $request->query('age_group'),
+            'gender' => $request->query('gender'),
         ]);
 
         $sort = (string) $request->query('sort', '-created_at');

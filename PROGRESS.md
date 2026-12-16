@@ -157,5 +157,16 @@
 - **Frontend (React + TypeScript):**
   - Added clickable **Summary tiles**, active filter chip with **Clear** button, collapsed **Breakdown** panel with flat single-blue bars, Admin-only **Data quality report** panel on `/patients`, `registration_source` on patient forms, and `recall_months` in Settings.
 
+## Patient Insights Charts & Compact Filters (`feat-patients-insights`, 2026-12-16)
+- **Branch:** `feat-patients-insights` (branched from `main`, awaiting review/approval before merge).
+- **Backend (Laravel 12 + MariaDB):**
+  - Migration `2026_12_16_000400_add_created_at_index_to_patients_table.php`: added index on `patients.created_at`.
+  - Added `PatientInsightsService` and `GET /api/v1/patients/insights` using DB aggregate queries with fixed Kampala `+03:00` `DATE_ADD` offset (no `CONVERT_TZ`), zero-filled weekly (Monday-start) and monthly periods, 60s per-role/param cache, `422` param validation, and `403` for Accountant.
+  - Added `registered_from`, `registered_to`, `registration_source`, `age_group`, and `gender` filters to `GET /api/v1/patients` with exact chart-count parity. Kept `/patients/summary` insurance aggregation intact for Admin dashboard reuse.
+- **Frontend (React + TypeScript + Recharts):**
+  - Added chart color variables (`--chart-1..4`) in `frontend/src/index.css` and `frontend/src/components/ui/chart.tsx` wrapper.
+  - Replaced the old Breakdown panel with **Patient insights** (`PatientInsights`, 4 Recharts cards in a 12-col responsive grid with takeaways, accessible hidden data tables, per-user `localStorage` persistence, and `"View list"` links), kept the 5 summary tiles strictly untouched, collapsed the Admin Data quality report into a slim **Data quality** bar (`DataQualityBar`), and compacted the Filters row to one desktop line with a **More filters** popover and removable chips.
+- **Verification:** Backend `php artisan test` **54 passed (647 assertions)** including `PatientsInsightsTest` & `PatientsSummaryTest`; Frontend `tsc -b --noEmit`, `vitest run` **45 passed (9 files)**, `vite build`, and live Chrome screenshots at `1440px` and `820px` tablet width verified against `patients-insights.png`.
+
 ## Next
 - Monitor GitHub Actions deployment to Verpex (`app.trustdental.dsmpride.com` and `trustdental.dsmpride.com`) after pushing `main`.
