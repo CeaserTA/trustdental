@@ -216,6 +216,50 @@ export interface PatientDataQualityReport {
   }[];
 }
 
+export type PatientInsightsRange = "30d" | "3m" | "12m" | "all";
+export type PatientInsightsGranularity = "weekly" | "monthly";
+export type PatientAgeGroupKey = "0-12" | "13-17" | "18-59" | "60+" | "not_recorded";
+export type PatientGenderFilterKey = "female" | "male" | "not_recorded";
+
+export interface PatientInsightsData {
+  range: PatientInsightsRange;
+  granularity: PatientInsightsGranularity;
+  range_start: string;
+  range_end: string;
+  new_patients: {
+    series: { period_start: string; label: string; count: number }[];
+    previous_period_count: number;
+    total_in_range: number;
+  };
+  registration_source: {
+    series: {
+      period_start: string;
+      label: string;
+      walk_in: number;
+      website: number;
+      other: number;
+    }[];
+    totals: {
+      walk_in: number;
+      website: number;
+      other: number;
+      total: number;
+    };
+    percentages: {
+      walk_in: number;
+      website: number;
+      other: number;
+    };
+  };
+  age_distribution: { key: PatientAgeGroupKey; label: string; count: number }[];
+  gender: {
+    female: number;
+    male: number;
+    not_recorded: number;
+    total: number;
+  };
+}
+
 export interface PatientDetail extends Patient {
   emergency_contacts?: EmergencyContact[];
   medical_history?: MedicalHistory | null;

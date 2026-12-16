@@ -88,6 +88,7 @@ Route::prefix('v1')->group(function () {
 
         // Patients & histories
         Route::get('/patients/summary', [PatientController::class, 'summary']);
+        Route::get('/patients/insights', [PatientController::class, 'insights']);
         Route::get('/patients/data-quality', [PatientController::class, 'dataQuality']);
         Route::post('/patients/check-duplicate', [PatientController::class, 'checkDuplicate']);
         Route::get('/patients', [PatientController::class, 'index']);
@@ -193,6 +194,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/daily-cash-summary', [ReportController::class, 'dailyCashSummary']);
 
         // Role-specific dashboards
+        Route::get('/dashboard/analytics', [DashboardController::class, 'analytics']);
         Route::get('/dashboards/admin', [DashboardController::class, 'admin']);
         Route::get('/dashboards/dentist', [DashboardController::class, 'dentist']);
         Route::get('/dashboards/receptionist', [DashboardController::class, 'receptionist']);

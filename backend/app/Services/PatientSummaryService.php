@@ -22,6 +22,7 @@ class PatientSummaryService
         foreach (Role::cases() as $role) {
             Cache::forget("patients:summary:{$role->value}");
         }
+        PatientInsightsService::clearCache();
     }
 
     public function recallMonths(): int
@@ -302,7 +303,37 @@ class PatientSummaryService
         ];
     }
 
-    private function computeInsuranceBreakdown(int $totalPatients, int $insuredCount): array
+    /**
+     * Shared active insurance aggregation (reused by both Patients summary and Admin dashboard analytics).
+     *
+     * @return array{
+     *   total_patients: int,
+     *   insured_count: int,
+     *   self_pay_count: int,
+     *   insurers: array<int, array{label: string, count: int}>
+     * }
+     */
+    public function insuranceMix(int $topLimit = 5): array
+    {
+        $totalPatients = (int) DB::table('patients')->whereNull('deleted_at')->count();
+        $insuredCount = (int) DB::table('patient_insurances')
+            ->join('patients', 'patients.id', '=', 'patient_insurances.patient_id')
+            ->whereNull('patients.deleted_at')
+            ->where('patient_insurances.is_active', true)
+            ->distinct('patient_insurances.patient_id')
+            ->count('patient_insurances.patient_id');
+
+        $selfPayCount = max(0, $totalPatients - $insuredCount);
+
+        return [
+            'total_patients' => $totalPatients,
+            'insured_count' => $insuredCount,
+            'self_pay_count' => $selfPayCount,
+            'insurers' => $this->computeInsuranceBreakdown($totalPatients, $insuredCount, $topLimit),
+        ];
+    }
+
+    private function computeInsuranceBreakdown(int $totalPatients, int $insuredCount, int $topLimit = 5): array
     {
         $providers = DB::table('patient_insurances')
             ->join('patients', 'patients.id', '=', 'patient_insurances.patient_id')
@@ -315,27 +346,27 @@ class PatientSummaryService
             ->orderBy('insurance_providers.name')
             ->get();
 
-        $topFive = $providers->take(5);
-        $topFiveIds = $topFive->pluck('id')->all();
+        $top = $providers->take($topLimit);
+        $topIds = $top->pluck('id')->all();
 
-        $items = $topFive->map(fn ($p) => [
+        $items = $top->map(fn ($p) => [
             'label' => $p->name,
             'count' => (int) $p->patient_count,
         ])->values()->all();
 
         $otherInsuredCount = 0;
-        if ($providers->count() > 5) {
+        if ($providers->count() > $topLimit) {
             $otherInsuredCount = (int) DB::table('patient_insurances')
                 ->join('patients', 'patients.id', '=', 'patient_insurances.patient_id')
                 ->whereNull('patients.deleted_at')
                 ->where('patient_insurances.is_active', true)
-                ->whereNotIn('patient_insurances.insurance_provider_id', $topFiveIds)
-                ->whereNotExists(function ($sub) use ($topFiveIds) {
+                ->whereNotIn('patient_insurances.insurance_provider_id', $topIds)
+                ->whereNotExists(function ($sub) use ($topIds) {
                     $sub->selectRaw('1')
                         ->from('patient_insurances AS pi2')
                         ->whereColumn('pi2.patient_id', 'patient_insurances.patient_id')
                         ->where('pi2.is_active', true)
-                        ->whereIn('pi2.insurance_provider_id', $topFiveIds);
+                        ->whereIn('pi2.insurance_provider_id', $topIds);
                 })
                 ->distinct('patient_insurances.patient_id')
                 ->count('patient_insurances.patient_id');

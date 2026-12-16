@@ -45,6 +45,7 @@ import {
   type QuickActionItem,
 } from "@/components/patterns/dashboard-patterns";
 import { appointmentStatusVariant } from "@/components/appointments/appointment-detail-modal";
+import { AdminDashboardAnalytics } from "@/components/dashboard/admin-dashboard-analytics";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -533,8 +534,8 @@ export function DashboardPage() {
                           <td className="px-md py-md font-body text-body-md text-text-primary">
                             {appt.reason}
                           </td>
-                          <td className="px-md py-md">
-                            <Badge variant={appointmentStatusVariant(appt.status)}>
+                          <td className="px-md py-md whitespace-nowrap">
+                            <Badge variant={appointmentStatusVariant(appt.status)} className="whitespace-nowrap">
                               {APPOINTMENT_STATUS_LABELS[appt.status]}
                             </Badge>
                           </td>
@@ -543,12 +544,13 @@ export function DashboardPage() {
                               <Button
                                 variant="primary"
                                 size="sm"
+                                className="whitespace-nowrap"
                                 disabled={checkInMutation.isPending}
                                 onClick={() =>
                                   checkInMutation.mutate({ id: appt.id, status: "checked_in" })
                                 }
                               >
-                                <Check className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                 <span>Check in</span>
                               </Button>
                             ) : (
@@ -563,6 +565,7 @@ export function DashboardPage() {
                   </tbody>
                 </table>
               </div>
+              {role === "admin" ? <AdminDashboardAnalytics /> : null}
             </>
           )}
         </div>

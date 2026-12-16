@@ -402,3 +402,26 @@ All schedule times are evaluated in the clinic timezone (`Africa/Kampala`, UTC+0
 - `POST /api/v1/patients/check-duplicate` — Detects exact name/phone matches as well as `"Same phone number and similar name"`.
 - `GET /api/v1/patients/data-quality` (`Admin` only, `403` for other roles) & `php artisan patients:data-quality` — Read-only listing of existing patients with invalid Ugandan phone numbers or possible duplicates.
 - `GET /api/v1/settings` & `PUT /api/v1/settings` — Include `recall_months` (integer `1–60`, default `6`).
+
+
+---
+
+## Patient Insights Charts & Compact Filters (`feat-patients-insights`)
+
+- `GET /api/v1/patients/insights?range=30d|3m|12m|all&granularity=weekly|monthly` — Role-scoped patient insights computed purely via DB aggregate queries (fixed `+03:00` `DATE_ADD` Kampala offset, no `CONVERT_TZ`), zero-filled, and cached for 60s per role + params:
+  - **Roles:** `Admin`, `Receptionist`, and `Dentist` → `200 OK`; `Accountant` → `403 Forbidden`.
+  - **Validation:** Invalid `range` or `granularity` → `422 Unprocessable Entity`.
+  - **Range / Granularity rules:** `30d` → weekly (Monday start); `3m` → weekly (default) or monthly; `12m` → monthly (12 months); `all` → monthly (capped at last 36 months).
+  - **Response:** `{ range, granularity, range_start, range_end, new_patients: { series, previous_period_count, total_in_range }, registration_source: { series (last 6 periods), totals, percentages }, age_distribution (snapshot: 0-12, 13-17, 18-59, 60+, not_recorded), gender (snapshot: female, male, not_recorded, total) }`.
+- `GET /api/v1/patients` — Additional "View list" filters matching the insights charts: `registered_from=YYYY-MM-DD`, `registered_to=YYYY-MM-DD`, `registration_source=walk_in|website|other`, `age_group=0-12|13-17|18-59|60+|not_recorded`, `gender=female|male|not_recorded`.
+
+
+---
+
+## Admin Dashboard Analytics (`feat-dashboard-analytics`)
+
+- `GET /api/v1/dashboard/analytics?range=this_month|last_month|3m|12m` — **Admin only** (`403 Forbidden` for Receptionist, Dentist, Accountant; `422` for invalid `range`). Computed purely via DB aggregate queries (fixed `+03:00` Kampala `DATE_ADD` offset, no `CONVERT_TZ`) and cached 60 seconds per range:
+  - `revenue_expenses`: Always the last 6 calendar months including current month (`series: [{ period_start, label, revenue, expenses }]`, `current_month_revenue`, `current_month_expenses`, `current_month_net`, `from`, `to`). Revenue = non-reversed payments by `paid_at` (excluding void invoices); expenses = non-deleted expenses by `expense_date`; integer UGX.
+  - `appointment_outcomes`: Follows `range` (`this_month`/`last_month`/`3m` → Monday-starting weekly points; `12m` → monthly points; zero-filled). Counts `completed`, `cancelled`, `no_show` by `starts_at` (excludes `scheduled`, `confirmed`, `checked_in`, `in_progress`). Returns `series`, `totals`, and `no_show_rate` (1 decimal, `null` when denominator is 0).
+  - `revenue_by_service`: Follows `range`. Top 6 services by billed amount (`invoice_items.line_total` less proportional invoice discount for non-void, non-draft invoices by `issued_at`), integer UGX.
+  - `insurance_mix`: Current patients snapshot reusing `PatientSummaryService::insuranceMix(4)` (`total_patients`, `insured_count`, `self_pay_count`, `insured_pct`, `insurers` [top 4 + Other + Self-pay]).
