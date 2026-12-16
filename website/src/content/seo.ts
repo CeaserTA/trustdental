@@ -4,7 +4,7 @@ import type { SiteContent, SitePage } from './site';
 
 export const siteOrigin = new URL(process.env.SITE_URL || 'http://localhost:3000');
 export const shareImagePath = '/share-image';
-export const defaultIconPath = '/clinic-icon';
+export const defaultIconPath = '/images/trust-dental-logo.png';
 export const sitemapPaths = ['/', '/book-appointment', '/privacy'] as const;
 
 const defaultMetadata: Record<SitePage, { title: string; description: string }> = {
@@ -31,7 +31,10 @@ export function pageMetadata(site: SiteContent, page: SitePage, path?: string): 
     robots: { index, follow: true },
     openGraph: { title, description, siteName: name, type: 'website', url: path, images: [image] },
     twitter: { card: 'summary_large_image', title, description, images: [image] },
-    icons: { icon: site.clinic.favicon_url?.trim() || defaultIconPath },
+    icons: {
+      icon: { url: site.clinic.favicon_url?.trim() || defaultIconPath, type: 'image/png' },
+      apple: { url: site.clinic.favicon_url?.trim() || defaultIconPath, type: 'image/png' },
+    },
   };
 }
 
