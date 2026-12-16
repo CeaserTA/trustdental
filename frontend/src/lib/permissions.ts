@@ -103,8 +103,6 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "files.delete",
     "appointments.view",
     "appointments.edit_own",
-    "billing.view",
-    "booking_requests.view",
   ]),
 
   receptionist: new Set<PermissionAction>([

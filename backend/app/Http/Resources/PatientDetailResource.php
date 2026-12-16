@@ -21,7 +21,9 @@ class PatientDetailResource extends PatientResource
             ->get();
 
         $base['upcoming_appointments'] = AppointmentResource::collection($upcoming)->resolve($request);
-        $base['latest_invoice'] = null;
+        if ($request->user()?->role->canViewBilling()) {
+            $base['latest_invoice'] = null;
+        }
 
         if (! $isAccountant) {
             $base['emergency_contacts'] = EmergencyContactResource::collection(

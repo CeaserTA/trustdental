@@ -32,9 +32,10 @@ function planBadgeVariant(status: TreatmentPlanStatus): BadgeProps["variant"] {
 export interface PatientTreatmentPlansTabProps {
   patientId: number;
   canEdit: boolean;
+  canViewBilling: boolean;
 }
 
-export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmentPlansTabProps) {
+export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }: PatientTreatmentPlansTabProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -97,7 +98,7 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
         tooth_number: itemTooth || null,
         description: itemDescription,
         quantity: itemQty,
-        unit_price: itemPrice,
+        ...(canViewBilling ? { unit_price: itemPrice } : {}),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clinical", "plans", patientId] });
@@ -143,7 +144,7 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
     const svc = services.find((s) => String(s.id) === serviceId);
     if (svc) {
       setItemDescription(svc.name);
-      setItemPrice(svc.default_price);
+      if (canViewBilling) setItemPrice(svc.default_price ?? 0);
     }
   };
 
@@ -187,7 +188,7 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
             const activeItems = plan.items.filter((i) => i.status !== "cancelled");
             const completedCount = activeItems.filter((i) => i.status === "completed").length;
             const totalEstimate = activeItems.reduce(
-              (sum, i) => sum + i.quantity * i.unit_price,
+              (sum, i) => sum + i.quantity * (i.unit_price ?? 0),
               0
             );
 
@@ -203,8 +204,8 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
                     </div>
                     <span className="font-caption text-caption tabular-nums text-text-secondary">
                       Created {formatDate(plan.created_at)} by {plan.dentist_name} ·{" "}
-                      {completedCount} of {activeItems.length} items completed · Est.{" "}
-                      {formatUGX(totalEstimate)}
+                      {completedCount} of {activeItems.length} items completed
+                      {canViewBilling ? ` · Est. ${formatUGX(totalEstimate)}` : null}
                     </span>
                   </div>
 
@@ -255,9 +256,11 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
                             <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">
                               Qty
                             </th>
-                            <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">
-                              Total
-                            </th>
+                            {canViewBilling ? (
+                              <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">
+                                Total
+                              </th>
+                            ) : null}
                             <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">
                               Status
                             </th>
@@ -280,9 +283,11 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
                               <td className="px-md py-sm text-right font-body text-body-md tabular-nums text-text-primary">
                                 {item.quantity}
                               </td>
-                              <td className="px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
-                                {formatUGX(item.quantity * item.unit_price)}
-                              </td>
+                              {canViewBilling ? (
+                                <td className="px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
+                                  {formatUGX(item.quantity * (item.unit_price ?? 0))}
+                                </td>
+                              ) : null}
                               <td className="px-md py-sm">
                                 <div className="flex flex-wrap items-center gap-xs">
                                   <Badge
@@ -296,7 +301,7 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
                                   >
                                     {item.status}
                                   </Badge>
-                                  {item.status === "completed" ? (
+                                  {canViewBilling && item.status === "completed" ? (
                                     <Badge variant={item.billed_invoice_id ? "neutral" : "pending"}>
                                       {item.billed_invoice_id ? "Billed" : "Ready to bill"}
                                     </Badge>
@@ -391,12 +396,12 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
             <FormField label="Select clinic service" htmlFor="tpi-svc">
               <Select value={selectedServiceId} onValueChange={handleSelectService}>
                 <SelectTrigger id="tpi-svc">
-                  <SelectValue placeholder="Choose from price list (optional)" />
+                  <SelectValue placeholder="Choose a service (optional)" />
                 </SelectTrigger>
                 <SelectContent>
                   {services.map((s) => (
                     <SelectItem key={s.id} value={String(s.id)}>
-                      {s.name} — {formatUGX(s.default_price)}
+                      {s.name}{canViewBilling ? ` — ${formatUGX(s.default_price ?? 0)}` : null}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -412,7 +417,7 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
               />
             </FormField>
 
-            <div className="grid grid-cols-1 gap-md sm:grid-cols-3">
+            <div className={canViewBilling ? "grid gap-md sm:grid-cols-3" : "grid gap-md sm:grid-cols-2"}>
               <FormField label="Tooth No." htmlFor="tpi-tooth">
                 <Input
                   id="tpi-tooth"
@@ -432,9 +437,11 @@ export function PatientTreatmentPlansTab({ patientId, canEdit }: PatientTreatmen
                 />
               </FormField>
 
-              <FormField label="Unit price" htmlFor="tpi-price" required>
-                <MoneyInput id="tpi-price" value={itemPrice} onChange={setItemPrice} />
-              </FormField>
+              {canViewBilling ? (
+                <FormField label="Unit price" htmlFor="tpi-price" required>
+                  <MoneyInput id="tpi-price" value={itemPrice} onChange={setItemPrice} />
+                </FormField>
+              ) : null}
             </div>
           </div>
 

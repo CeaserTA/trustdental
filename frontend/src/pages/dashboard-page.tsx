@@ -63,6 +63,7 @@ export function DashboardPage() {
   const [copiedInviteId, setCopiedInviteId] = React.useState<number | null>(null);
 
   const role = user?.role ?? "receptionist";
+  const canViewBilling = can(role, "billing.view");
   const canViewReports = can(role, "reports.view");
   const showBookingCount = bookingRequestsEnabled() && can(role, "booking_requests.manage");
   const bookings = useQuery({
@@ -100,6 +101,7 @@ export function DashboardPage() {
   const invoicesQuery = useQuery({
     queryKey: ["invoices", "dashboard"],
     queryFn: () => billingApi.listInvoices({ per_page: 50 }),
+    enabled: canViewBilling,
   });
 
   const patientsQuery = useQuery({
@@ -128,7 +130,7 @@ export function DashboardPage() {
 
   const todayAppts = todayApptsQuery.data?.data ?? [];
   const tomorrowAppts = tomorrowApptsQuery.data?.data ?? [];
-  const invoices = invoicesQuery.data?.data ?? [];
+  const invoices = canViewBilling ? invoicesQuery.data?.data ?? [] : [];
   const patients = patientsQuery.data?.data ?? [];
 
   const checkedInCount = todayAppts.filter((a) => a.status === "checked_in").length;

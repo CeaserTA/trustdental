@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidUgandaPhone, UGANDA_PHONE_ERROR } from "@/lib/phone-validation";
 
 /**
  * Only essential fields are required on patient registration so a receptionist
@@ -15,8 +16,13 @@ export const patientFormSchema = z.object({
   phone: z
     .string()
     .trim()
-    .min(9, "Enter a valid Ugandan phone number (e.g. +256 772 123 456)."),
-  alternative_phone: z.string().trim().optional().or(z.literal("")),
+    .refine(isValidUgandaPhone, { message: UGANDA_PHONE_ERROR }),
+  alternative_phone: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(""))
+    .refine((val) => !val || isValidUgandaPhone(val), { message: UGANDA_PHONE_ERROR }),
   email: z
     .string()
     .trim()
@@ -35,7 +41,10 @@ export type PatientFormValues = z.infer<typeof patientFormSchema>;
 export const emergencyContactSchema = z.object({
   name: z.string().trim().min(2, "Enter the contact's full name."),
   relationship: z.string().trim().min(2, "Enter the relationship (e.g. Spouse, Parent)."),
-  phone: z.string().trim().min(9, "Enter a valid phone number (+256...)."),
+  phone: z
+    .string()
+    .trim()
+    .refine(isValidUgandaPhone, { message: UGANDA_PHONE_ERROR }),
 });
 
 export type EmergencyContactFormValues = z.infer<typeof emergencyContactSchema>;

@@ -89,13 +89,14 @@ export function CreateInvoiceModal({
   const unbilledPlanItems = React.useMemo(() => {
     const plans = plansQuery.data?.data ?? [];
     return plans.flatMap((p) =>
-      p.items.filter((i) => i.status === "completed" && !i.billed_invoice_id)
+      p.items.filter((i) => i.status === "completed" && !i.billed_invoice_id && i.unit_price !== undefined)
     );
   }, [plansQuery.data]);
 
   const addServiceLine = (serviceId: string) => {
     const svc = (servicesQuery.data?.data ?? []).find((s) => String(s.id) === serviceId);
-    if (!svc) return;
+    const unitPrice = svc?.default_price;
+    if (!svc || unitPrice === undefined) return;
     setLines((prev) => [
       ...prev,
       {
@@ -105,14 +106,15 @@ export function CreateInvoiceModal({
         description: svc.name,
         tooth_number: "",
         quantity: 1,
-        unit_price: svc.default_price,
+        unit_price: unitPrice,
       },
     ]);
   };
 
   const addUnbilledPlanItem = (itemId: number) => {
     const item = unbilledPlanItems.find((i) => i.id === itemId);
-    if (!item || lines.some((l) => l.treatment_plan_item_id === item.id)) return;
+    const unitPrice = item?.unit_price;
+    if (!item || unitPrice === undefined || lines.some((l) => l.treatment_plan_item_id === item.id)) return;
     setLines((prev) => [
       ...prev,
       {
@@ -122,7 +124,7 @@ export function CreateInvoiceModal({
         description: item.description,
         tooth_number: item.tooth_number ?? "",
         quantity: item.quantity,
-        unit_price: item.unit_price,
+        unit_price: unitPrice,
       },
     ]);
   };
@@ -253,7 +255,7 @@ export function CreateInvoiceModal({
                     >
                       <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                       <span>
-                        {item.description} ({formatUGX(item.quantity * item.unit_price)})
+                        {item.description} ({formatUGX(item.quantity * (item.unit_price ?? 0))})
                       </span>
                     </Button>
                   );
@@ -271,7 +273,7 @@ export function CreateInvoiceModal({
               <SelectContent>
                 {services.map((s) => (
                   <SelectItem key={s.id} value={String(s.id)}>
-                    {s.name} — {formatUGX(s.default_price)}
+                    {s.name} — {formatUGX(s.default_price ?? 0)}
                   </SelectItem>
                 ))}
               </SelectContent>

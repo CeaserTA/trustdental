@@ -108,6 +108,31 @@ class BillingAndReportsTest extends TestCase
 
         $paymentId = $payRes->json('data.payment.id');
 
+        $this->actingAs($dentist);
+        foreach ([
+            '/api/v1/invoices',
+            "/api/v1/invoices/{$invoiceId}",
+            "/api/v1/invoices/{$invoiceId}/pdf",
+            '/api/v1/payments',
+            "/api/v1/payments/{$paymentId}/receipt-pdf",
+            '/api/v1/reports/revenue',
+            '/api/v1/dashboards/admin',
+            '/api/v1/insurance-providers',
+            "/api/v1/patients/{$this->patient->id}/insurances",
+        ] as $endpoint) {
+            $this->getJson($endpoint)->assertForbidden();
+        }
+        $this->getJson('/api/v1/patients')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonMissingPath('data.0.outstanding_balance');
+        $this->getJson("/api/v1/patients/{$this->patient->id}")
+            ->assertOk()->assertJsonMissingPath('data.outstanding_balance')->assertJsonMissingPath('data.latest_invoice');
+        $this->getJson("/api/v1/patients/{$this->patient->id}/treatment-plans")
+            ->assertOk()->assertJsonMissingPath('data.0.items.0.unit_price')
+            ->assertJsonMissingPath('data.0.items.0.billed_invoice_id');
+        $this->getJson('/api/v1/services')->assertOk()->assertJsonMissingPath('data.0.default_price');
+        $this->actingAs($receptionist)->getJson("/api/v1/patients/{$this->patient->id}")
+            ->assertOk()->assertJsonPath('data.outstanding_balance', 80000);
+
         // Overpayment rejected (422)
         $this->actingAs($receptionist)->postJson("/api/v1/invoices/{$invoiceId}/payments", [
             'amount' => 90000,

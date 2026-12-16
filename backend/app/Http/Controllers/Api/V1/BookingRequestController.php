@@ -58,7 +58,7 @@ class BookingRequestController
 
     public function confirm(Request $request, BookingRequest $booking, AppointmentService $calendar, BookingAvailability $availability, SequenceService $sequences): JsonResponse
     {
-        $this->authorize($request, true);
+        $this->authorize($request);
         $input = $request->validate($this->timeRules() + [
             'patient_id' => ['required_without:new_patient', 'prohibits:new_patient', 'nullable', 'integer', Rule::exists('patients', 'id')->whereNull('deleted_at')],
             'new_patient' => 'required_without:patient_id|prohibits:patient_id|array:first_name,last_name,date_of_birth,gender',
@@ -110,7 +110,7 @@ class BookingRequestController
 
     public function propose(Request $request, BookingRequest $booking, BookingAvailability $availability, AppointmentService $calendar): JsonResponse
     {
-        $this->authorize($request, true);
+        $this->authorize($request);
         $data = $request->validate($this->timeRules() + ['message' => 'required|string|max:500']);
         return DB::transaction(function () use ($booking, $data, $request, $availability, $calendar) {
             $row = $this->lockActionable($booking);
@@ -125,7 +125,7 @@ class BookingRequestController
 
     public function decline(Request $request, BookingRequest $booking): JsonResponse
     {
-        $this->authorize($request, true);
+        $this->authorize($request);
         $data = $request->validate([
             'reason' => ['required', Rule::in(['No suitable time', 'Service unavailable', 'Duplicate request', 'Other'])],
             'note' => 'nullable|string|max:500',
@@ -137,7 +137,7 @@ class BookingRequestController
 
     public function spam(Request $request, BookingRequest $booking): JsonResponse
     {
-        $this->authorize($request, true);
+        $this->authorize($request);
         return $this->mark($request, $booking, 'spam');
     }
 
@@ -182,10 +182,12 @@ class BookingRequestController
         return [$start, $start->copy()->addMinutes($minutes)];
     }
 
-    private function authorize(Request $request, bool $manage = false): void
+    private function authorize(Request $request): void
     {
-        $roles = $manage ? [Role::Admin, Role::Receptionist] : [Role::Admin, Role::Receptionist, Role::Dentist];
-        abort_unless($request->user()?->is_active && in_array($request->user()->role, $roles, true), 403);
+        abort_unless(
+            $request->user()?->is_active && in_array($request->user()->role, [Role::Admin, Role::Receptionist], true),
+            403
+        );
     }
 
     private function detail(BookingRequest $row): JsonResponse

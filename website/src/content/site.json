@@ -8,8 +8,8 @@
     "map": {
       "directions_url": "https://www.google.com/maps/dir/?api=1&destination=Plot%2024%2C%20Kampala%20Road%2C%20Kampala"
     },
-    "logo_url": null,
-    "favicon_url": null,
+    "logo_url": "/images/trust-dental-logo.png",
+    "favicon_url": "/images/trust-dental-logo.png",
     "reception_image_url": null
   },
   "hours": {

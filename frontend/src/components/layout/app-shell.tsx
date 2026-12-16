@@ -126,16 +126,18 @@ export function AppShell() {
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-surface">
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-lg">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-border border-t-2 border-t-[#B42329] px-lg">
         <div className="flex items-center gap-md">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-primary text-on-primary">
-            <span className="font-title text-body-semibold">TD</span>
-          </div>
+          <img
+            src="/logo.png"
+            alt="Trust Dental"
+            className="h-9 w-9 shrink-0 rounded-full object-contain"
+          />
           <div className="flex flex-col">
             <span className="font-title text-body-semibold leading-tight text-text-primary">
               Trust Dental
             </span>
-            <span className="font-caption text-caption text-text-secondary">Kampala Clinic</span>
+            <span className="font-caption text-caption text-text-secondary">You Smile, We Care</span>
           </div>
         </div>
         <button

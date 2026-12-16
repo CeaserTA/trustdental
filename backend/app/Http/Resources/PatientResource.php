@@ -30,13 +30,16 @@ class PatientResource extends JsonResource
             'notes' => $isAccountant ? null : $this->notes,
             'sms_opt_out' => (bool) $this->sms_opt_out,
             'last_visit_at' => $this->last_visit_at ?? null,
-            'outstanding_balance' => (int) ($this->invoices()
-                ->where('status', '!=', 'void')
-                ->where('balance', '>', 0)
-                ->sum('balance')),
             'registered_by' => $this->registered_by,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
+
+        if ($request->user()?->role->canViewBilling()) {
+            $data['outstanding_balance'] = (int) $this->invoices()
+                ->where('status', '!=', 'void')
+                ->where('balance', '>', 0)
+                ->sum('balance');
+        }
 
         if (! $isAccountant) {
             $data['allergies'] = $this->relationLoaded('medicalHistory')

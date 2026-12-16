@@ -37,7 +37,7 @@ export interface AddPlanItemPayload {
   tooth_number?: string | null;
   description: string;
   quantity: number;
-  unit_price: number;
+  unit_price?: number;
 }
 
 export interface UploadFilePayload {

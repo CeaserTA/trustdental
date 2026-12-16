@@ -22,13 +22,13 @@ describe("can(role, action) permission matrix", () => {
     expect(can("accountant", "audit.view_all")).toBe(false);
   });
 
-  it("allows Dentist full clinical access but blocks billing mutations and admin modules", () => {
+  it("allows Dentist clinical access and blocks billing, reports, and booking requests", () => {
     expect(can("dentist", "clinical.history.edit")).toBe(true);
     expect(can("dentist", "clinical.records.edit")).toBe(true);
     expect(can("dentist", "files.upload_clinical")).toBe(true);
     expect(can("dentist", "appointments.edit_own")).toBe(true);
     expect(can("dentist", "appointments.edit_all")).toBe(false);
-    expect(can("dentist", "billing.view")).toBe(true);
+    expect(can("dentist", "billing.view")).toBe(false);
     expect(can("dentist", "billing.take_payment")).toBe(false);
     expect(can("dentist", "reports.view")).toBe(false);
     expect(can("dentist", "sms.view_logs")).toBe(false);
@@ -56,7 +56,7 @@ describe("can(role, action) permission matrix", () => {
   it.each([
     ["admin", true, true, true],
     ["receptionist", true, true, false],
-    ["dentist", true, false, false],
+    ["dentist", false, false, false],
     ["accountant", false, false, false],
   ] as const)("enforces W3 booking and website actions for %s", (role, view, manage, website) => {
     expect(can(role, "booking_requests.view")).toBe(view);

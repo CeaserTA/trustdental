@@ -22,6 +22,8 @@ class InvoiceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        abort_unless($request->user()->role->canViewBilling(), 403);
+
         $query = Invoice::query()->with(['patient', 'items', 'payments.receivedBy']);
 
         if ($search = trim((string) $request->query('search', ''))) {
@@ -89,8 +91,10 @@ class InvoiceController extends Controller
         return response()->json(['data' => new InvoiceResource($invoice)], 201);
     }
 
-    public function show(Invoice $invoice): JsonResponse
+    public function show(Request $request, Invoice $invoice): JsonResponse
     {
+        abort_unless($request->user()->role->canViewBilling(), 403);
+
         return response()->json([
             'data' => new InvoiceResource($invoice->load(['patient', 'items', 'payments.receivedBy'])),
         ]);
@@ -109,8 +113,10 @@ class InvoiceController extends Controller
         return response()->json(['data' => new InvoiceResource($voided)]);
     }
 
-    public function pdf(Invoice $invoice): Response
+    public function pdf(Request $request, Invoice $invoice): Response
     {
+        abort_unless($request->user()->role->canViewBilling(), 403);
+
         $invoice->load(['patient', 'items', 'payments.receivedBy']);
         $clinic = Setting::pluck('value', 'key')->all();
 
@@ -196,6 +202,8 @@ class InvoiceController extends Controller
 
     public function receiptPdf(Request $request, Payment $payment): Response
     {
+        abort_unless($request->user()->role->canViewBilling(), 403);
+
         $payment->load(['invoice', 'patient', 'receivedBy']);
         $clinic = Setting::pluck('value', 'key')->all();
         $narrow = $request->query('format') === 'narrow';

@@ -10,6 +10,7 @@ use App\Http\Resources\PatientDetailResource;
 use App\Http\Resources\PatientResource;
 use App\Models\EmergencyContact;
 use App\Models\Patient;
+use App\Rules\UgandaPhone;
 use App\Services\SequenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -121,8 +122,8 @@ class PatientController extends Controller
             'last_name' => ['required', 'string', 'max:100'],
             'date_of_birth' => ['required', 'date', 'before_or_equal:today'],
             'gender' => ['required', Rule::in(['male', 'female', 'other'])],
-            'phone' => ['required', 'string', 'max:32'],
-            'alternative_phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['required', 'string', 'max:32', new UgandaPhone()],
+            'alternative_phone' => ['nullable', 'string', 'max:32', new UgandaPhone()],
             'email' => ['nullable', 'email', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
             'district' => ['nullable', 'string', 'max:120'],
@@ -162,8 +163,8 @@ class PatientController extends Controller
             'last_name' => ['sometimes', 'required', 'string', 'max:100'],
             'date_of_birth' => ['sometimes', 'required', 'date', 'before_or_equal:today'],
             'gender' => ['sometimes', 'required', Rule::in(['male', 'female', 'other'])],
-            'phone' => ['sometimes', 'required', 'string', 'max:32'],
-            'alternative_phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['sometimes', 'required', 'string', 'max:32', new UgandaPhone()],
+            'alternative_phone' => ['nullable', 'string', 'max:32', new UgandaPhone()],
             'email' => ['nullable', 'email', 'max:150'],
             'address' => ['nullable', 'string', 'max:255'],
             'district' => ['nullable', 'string', 'max:120'],
@@ -204,7 +205,7 @@ class PatientController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'relationship' => ['required', 'string', 'max:80'],
-            'phone' => ['required', 'string', 'max:32'],
+            'phone' => ['required', 'string', 'max:32', new UgandaPhone()],
         ]);
 
         $contact = $patient->emergencyContacts()->create($data);
@@ -222,7 +223,7 @@ class PatientController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'relationship' => ['required', 'string', 'max:80'],
-            'phone' => ['required', 'string', 'max:32'],
+            'phone' => ['required', 'string', 'max:32', new UgandaPhone()],
         ]);
 
         $contact->update($data);

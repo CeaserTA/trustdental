@@ -8,6 +8,7 @@ use App\Models\Patient;
 use App\Models\Setting;
 use App\Models\SmsMessage;
 use App\Models\SmsTemplate;
+use App\Rules\UgandaPhone;
 use App\Services\SmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -100,7 +101,7 @@ class SmsController extends Controller
 
         $data = $request->validate([
             'patient_id' => ['nullable', 'integer', 'exists:patients,id'],
-            'phone' => ['required', 'string', 'max:32'],
+            'phone' => ['required', 'string', 'max:32', new UgandaPhone()],
             'body' => ['required', 'string', 'max:640'],
             'event_type' => ['nullable', Rule::in(SmsTemplate::EVENT_TYPES)],
         ]);

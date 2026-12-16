@@ -2,7 +2,7 @@ import { ArrowUpRight, Clock, Mail, MapPin, Phone } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { staffLoginHref } from '@/content/public-api';
-import { clinicName, getHomeSections, httpUrl, initials, mapLinks, phoneHref, weeklyRows } from '@/content/public-details';
+import { clinicName, getHomeSections, httpUrl, mapLinks, phoneHref, weeklyRows } from '@/content/public-details';
 import type { SiteContent } from '@/content/site';
 import { MobileMenu, type NavigationItem } from './mobile-menu';
 import { BookLink, bookingPath, CallLink } from './site-actions';
@@ -13,12 +13,12 @@ export function EmergencyStrip({ site }: { site: SiteContent }) {
   if (!site.hero?.emergency?.enabled || !copy || !phone) return null;
 
   return (
-    <div className="border-b border-tint-line bg-tint text-center text-sm font-medium text-tint-ink">
+    <div className="border-b border-accent-line bg-accent-bg text-center text-sm font-medium text-ink">
       <div className="site-container flex items-center justify-center gap-2 py-1 lg:py-2">
-        <Phone aria-hidden="true" className="hidden shrink-0 lg:block" size={16} strokeWidth={1.75} />
+        <Phone aria-hidden="true" className="hidden shrink-0 text-accent lg:block" size={16} strokeWidth={1.75} />
         <span>
           {copy}{' '}
-          <a href={phone} className="inline-block font-semibold tabular-nums underline underline-offset-2">
+          <a href={phone} className="inline-block font-semibold text-accent tabular-nums underline underline-offset-2">
             {site.clinic.phone}
           </a>
         </span>
@@ -29,21 +29,16 @@ export function EmergencyStrip({ site }: { site: SiteContent }) {
 
 function Brand({ site }: { site: SiteContent }) {
   const name = clinicName(site);
+  const logoSrc = site.clinic.logo_url || '/images/trust-dental-logo.png';
   return (
     <Link href="/" className="flex min-w-0 items-center gap-2 rounded-control font-semibold tracking-[-0.1px] lg:gap-3">
-      {site.clinic.logo_url ? (
-        <Image
-          src={site.clinic.logo_url}
-          alt={site.clinic.logo_alt?.trim() === name ? '' : site.clinic.logo_alt?.trim() || ''}
-          width={36}
-          height={36}
-          className="size-8 shrink-0 object-contain lg:size-9"
-        />
-      ) : (
-        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-control bg-primary text-sm text-on-primary lg:size-9">
-          {initials(name)}
-        </span>
-      )}
+      <Image
+        src={logoSrc}
+        alt={site.clinic.logo_alt?.trim() === name ? '' : site.clinic.logo_alt?.trim() || ''}
+        width={40}
+        height={40}
+        className="size-9 shrink-0 rounded-full object-contain lg:size-10"
+      />
       <span>{name}</span>
     </Link>
   );

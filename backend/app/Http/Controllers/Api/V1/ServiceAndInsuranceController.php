@@ -29,7 +29,12 @@ class ServiceAndInsuranceController extends Controller
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
-        return response()->json(['data' => $query->orderBy('name')->get()]);
+        $services = $query->orderBy('name')->get();
+        if (! $request->user()->role->canViewBilling()) {
+            $services->makeHidden('default_price');
+        }
+
+        return response()->json(['data' => $services]);
     }
 
     public function storeService(Request $request): JsonResponse
@@ -66,8 +71,10 @@ class ServiceAndInsuranceController extends Controller
         return response()->json(['data' => $service->fresh()]);
     }
 
-    public function listProviders(): JsonResponse
+    public function listProviders(Request $request): JsonResponse
     {
+        abort_unless($request->user()->role->canViewBilling(), 403);
+
         return response()->json([
             'data' => InsuranceProvider::orderBy('name')->get(),
         ]);
@@ -103,8 +110,10 @@ class ServiceAndInsuranceController extends Controller
         return response()->json(['data' => $provider->fresh()]);
     }
 
-    public function listPatientInsurances(Patient $patient): JsonResponse
+    public function listPatientInsurances(Request $request, Patient $patient): JsonResponse
     {
+        abort_unless($request->user()->role->canViewBilling(), 403);
+
         $items = $patient->insurances()->with('provider')->get()->map(fn ($ins) => [
             'id' => $ins->id,
             'patient_id' => $ins->patient_id,

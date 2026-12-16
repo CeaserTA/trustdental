@@ -23,13 +23,16 @@ export function PatientsPage() {
   const navigate = useNavigate();
 
   const [search, setSearch] = React.useState("");
-  const [balanceFilter, setBalanceFilter] = React.useState<"all" | "outstanding" | "clear">("all");
+  const [selectedBalance, setSelectedBalance] = React.useState<"all" | "outstanding" | "clear">("all");
   const [lastVisitFilter, setLastVisitFilter] = React.useState<"any" | "30d" | "6m">("any");
   const [sort, setSort] = React.useState<SortState>({ key: "name", direction: "asc" });
   const [page, setPage] = React.useState(1);
 
+  const canViewBilling = can(user?.role, "billing.view");
+  const balanceFilter = canViewBilling ? selectedBalance : "all";
   const canCreate = can(user?.role, "patients.create");
-  const sortParam = sort.direction === "desc" ? `-${sort.key}` : sort.key;
+  const sortKey = !canViewBilling && sort.key === "outstanding_balance" ? "name" : sort.key;
+  const sortParam = sort.direction === "desc" ? `-${sortKey}` : sortKey;
 
   const patientsQuery = useQuery({
     queryKey: ["patients", { search, balanceFilter, lastVisitFilter, sortParam, page }],
@@ -46,7 +49,7 @@ export function PatientsPage() {
 
   const handleClearFilters = () => {
     setSearch("");
-    setBalanceFilter("all");
+    setSelectedBalance("all");
     setLastVisitFilter("any");
     setPage(1);
   };
@@ -118,12 +121,12 @@ export function PatientsPage() {
       render: (row) => (
         <span
           className={
-            row.outstanding_balance > 0
+            (row.outstanding_balance ?? 0) > 0
               ? "font-body text-body-medium tabular-nums text-status-overdue-text"
               : "font-body text-body-md tabular-nums text-text-secondary"
           }
         >
-          {formatUGX(row.outstanding_balance)}
+          {formatUGX(row.outstanding_balance ?? 0)}
         </span>
       ),
     },
@@ -158,24 +161,26 @@ export function PatientsPage() {
             className="w-full sm:w-80"
           />
 
-          <div className="w-52">
-            <Select
-              value={balanceFilter}
-              onValueChange={(val) => {
-                setBalanceFilter(val as "all" | "outstanding" | "clear");
-                setPage(1);
-              }}
-            >
-              <SelectTrigger aria-label="Balance filter">
-                <SelectValue placeholder="All balances" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All balances</SelectItem>
-                <SelectItem value="outstanding">With outstanding balance</SelectItem>
-                <SelectItem value="clear">Balance cleared</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          {canViewBilling ? (
+            <div className="w-52">
+              <Select
+                value={balanceFilter}
+                onValueChange={(val) => {
+                  setSelectedBalance(val as "all" | "outstanding" | "clear");
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Balance filter">
+                  <SelectValue placeholder="All balances" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All balances</SelectItem>
+                  <SelectItem value="outstanding">With outstanding balance</SelectItem>
+                  <SelectItem value="clear">Balance cleared</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
 
           <div className="w-48">
             <Select
@@ -221,7 +226,7 @@ export function PatientsPage() {
         </div>
       ) : (
         <DataTable
-          columns={columns}
+          columns={canViewBilling ? columns : columns.filter((column) => column.key !== "outstanding_balance")}
           data={patientsQuery.data?.data ?? []}
           rowKey={(r) => r.id}
           sort={sort}

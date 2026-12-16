@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\TreatmentPlanItemResource;
 use App\Http\Resources\TreatmentPlanResource;
 use App\Models\Patient;
+use App\Models\Service;
 use App\Models\TreatmentPlan;
 use App\Models\TreatmentPlanItem;
 use Illuminate\Http\JsonResponse;
@@ -32,6 +33,7 @@ class TreatmentPlanController extends Controller
     public function store(Request $request, Patient $patient): JsonResponse
     {
         $this->authorize('create', TreatmentPlan::class);
+        $canPrice = $request->user()->role->canViewBilling();
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -41,10 +43,10 @@ class TreatmentPlanController extends Controller
             'items.*.tooth_number' => ['nullable', 'string', 'max:32'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.unit_price' => ['required', 'integer', 'min:0'],
+            'items.*.unit_price' => $canPrice ? ['required', 'integer', 'min:0'] : ['exclude'],
         ]);
 
-        $plan = DB::transaction(function () use ($patient, $request, $data) {
+        $plan = DB::transaction(function () use ($patient, $request, $data, $canPrice) {
             $plan = $patient->treatmentPlans()->create([
                 'dentist_id' => $request->user()->id,
                 'title' => $data['title'],
@@ -58,7 +60,7 @@ class TreatmentPlanController extends Controller
                     'tooth_number' => $item['tooth_number'] ?? null,
                     'description' => $item['description'],
                     'quantity' => (int) $item['quantity'],
-                    'unit_price' => (int) $item['unit_price'],
+                    'unit_price' => $this->procedurePrice($item, $canPrice),
                     'status' => 'planned',
                 ]);
             }
@@ -91,13 +93,14 @@ class TreatmentPlanController extends Controller
     public function addItem(Request $request, TreatmentPlan $treatmentPlan): JsonResponse
     {
         $this->authorize('update', $treatmentPlan);
+        $canPrice = $request->user()->role->canViewBilling();
 
         $data = $request->validate([
             'service_id' => ['nullable', 'integer'],
             'tooth_number' => ['nullable', 'string', 'max:32'],
             'description' => ['required', 'string', 'max:255'],
             'quantity' => ['required', 'integer', 'min:1'],
-            'unit_price' => ['required', 'integer', 'min:0'],
+            'unit_price' => $canPrice ? ['required', 'integer', 'min:0'] : ['exclude'],
         ]);
 
         $item = $treatmentPlan->items()->create([
@@ -105,7 +108,7 @@ class TreatmentPlanController extends Controller
             'tooth_number' => $data['tooth_number'] ?? null,
             'description' => $data['description'],
             'quantity' => (int) $data['quantity'],
-            'unit_price' => (int) $data['unit_price'],
+            'unit_price' => $this->procedurePrice($data, $canPrice),
             'status' => 'planned',
         ]);
 
@@ -145,6 +148,17 @@ class TreatmentPlanController extends Controller
         return response()->json([
             'data' => new TreatmentPlanItemResource($item->fresh()),
         ]);
+    }
+
+    private function procedurePrice(array $procedure, bool $canPrice): int
+    {
+        if ($canPrice) {
+            return (int) $procedure['unit_price'];
+        }
+
+        return isset($procedure['service_id'])
+            ? (int) Service::whereKey($procedure['service_id'])->value('default_price')
+            : 0;
     }
 
     private function syncPlanStatus(TreatmentPlan $plan): void

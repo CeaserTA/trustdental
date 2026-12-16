@@ -13,12 +13,13 @@
     --td-text-primary: #0F172A;
     --td-text-secondary: #475569;
     --td-text-muted: #64748B;
-    --td-primary: #2563EB;
-    --td-primary-hover: #1D4ED8;
+    --td-primary: #1F8A2E;
+    --td-primary-hover: #186E24;
     --td-on-primary: #FFFFFF;
-    --td-primary-tint: #EFF6FF;
-    --td-primary-tint-text: #1D4ED8;
-    --td-primary-tint-border: #BFDBFE;
+    --td-primary-tint: #EDF7EE;
+    --td-primary-tint-text: #166520;
+    --td-primary-tint-border: #C3E6C7;
+    --td-accent-red: #B42329;
 
     /* Semantic status tokens */
     --td-status-paid-bg: #DCFCE7;
@@ -28,21 +29,21 @@
     --td-status-pending-text: #92400E;
     --td-status-pending-border: #FDE68A;
     --td-status-overdue-bg: #FEE2E2;
-    --td-status-overdue-text: #991B1B;
-    --td-status-overdue-border: #FECACA;
-    --td-status-scheduled-bg: #DBEAFE;
-    --td-status-scheduled-text: #1E40AF;
-    --td-status-scheduled-border: #BFDBFE;
-    --td-alert-danger-bg: #FEF2F2;
-    --td-alert-danger-border: #FECACA;
-    --td-alert-danger-text: #991B1B;
+    --td-status-overdue-text: #961C21;
+    --td-status-overdue-border: #F5C6C8;
+    --td-status-scheduled-bg: #EDF7EE;
+    --td-status-scheduled-text: #166520;
+    --td-status-scheduled-border: #C3E6C7;
+    --td-alert-danger-bg: #FDF2F2;
+    --td-alert-danger-border: #F5C6C8;
+    --td-alert-danger-text: #961C21;
 
     /* Dental chart tokens */
     --td-tooth-healthy: #FFFFFF;
     --td-tooth-cavity: #FEE2E2;
-    --td-tooth-cavity-border: #DC2626;
-    --td-tooth-filled: #DBEAFE;
-    --td-tooth-filled-border: #2563EB;
+    --td-tooth-cavity-border: #B42329;
+    --td-tooth-filled: #EDF7EE;
+    --td-tooth-filled-border: #1F8A2E;
     --td-tooth-missing: #F1F5F9;
     --td-tooth-missing-border: #94A3B8;
     --td-tooth-planned: #FEF3C7;

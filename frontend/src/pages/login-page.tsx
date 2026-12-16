@@ -58,7 +58,7 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-background px-lg py-2xl">
-      <div className="w-full max-w-md rounded border border-border bg-surface p-2xl">
+      <div className="w-full max-w-md rounded border border-border border-t-2 border-t-[#B42329] bg-surface p-2xl">
         <a
           href={publicWebsiteUrl}
           className="mb-lg inline-flex items-center gap-sm rounded-sm font-label text-label-lg text-primary hover:text-primary-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
@@ -68,10 +68,17 @@ export function LoginPage() {
         </a>
         <header className="mb-xl flex flex-col gap-sm">
           <div className="flex items-center gap-md">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-primary text-on-primary">
-              <span className="font-title text-body-semibold tracking-tight">TD</span>
+            <img
+              src="/logo.png"
+              alt="Trust Dental"
+              className="h-11 w-11 shrink-0 rounded-full object-contain"
+            />
+            <div className="flex flex-col">
+              <span className="font-title text-card-title text-text-primary">Trust Dental</span>
+              <span className="font-caption text-caption text-text-secondary">
+                You Smile, We Care · Kampala Clinic
+              </span>
             </div>
-            <span className="font-title text-card-title text-text-primary">Trust Dental</span>
           </div>
           <div className="border-t border-border pt-md">
             <h1 className="font-title text-page-title text-text-primary">Sign in</h1>

@@ -48,6 +48,17 @@ class PatientsAndAppointmentsTest extends TestCase
         ]);
 
         $dup->assertOk()->assertJsonCount(1, 'matches');
+
+        // Invalid Ugandan phone numbers (letters or wrong digit length) are rejected with 422
+        foreach (['+256 UYIOOOWOORRRR', '078413620', '07841362045', '1234567890'] as $badPhone) {
+            $this->actingAs($receptionist)->postJson('/api/v1/patients', [
+                'first_name' => 'Bad',
+                'last_name' => 'Phone',
+                'date_of_birth' => '1992-03-12',
+                'gender' => 'female',
+                'phone' => $badPhone,
+            ])->assertStatus(422)->assertJsonValidationErrors('phone');
+        }
     }
 
     public function test_accountant_sees_limited_patient_fields_and_gets_403_on_histories(): void

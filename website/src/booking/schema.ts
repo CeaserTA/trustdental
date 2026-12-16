@@ -11,8 +11,8 @@ function plainText(value: string) {
 
 function normalizePhone(value: string) {
   const digits = value.replace(/[^\d]/g, '');
-  if (/^0[1-9]\d{8}$/.test(digits)) return `+256${digits.slice(1)}`;
-  if (/^256[1-9]\d{8}$/.test(digits)) return `+${digits}`;
+  if (/^0[2347]\d{8}$/.test(digits)) return `+256${digits.slice(1)}`;
+  if (/^256[2347]\d{8}$/.test(digits)) return `+${digits}`;
   return '';
 }
 

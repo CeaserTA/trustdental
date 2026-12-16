@@ -78,10 +78,12 @@ export function PatientDetailPage() {
   const canUploadClinicalFile = can(user?.role, "files.upload_clinical");
   const canUploadDocumentFile = can(user?.role, "files.upload_document");
   const canDeleteFile = can(user?.role, "files.delete");
+  const canViewBilling = can(user?.role, "billing.view");
   const canTakePayment = can(user?.role, "billing.take_payment");
 
   const requestedTab = searchParams.get("tab") ?? "overview";
-  const visibleTabs = ["overview", "appointments", "billing", "messages"];
+  const visibleTabs = ["overview", "appointments", "messages"];
+  if (canViewBilling) visibleTabs.push("billing");
   if (canViewClinical) visibleTabs.push("medical", "plans", "visits", "files");
   const activeTab = visibleTabs.includes(requestedTab) ? requestedTab : "overview";
   const setActiveTab = (tab: string) => {
@@ -261,7 +263,7 @@ export function PatientDetailPage() {
               {canViewClinical ? <TabsTrigger value="plans">Treatment Plans</TabsTrigger> : null}
               {canViewClinical ? <TabsTrigger value="visits">Visits</TabsTrigger> : null}
               {canViewClinical ? <TabsTrigger value="files">Files</TabsTrigger> : null}
-              <TabsTrigger value="billing">Billing</TabsTrigger>
+              {canViewBilling ? <TabsTrigger value="billing">Billing</TabsTrigger> : null}
               <TabsTrigger value="messages">Messages</TabsTrigger>
             </TabsList>
           </Tabs>
@@ -464,41 +466,43 @@ export function PatientDetailPage() {
 
             {/* Right column: Outstanding balance + Upcoming appointments */}
             <div className="flex flex-col gap-xl lg:col-span-1">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Outstanding balance</CardTitle>
-                  <Badge variant={patient.outstanding_balance > 0 ? "pending" : "paid"}>
-                    {patient.outstanding_balance > 0 ? "Balance due" : "Clear"}
-                  </Badge>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-lg">
-                  <div className="flex flex-col gap-xs">
-                    <span className="font-metric text-metric-value tabular-nums text-text-primary">
-                      {formatUGX(patient.outstanding_balance)}
-                    </span>
-                    {patient.latest_invoice ? (
-                      <span className="font-caption text-caption text-text-secondary">
-                        Invoice {patient.latest_invoice.invoice_number} · Due{" "}
-                        {formatDate(patient.latest_invoice.due_date)}
+              {canViewBilling ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Outstanding balance</CardTitle>
+                    <Badge variant={(patient.outstanding_balance ?? 0) > 0 ? "pending" : "paid"}>
+                      {(patient.outstanding_balance ?? 0) > 0 ? "Balance due" : "Clear"}
+                    </Badge>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-lg">
+                    <div className="flex flex-col gap-xs">
+                      <span className="font-metric text-metric-value tabular-nums text-text-primary">
+                        {formatUGX(patient.outstanding_balance ?? 0)}
                       </span>
-                    ) : (
-                      <span className="font-caption text-caption text-text-secondary">
-                        No open invoices
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-sm">
-                    {canTakePayment && patient.outstanding_balance > 0 ? (
-                      <Button variant="primary" className="flex-1" asChild>
-                        <Link to="/billing">Record payment</Link>
+                      {patient.latest_invoice ? (
+                        <span className="font-caption text-caption text-text-secondary">
+                          Invoice {patient.latest_invoice.invoice_number} · Due{" "}
+                          {formatDate(patient.latest_invoice.due_date)}
+                        </span>
+                      ) : (
+                        <span className="font-caption text-caption text-text-secondary">
+                          No open invoices
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-sm">
+                      {canTakePayment && (patient.outstanding_balance ?? 0) > 0 ? (
+                        <Button variant="primary" className="flex-1" asChild>
+                          <Link to="/billing">Record payment</Link>
+                        </Button>
+                      ) : null}
+                      <Button variant="secondary" onClick={() => setActiveTab("billing")}>
+                        View billing
                       </Button>
-                    ) : null}
-                    <Button variant="secondary" onClick={() => setActiveTab("billing")}>
-                      View billing
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : null}
 
               <Card>
                 <CardHeader>
@@ -636,7 +640,7 @@ export function PatientDetailPage() {
         ) : null}
 
         {activeTab === "plans" && canViewClinical ? (
-          <PatientTreatmentPlansTab patientId={patient.id} canEdit={canCreateVisit} />
+          <PatientTreatmentPlansTab patientId={patient.id} canEdit={canCreateVisit} canViewBilling={canViewBilling} />
         ) : null}
 
         {activeTab === "visits" && canViewClinical ? (
@@ -655,7 +659,7 @@ export function PatientDetailPage() {
           />
         ) : null}
 
-        {activeTab === "billing" ? (
+        {activeTab === "billing" && canViewBilling ? (
           <PatientBillingTab
             patient={{
               id: patient.id,

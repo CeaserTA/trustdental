@@ -85,7 +85,7 @@ export interface ServiceItem {
   code: string;
   name: string;
   category: string;
-  default_price: number;
+  default_price?: number;
   is_active: boolean;
 }
 
@@ -105,11 +105,11 @@ export interface TreatmentPlanItem {
   tooth_number: string | null;
   description: string;
   quantity: number;
-  unit_price: number;
+  unit_price?: number;
   status: TreatmentPlanItemStatus;
   completed_at: string | null;
   visit_id: number | null;
-  billed_invoice_id: number | null;
+  billed_invoice_id?: number | null;
 }
 
 export interface TreatmentPlan {
@@ -159,7 +159,7 @@ export interface Patient {
   notes: string | null;
   sms_opt_out: boolean;
   last_visit_at: string | null;
-  outstanding_balance: number;
+  outstanding_balance?: number;
   allergies?: string | null;
   chronic_conditions?: string | null;
   primary_dentist_name?: string | null;

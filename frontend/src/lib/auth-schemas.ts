@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidUgandaPhone, UGANDA_PHONE_ERROR } from "@/lib/phone-validation";
 
 export const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid staff email address."),
@@ -54,7 +55,7 @@ export const createUserSchema = z.object({
   phone: z
     .string()
     .trim()
-    .min(9, "Enter a valid Ugandan phone number (e.g. +256 772 123 456)."),
+    .refine(isValidUgandaPhone, { message: UGANDA_PHONE_ERROR }),
   role: roleEnum,
 });
 
@@ -66,7 +67,7 @@ export const editUserSchema = z.object({
   phone: z
     .string()
     .trim()
-    .min(9, "Enter a valid Ugandan phone number (e.g. +256 772 123 456)."),
+    .refine(isValidUgandaPhone, { message: UGANDA_PHONE_ERROR }),
   role: roleEnum,
 });
 

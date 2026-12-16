@@ -234,7 +234,7 @@ export function BillingPage() {
       className: "whitespace-nowrap",
       render: (row) => (
         <span className="font-body text-body-medium tabular-nums text-text-primary">
-          {formatUGX(row.default_price)}
+          {formatUGX(row.default_price ?? 0)}
         </span>
       ),
     },

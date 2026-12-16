@@ -186,9 +186,11 @@ class WebsiteBookingTest extends TestCase
         $this->getJson(self::STAFF_API)->assertUnauthorized();
         foreach ([Role::Dentist, Role::Receptionist, Role::Accountant, Role::Admin] as $role) {
             $this->actingAs($this->staff($role), 'sanctum');
-            $this->getJson(self::STAFF_API)->assertStatus($role === Role::Accountant ? 403 : 200);
+            $canAccessBookings = in_array($role, [Role::Admin, Role::Receptionist], true);
+            $this->getJson(self::STAFF_API)->assertStatus($canAccessBookings ? 200 : 403);
+            $this->getJson(self::STAFF_API.'/'.$new->id)->assertStatus($canAccessBookings ? 200 : 403);
             $this->getJson(self::ADMIN_API.'/settings')->assertStatus($role === Role::Admin ? 200 : 403);
-            if (in_array($role, [Role::Dentist, Role::Accountant], true)) {
+            if (! $canAccessBookings) {
                 $this->postJson(self::STAFF_API.'/'.$new->id.'/spam')->assertForbidden();
             }
         }

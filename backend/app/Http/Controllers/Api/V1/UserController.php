@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Models\UserInviteToken;
+use App\Rules\UgandaPhone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -72,7 +73,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'phone' => ['required', 'string', 'min:9', 'max:30'],
+            'phone' => ['required', 'string', 'max:30', new UgandaPhone()],
             'role' => ['required', Rule::in(Role::values())],
             'password' => ['nullable', 'string', 'min:8'],
         ]);
@@ -174,7 +175,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'phone' => ['required', 'string', 'min:9', 'max:30'],
+            'phone' => ['required', 'string', 'max:30', new UgandaPhone()],
             'role' => ['required', Rule::in(Role::values())],
         ]);
 

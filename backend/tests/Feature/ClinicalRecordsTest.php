@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\Patient;
+use App\Models\Service;
 use App\Models\User;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -39,6 +40,12 @@ class ClinicalRecordsTest extends TestCase
     {
         $dentist = User::where('role', Role::Dentist)->where('is_active', true)->firstOrFail();
         $accountant = User::where('role', Role::Accountant)->firstOrFail();
+        $service = Service::create([
+            'code' => 'COMPOSITE',
+            'name' => 'Composite Filling',
+            'category' => 'Restorative',
+            'default_price' => 150000,
+        ]);
 
         $visitRes = $this->actingAs($dentist)->postJson("/api/v1/patients/{$this->patient->id}/visits", [
             'visited_at' => now()->toIso8601String(),
@@ -55,14 +62,16 @@ class ClinicalRecordsTest extends TestCase
             'items' => [
                 [
                     'tooth_number' => '36',
+                    'service_id' => $service->id,
                     'description' => 'Composite Filling',
                     'quantity' => 1,
-                    'unit_price' => 150000,
+                    'unit_price' => 1,
                 ],
             ],
         ]);
-        $planRes->assertCreated();
+        $planRes->assertCreated()->assertJsonMissingPath('data.items.0.unit_price');
         $itemId = $planRes->json('data.items.0.id');
+        $this->assertDatabaseHas('treatment_plan_items', ['id' => $itemId, 'unit_price' => 150000]);
 
         // Completing the item attaches visit_id and marks plan completed
         $this->actingAs($dentist)->patchJson("/api/v1/treatment-plan-items/{$itemId}/complete", [

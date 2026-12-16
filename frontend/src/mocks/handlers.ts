@@ -3,6 +3,9 @@ import type {
   AppointmentStatus,
   FileCategory,
   PaymentMethod,
+  Patient,
+  TreatmentPlan,
+  TreatmentPlanItem,
   TreatmentPlanStatus,
 } from "@/api/types";
 import { findDentistConflict, findNextFreeSlot } from "@/lib/appointment-utils";
@@ -36,6 +39,22 @@ function unauthenticated() {
 
 function forbidden(message = "You do not have permission to perform this action.") {
   return HttpResponse.json({ message }, { status: 403 });
+}
+
+function patientForRole(patient: Patient, role: Role) {
+  if (can(role, "billing.view")) return patient;
+  const { outstanding_balance: _balance, ...clinicalPatient } = patient;
+  return clinicalPatient;
+}
+
+function planItemForRole(item: TreatmentPlanItem, role: Role) {
+  if (can(role, "billing.view")) return item;
+  const { unit_price: _price, billed_invoice_id: _invoice, ...clinicalItem } = item;
+  return clinicalItem;
+}
+
+function planForRole(plan: TreatmentPlan, role: Role) {
+  return { ...plan, items: plan.items.map((item) => planItemForRole(item, role)) };
 }
 
 export const handlers = [
@@ -528,7 +547,8 @@ export const handlers = [
 
     const url = new URL(request.url);
     const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
-    const balance = url.searchParams.get("balance") ?? "all";
+    const canViewBilling = can(user.role, "billing.view");
+    const balance = canViewBilling ? url.searchParams.get("balance") : null;
     const lastVisit = url.searchParams.get("last_visit") ?? "any";
     const sort = url.searchParams.get("sort") ?? "name";
     const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
@@ -548,9 +568,9 @@ export const handlers = [
     }
 
     if (balance === "outstanding") {
-      list = list.filter((p) => p.outstanding_balance > 0);
+      list = list.filter((p) => (p.outstanding_balance ?? 0) > 0);
     } else if (balance === "clear") {
-      list = list.filter((p) => p.outstanding_balance === 0);
+      list = list.filter((p) => (p.outstanding_balance ?? 0) === 0);
     }
 
     if (lastVisit === "30d" || lastVisit === "6m") {
@@ -565,7 +585,9 @@ export const handlers = [
     list.sort((a, b) => {
       const dir = desc ? -1 : 1;
       if (field === "patient_number") return a.patient_number.localeCompare(b.patient_number) * dir;
-      if (field === "outstanding_balance") return (a.outstanding_balance - b.outstanding_balance) * dir;
+      if (canViewBilling && field === "outstanding_balance") {
+        return ((a.outstanding_balance ?? 0) - (b.outstanding_balance ?? 0)) * dir;
+      }
       if (field === "last_visit_at") {
         return (a.last_visit_at ?? "").localeCompare(b.last_visit_at ?? "") * dir;
       }
@@ -582,7 +604,7 @@ export const handlers = [
         } = p;
         return limited;
       }
-      return p;
+      return patientForRole(p, user.role);
     });
 
     const total = sanitized.length;
@@ -777,13 +799,13 @@ export const handlers = [
 
     return HttpResponse.json({
       data: {
-        ...patient,
+        ...patientForRole(patient, user.role),
         emergency_contacts: emergencyContacts,
         medical_history: medicalHistory,
         dental_history: dentalHistory,
         recent_visits: recentVisits,
         upcoming_appointments: upcomingAppointments,
-        latest_invoice: latestInvoice,
+        ...(can(user.role, "billing.view") ? { latest_invoice: latestInvoice } : {}),
       },
     });
   }),
@@ -827,7 +849,7 @@ export const handlers = [
     patient.notes = body.notes?.trim() || null;
 
     saveMockDb(db);
-    return HttpResponse.json({ data: patient });
+    return HttpResponse.json({ data: patientForRole(patient, user.role) });
   }),
 
   http.post("/api/v1/patients/:id/emergency-contacts", async ({ params, request }) => {
@@ -1259,7 +1281,11 @@ export const handlers = [
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     const db = loadMockDb();
-    return HttpResponse.json({ data: db.services ?? [] });
+    const services = db.services ?? [];
+    const data = can(user.role, "billing.view")
+      ? services
+      : services.map(({ default_price: _price, ...service }) => service);
+    return HttpResponse.json({ data });
   }),
 
   http.get("/api/v1/patients/:id/visits", ({ params }) => {
@@ -1333,7 +1359,7 @@ export const handlers = [
     if (!can(user.role, "clinical.records.view")) return forbidden();
     const db = loadMockDb();
     const list = (db.treatmentPlans ?? []).filter((p) => p.patient_id === Number(params.id));
-    return HttpResponse.json({ data: list });
+    return HttpResponse.json({ data: list.map((plan) => planForRole(plan, user.role)) });
   }),
 
   http.post("/api/v1/patients/:id/treatment-plans", async ({ params, request }) => {
@@ -1351,7 +1377,7 @@ export const handlers = [
         tooth_number?: string | null;
         description: string;
         quantity: number;
-        unit_price: number;
+        unit_price?: number;
       }>;
     };
 
@@ -1381,7 +1407,9 @@ export const handlers = [
         tooth_number: it.tooth_number?.trim() || null,
         description: it.description.trim(),
         quantity: Math.max(1, Math.round(it.quantity)),
-        unit_price: Math.max(0, Math.round(it.unit_price)),
+        unit_price: can(user.role, "billing.view")
+          ? Math.max(0, Math.round(it.unit_price ?? 0))
+          : db.services.find((service) => service.id === it.service_id)?.default_price ?? 0,
         status: "planned" as const,
         completed_at: null,
         visit_id: null,
@@ -1391,7 +1419,7 @@ export const handlers = [
 
     db.treatmentPlans.unshift(created);
     saveMockDb(db);
-    return HttpResponse.json({ data: created }, { status: 201 });
+    return HttpResponse.json({ data: planForRole(created, user.role) }, { status: 201 });
   }),
 
   http.put("/api/v1/treatment-plans/:id", async ({ params, request }) => {
@@ -1406,7 +1434,7 @@ export const handlers = [
     const body = (await request.json()) as { status?: TreatmentPlanStatus };
     if (body.status) plan.status = body.status;
     saveMockDb(db);
-    return HttpResponse.json({ data: plan });
+    return HttpResponse.json({ data: planForRole(plan, user.role) });
   }),
 
   http.post("/api/v1/treatment-plans/:id/items", async ({ params, request }) => {
@@ -1438,7 +1466,9 @@ export const handlers = [
       tooth_number: body.tooth_number?.trim() || null,
       description: body.description.trim(),
       quantity: Math.max(1, Math.round(body.quantity ?? 1)),
-      unit_price: Math.max(0, Math.round(body.unit_price ?? 0)),
+      unit_price: can(user.role, "billing.view")
+        ? Math.max(0, Math.round(body.unit_price ?? 0))
+        : db.services.find((service) => service.id === body.service_id)?.default_price ?? 0,
       status: "planned" as const,
       completed_at: null,
       visit_id: null,
@@ -1446,7 +1476,7 @@ export const handlers = [
     };
     plan.items.push(item);
     saveMockDb(db);
-    return HttpResponse.json({ data: item }, { status: 201 });
+    return HttpResponse.json({ data: planItemForRole(item, user.role) }, { status: 201 });
   }),
 
   http.patch("/api/v1/treatment-plan-items/:id/complete", async ({ params, request }) => {
@@ -1470,7 +1500,7 @@ export const handlers = [
           plan.status = "in_progress";
         }
         saveMockDb(db);
-        return HttpResponse.json({ data: item });
+        return HttpResponse.json({ data: planItemForRole(item, user.role) });
       }
     }
     return HttpResponse.json({ message: "Treatment plan item not found." }, { status: 404 });
@@ -1488,7 +1518,7 @@ export const handlers = [
       if (item) {
         item.status = "cancelled";
         saveMockDb(db);
-        return HttpResponse.json({ data: item });
+        return HttpResponse.json({ data: planItemForRole(item, user.role) });
       }
     }
     return HttpResponse.json({ message: "Treatment plan item not found." }, { status: 404 });
@@ -1597,6 +1627,7 @@ export const handlers = [
   http.get("/api/v1/insurance-providers", () => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
+    if (!can(user.role, "billing.view")) return forbidden();
     const db = loadMockDb();
     return HttpResponse.json({ data: db.insuranceProviders ?? [] });
   }),
@@ -1632,6 +1663,7 @@ export const handlers = [
   http.get("/api/v1/patients/:id/insurances", ({ params }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
+    if (!can(user.role, "billing.view")) return forbidden();
     const db = loadMockDb();
     const list = (db.patientInsurances ?? []).filter((pi) => pi.patient_id === Number(params.id));
     return HttpResponse.json({ data: list });

@@ -55,12 +55,14 @@ export function ResetPasswordPage() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-background px-lg py-2xl">
-      <div className="w-full max-w-md rounded border border-border bg-surface p-2xl">
+      <div className="w-full max-w-md rounded border border-border border-t-2 border-t-[#B42329] bg-surface p-2xl">
         <header className="mb-xl flex flex-col gap-sm">
           <div className="flex items-center gap-md">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-primary text-on-primary">
-              <span className="font-title text-body-semibold tracking-tight">TD</span>
-            </div>
+            <img
+              src="/logo.png"
+              alt="Trust Dental"
+              className="h-11 w-11 shrink-0 rounded-full object-contain"
+            />
             <div className="flex flex-col">
               <span className="font-title text-card-title text-text-primary">Trust Dental</span>
               <span className="font-caption text-caption text-text-secondary">
