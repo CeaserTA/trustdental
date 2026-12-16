@@ -125,8 +125,9 @@ class WebsiteBookingTest extends TestCase
         $this->assertNotContains(self::SLOT, $slots);
         $this->assertContains('2027-01-05T10:00:00+03:00', $slots);
         $this->assertNotContains('2027-01-05T13:00:00+03:00', $slots);
+        $this->getJson($path.'2027-01-04')->assertOk();
         $this->getJson($path.'2027-01-10')->assertExactJson(['slots' => []]);
-        $this->getJson($path.'2027-02-04')->assertUnprocessable();
+        $this->getJson($path.'2027-04-05')->assertUnprocessable();
     }
 
     private function createAppointment(Patient $patient): void

@@ -43,7 +43,7 @@ const dateLabel = new Intl.DateTimeFormat('en-UG', {
 
 export function dateLimits(now = new Date()) {
   const today = getClinicDate(now);
-  return { min: shiftDate(today, 1), max: shiftDate(today, 30) };
+  return { min: today, max: shiftDate(today, 90) };
 }
 
 export function clinicSchedule(date: string, hours: SiteContent['hours']) {

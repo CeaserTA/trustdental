@@ -23,7 +23,7 @@ class BookingAvailability
     public function dateAllowed(string $date): bool
     {
         $today = CarbonImmutable::today(self::ZONE);
-        return $date >= $today->addDay()->toDateString() && $date <= $today->addDays(30)->toDateString();
+        return $date >= $today->toDateString() && $date <= $today->addDays(90)->toDateString();
     }
 
     public function publicDentist(int $id): bool
