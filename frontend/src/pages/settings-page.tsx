@@ -1,8 +1,17 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCcw, Save } from "lucide-react";
-import { hasAnyMockedModule, settingsApi, smsAdminApi, type AuditLogEntry, type ClinicSettings } from "@/api";
+import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import {
+  hasAnyMockedModule,
+  schedulesApi,
+  settingsApi,
+  smsAdminApi,
+  type AuditLogEntry,
+  type ClinicSettings,
+  type ShiftTemplate,
+} from "@/api";
 import { websiteAdminApi, websiteAdminEnabled } from "@/api/website-admin";
+import { getPlainErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/formatters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,6 +65,53 @@ export function SettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
       toast({ variant: "success", title: "Clinic settings saved" });
+    },
+  });
+
+  // Shift templates (Admin)
+  const shiftTemplatesQuery = useQuery({
+    queryKey: ["shift-templates"],
+    queryFn: () => schedulesApi.listShiftTemplates(),
+    enabled: tab === "clinic",
+  });
+  const [newTplName, setNewTplName] = React.useState("");
+  const [newTplStart, setNewTplStart] = React.useState("08:00");
+  const [newTplEnd, setNewTplEnd] = React.useState("13:00");
+  const [editingTpl, setEditingTpl] = React.useState<ShiftTemplate | null>(null);
+
+  const createTplMutation = useMutation({
+    mutationFn: schedulesApi.createShiftTemplate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shift-templates"] });
+      setNewTplName("");
+      toast({ variant: "success", title: "Shift template created" });
+    },
+    onError: (err) => {
+      toast({ variant: "error", title: "Could not create shift template", description: getPlainErrorMessage(err) });
+    },
+  });
+
+  const updateTplMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: { name: string; start_time: string; end_time: string } }) =>
+      schedulesApi.updateShiftTemplate(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shift-templates"] });
+      setEditingTpl(null);
+      toast({ variant: "success", title: "Shift template updated" });
+    },
+    onError: (err) => {
+      toast({ variant: "error", title: "Could not update shift template", description: getPlainErrorMessage(err) });
+    },
+  });
+
+  const deleteTplMutation = useMutation({
+    mutationFn: (id: number) => schedulesApi.deleteShiftTemplate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shift-templates"] });
+      toast({ variant: "success", title: "Shift template deleted" });
+    },
+    onError: (err) => {
+      toast({ variant: "error", title: "Could not delete shift template", description: getPlainErrorMessage(err) });
     },
   });
 
@@ -202,6 +258,27 @@ export function SettingsPage() {
                     onChange={(e) => setDraft({ ...draft, invoice_footer: e.target.value })}
                   />
                 </FormField>
+                <div className="md:col-span-2">
+                  <label className="inline-flex cursor-pointer items-start gap-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={Boolean(draft.allow_receptionist_override)}
+                      onChange={(e) =>
+                        setDraft({ ...draft, allow_receptionist_override: e.target.checked })
+                      }
+                    />
+                    <span className="flex flex-col">
+                      <span className="font-body text-body-medium text-text-primary">
+                        Allow receptionists to override dentist shifts
+                      </span>
+                      <span className="font-caption text-caption text-text-secondary">
+                        Off by default. When enabled, receptionists can book outside a dentist&apos;s shift
+                        or during time off by providing a required reason (logged in the audit log).
+                      </span>
+                    </span>
+                  </label>
+                </div>
               </div>
 
               <div className="flex justify-end border-t border-border pt-lg">
@@ -214,6 +291,165 @@ export function SettingsPage() {
                   <span>{saveMutation.isPending ? "Saving..." : "Save settings"}</span>
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Shift Templates Editor (Admin) */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Shift templates</CardTitle>
+              <p className="mt-xs font-body text-body-md text-text-secondary">
+                Reusable shift definitions used in the dentist Roster grid (e.g. Morning 08:00–13:00, Afternoon 13:00–17:00).
+              </p>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-md">
+              <div className="divide-y divide-border rounded border border-border">
+                {(shiftTemplatesQuery.data?.data ?? []).map((tpl) => {
+                  const isEditing = editingTpl?.id === tpl.id;
+                  return (
+                    <div
+                      key={tpl.id}
+                      className="flex flex-wrap items-center justify-between gap-md p-md"
+                    >
+                      {isEditing && editingTpl ? (
+                        <div className="flex flex-1 flex-wrap items-center gap-sm">
+                          <Input
+                            value={editingTpl.name}
+                            onChange={(e) => setEditingTpl({ ...editingTpl, name: e.target.value })}
+                            className="w-48"
+                            aria-label="Template name"
+                          />
+                          <Input
+                            type="time"
+                            value={editingTpl.start_time}
+                            onChange={(e) =>
+                              setEditingTpl({ ...editingTpl, start_time: e.target.value })
+                            }
+                            className="w-32 tabular-nums"
+                            aria-label="Template start time"
+                          />
+                          <span className="font-body text-body-md text-text-secondary">to</span>
+                          <Input
+                            type="time"
+                            value={editingTpl.end_time}
+                            onChange={(e) =>
+                              setEditingTpl({ ...editingTpl, end_time: e.target.value })
+                            }
+                            className="w-32 tabular-nums"
+                            aria-label="Template end time"
+                          />
+                          <div className="ml-auto flex items-center gap-xs">
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              disabled={updateTplMutation.isPending}
+                              onClick={() =>
+                                updateTplMutation.mutate({
+                                  id: editingTpl.id,
+                                  payload: {
+                                    name: editingTpl.name,
+                                    start_time: editingTpl.start_time,
+                                    end_time: editingTpl.end_time,
+                                  },
+                                })
+                              }
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setEditingTpl(null)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex flex-col">
+                            <span className="font-body text-body-medium text-text-primary">
+                              {tpl.name}
+                            </span>
+                            <span className="font-caption text-caption tabular-nums text-text-secondary">
+                              {tpl.start_time} – {tpl.end_time}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-xs">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setEditingTpl({ ...tpl })}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={deleteTplMutation.isPending}
+                              onClick={() => deleteTplMutation.mutate(tpl.id)}
+                            >
+                              <Trash2 className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newTplName.trim()) return;
+                  createTplMutation.mutate({
+                    name: newTplName.trim(),
+                    start_time: newTplStart,
+                    end_time: newTplEnd,
+                  });
+                }}
+                className="flex flex-wrap items-end gap-sm rounded border border-border bg-surface-subtle p-md"
+              >
+                <FormField label="New template name" htmlFor="tpl-name" className="min-w-[180px] flex-1">
+                  <Input
+                    id="tpl-name"
+                    placeholder="e.g. Evening"
+                    value={newTplName}
+                    onChange={(e) => setNewTplName(e.target.value)}
+                  />
+                </FormField>
+                <FormField label="Start" htmlFor="tpl-start" className="w-32">
+                  <Input
+                    id="tpl-start"
+                    type="time"
+                    value={newTplStart}
+                    onChange={(e) => setNewTplStart(e.target.value)}
+                    className="tabular-nums"
+                  />
+                </FormField>
+                <FormField label="End" htmlFor="tpl-end" className="w-32">
+                  <Input
+                    id="tpl-end"
+                    type="time"
+                    value={newTplEnd}
+                    onChange={(e) => setNewTplEnd(e.target.value)}
+                    className="tabular-nums"
+                  />
+                </FormField>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={createTplMutation.isPending || !newTplName.trim()}
+                >
+                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Add template</span>
+                </Button>
+              </form>
             </CardContent>
           </Card>
 

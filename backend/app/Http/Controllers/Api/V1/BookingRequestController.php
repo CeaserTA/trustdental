@@ -10,6 +10,7 @@ use App\Models\Patient;
 use App\Models\User;
 use App\Services\AppointmentService;
 use App\Services\BookingAvailability;
+use App\Services\DentistAvailabilityService;
 use App\Services\SequenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,7 +57,7 @@ class BookingRequestController
         return $this->detail($booking);
     }
 
-    public function confirm(Request $request, BookingRequest $booking, AppointmentService $calendar, BookingAvailability $availability, SequenceService $sequences): JsonResponse
+    public function confirm(Request $request, BookingRequest $booking, AppointmentService $calendar, BookingAvailability $availability, DentistAvailabilityService $dentistAvailability, SequenceService $sequences): JsonResponse
     {
         $this->authorize($request);
         $input = $request->validate($this->timeRules() + [
@@ -66,12 +67,43 @@ class BookingRequestController
             'new_patient.last_name' => 'required_with:new_patient|string|min:2|max:100',
             'new_patient.date_of_birth' => 'required_with:new_patient|date_format:Y-m-d|before_or_equal:today',
             'new_patient.gender' => 'required_with:new_patient|in:female,male,other',
+            'override_shift' => ['sometimes', 'boolean'],
+            'override_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $updated = DB::transaction(function () use ($booking, $request, $input, $calendar, $availability, $sequences) {
+        $result = DB::transaction(function () use ($booking, $request, $input, $calendar, $availability, $dentistAvailability, $sequences) {
             $row = $this->lockActionable($booking);
             $dentist = $this->dentist($input['dentist_id'], true);
             [$start, $end] = $this->calendarTime($input['starts_at'], $availability->duration());
+
+            $clinicStart = DentistAvailabilityService::fromInput($input['starts_at']);
+            $clinicEnd = $clinicStart->addMinutes($availability->duration());
+            $check = $dentistAvailability->checkAvailability($dentist, $clinicStart, $clinicEnd, null, checkOverlap: false);
+
+            $overrideReason = null;
+            if (! $check['available']) {
+                $canOverride = $dentistAvailability->canUserOverride($request->user());
+                $overrideRequested = (bool) ($input['override_shift'] ?? false);
+                if (! $overrideRequested || ! $canOverride) {
+                    return response()->json([
+                        'code' => $check['code'],
+                        'message' => $check['message'],
+                        'errors' => ['starts_at' => [$check['message']]],
+                        'can_override' => $canOverride,
+                    ], 422);
+                }
+                $cleanReason = trim((string) ($input['override_reason'] ?? ''));
+                if ($cleanReason === '') {
+                    return response()->json([
+                        'code' => 'override_reason_required',
+                        'message' => 'A reason is required to override a dentist\'s schedule.',
+                        'errors' => ['override_reason' => ['A reason is required to override a dentist\'s schedule.']],
+                        'can_override' => true,
+                    ], 422);
+                }
+                $overrideReason = $cleanReason;
+            }
+
             abort_if($calendar->findOverlap($dentist->id, $start, $end, lock: true), 409, 'The dentist already has an appointment at this time. Choose another time.');
 
             if (! empty($input['patient_id'])) {
@@ -97,7 +129,26 @@ class BookingRequestController
                 'patient_id' => $patient->id, 'dentist_id' => $dentist->id, 'starts_at' => $start, 'ends_at' => $end,
                 'status' => 'confirmed', 'reason' => $row->service->public_name ?? $row->service->name,
                 'notes' => $row->reason, 'created_by' => $request->user()->id,
+                'override_reason' => $overrideReason,
+                'overridden_by' => $overrideReason !== null ? $request->user()->id : null,
             ]);
+
+            if ($overrideReason !== null) {
+                AuditLog::record(
+                    action: 'schedule_override',
+                    auditableType: 'Appointment',
+                    auditableId: $appointment->id,
+                    oldValues: null,
+                    newValues: [
+                        'dentist_id' => $appointment->dentist_id,
+                        'starts_at' => AppointmentService::clinicIso($appointment->starts_at),
+                        'ends_at' => AppointmentService::clinicIso($appointment->ends_at),
+                        'override_reason' => $overrideReason,
+                        'overridden_by' => $request->user()->id,
+                        'booking_request_id' => $row->id,
+                    ],
+                );
+            }
 
             return $this->transition($row, 'confirmed', $request->user()->id, [
                 'patient_id' => $patient->id, 'appointment_id' => $appointment->id,
@@ -105,22 +156,39 @@ class BookingRequestController
                 'reason' => null, 'insurance_other' => null, 'ip_hash' => null, 'user_agent' => null,
             ]);
         }, 3);
-        return $this->detail($updated);
+
+        if ($result instanceof JsonResponse) {
+            return $result;
+        }
+
+        return $this->detail($result);
     }
 
-    public function propose(Request $request, BookingRequest $booking, BookingAvailability $availability, AppointmentService $calendar): JsonResponse
+    public function propose(Request $request, BookingRequest $booking, BookingAvailability $availability, DentistAvailabilityService $dentistAvailability, AppointmentService $calendar): JsonResponse
     {
         $this->authorize($request);
         $data = $request->validate($this->timeRules() + ['message' => 'required|string|max:500']);
-        return DB::transaction(function () use ($booking, $data, $request, $availability, $calendar) {
+        $result = DB::transaction(function () use ($booking, $data, $request, $availability, $dentistAvailability, $calendar) {
             $row = $this->lockActionable($booking);
             $dentist = $this->dentist($data['dentist_id'], true);
             [$start, $end] = $this->calendarTime($data['starts_at'], $availability->duration());
+            $clinicStart = DentistAvailabilityService::fromInput($data['starts_at']);
+            $clinicEnd = $clinicStart->addMinutes($availability->duration());
+            $check = $dentistAvailability->checkAvailability($dentist, $clinicStart, $clinicEnd, null, checkOverlap: false);
+            if (! $check['available']) {
+                return response()->json([
+                    'code' => $check['code'],
+                    'message' => $check['message'],
+                    'errors' => ['starts_at' => [$check['message']]],
+                ], 422);
+            }
             abort_if($calendar->findOverlap($dentist->id, $start, $end, lock: true), 409, 'The dentist already has an appointment at this time. Choose another time.');
             return $this->detail($this->transition($row, 'alternative_proposed', $request->user()->id, [
                 'proposed_starts_at' => $start, 'proposed_dentist_id' => $dentist->id, 'staff_note' => trim(strip_tags($data['message'])),
             ]));
         }, 3);
+
+        return $result;
     }
 
     public function decline(Request $request, BookingRequest $booking): JsonResponse

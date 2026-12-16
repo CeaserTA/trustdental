@@ -63,4 +63,20 @@ describe("can(role, action) permission matrix", () => {
     expect(can(role, "booking_requests.manage")).toBe(manage);
     expect(can(role, "website.manage")).toBe(website);
   });
+
+  it.each([
+    ["admin", true, true, true, true, true],
+    ["receptionist", true, false, true, true, false],
+    ["dentist", true, false, false, false, false],
+    ["accountant", false, false, false, false, false],
+  ] as const)(
+    "enforces dentist schedule permissions for %s",
+    (role, view, editWeekly, editRoster, editTimeOff, manageTemplates) => {
+      expect(can(role, "schedules.view")).toBe(view);
+      expect(can(role, "schedules.edit_weekly")).toBe(editWeekly);
+      expect(can(role, "schedules.edit_roster")).toBe(editRoster);
+      expect(can(role, "schedules.edit_time_off")).toBe(editTimeOff);
+      expect(can(role, "shift_templates.manage")).toBe(manageTemplates);
+    }
+  );
 });

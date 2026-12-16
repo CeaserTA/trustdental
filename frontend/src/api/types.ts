@@ -17,6 +17,8 @@ export interface SingleResponse<T> {
 }
 
 export interface ApiErrorPayload {
+  code?: string;
+  can_override?: boolean;
   message: string;
   errors?: Record<string, string[]>;
   next_free_slot?: {
@@ -204,6 +206,8 @@ export interface Appointment {
   reason: string;
   notes: string | null;
   created_by: number;
+  override_reason?: string | null;
+  overridden_by?: number | null;
 }
 
 export type InvoiceStatus = "draft" | "issued" | "partially_paid" | "paid" | "void";
@@ -348,4 +352,104 @@ export interface ClinicSettings {
   default_appointment_minutes: number;
   discount_approval_limit: number;
   invoice_footer: string;
+  allow_receptionist_override?: boolean;
+}
+
+export type ScheduleMode = "weekly" | "roster";
+export type TimeOffType = "leave" | "sick" | "other";
+export type DentistDutyStatus = "on_duty_now" | "later_today" | "off" | "on_leave";
+
+export interface ShiftTemplate {
+  id: number;
+  name: string;
+  start_time: string;
+  end_time: string;
+}
+
+export interface DentistShiftItem {
+  id?: number;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+}
+
+export interface DentistScheduleSummary {
+  id: number;
+  name: string;
+  schedule_mode: ScheduleMode;
+  weekly_shifts: DentistShiftItem[];
+}
+
+export interface RosterEntryItem {
+  id: number;
+  user_id: number;
+  date: string;
+  mode: "off" | "template" | "full_day" | "custom";
+  shift_template_id: number | null;
+  shift_template_name: string | null;
+  is_full_day: boolean;
+  custom_start_time: string | null;
+  custom_end_time: string | null;
+}
+
+export interface DentistTimeOffItem {
+  id: number;
+  user_id: number;
+  dentist_name: string;
+  starts_at: string;
+  ends_at: string;
+  type: TimeOffType;
+  note: string | null;
+  created_by: number;
+  created_by_name: string;
+}
+
+export interface AffectedAppointment {
+  id: number;
+  patient_name: string;
+  starts_at: string;
+  ends_at: string;
+  status: AppointmentStatus;
+  reason: string;
+  conflict_code: string | null;
+  conflict_message: string | null;
+}
+
+export interface AvailabilityCheckResult {
+  available: boolean;
+  code: "outside_shift" | "on_time_off" | "overlap" | null;
+  message: string | null;
+  shifts: { start: string; end: string }[];
+  can_override: boolean;
+}
+
+export interface DentistOnDutyOption {
+  id: number;
+  name: string;
+  schedule_mode: ScheduleMode;
+  shifts: { start: string; end: string }[];
+  available: boolean;
+  busy: boolean;
+}
+
+export interface DentistOnDutyToday {
+  dentist_id: number;
+  dentist_name: string;
+  schedule_mode: ScheduleMode;
+  shifts: { start: string; end: string }[];
+  shifts_label: string;
+  status: DentistDutyStatus;
+  time_off_note: string | null;
+}
+
+export interface CalendarOverlayDay {
+  shifts: { start: string; end: string; label: string }[];
+  time_off: { id: number; start: string; end: string; type: TimeOffType; note: string | null }[];
+}
+
+export interface CalendarOverlayDentist {
+  dentist_id: number;
+  dentist_name: string;
+  schedule_mode: ScheduleMode;
+  days: Record<string, CalendarOverlayDay>;
 }

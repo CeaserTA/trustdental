@@ -16,11 +16,13 @@ use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\TreatmentPlan;
+use App\Services\DentistAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
+    public function __construct(private readonly DentistAvailabilityService $availability) {}
     public function admin(Request $request): JsonResponse
     {
         abort_unless($request->user()->role === Role::Admin, 403);
@@ -52,6 +54,7 @@ class DashboardController extends Controller
                     ->sum('balance'),
                 'new_patients_this_month' => Patient::whereDate('created_at', '>=', $monthStart)->count(),
                 'upcoming_appointments' => AppointmentResource::collection($upcoming)->resolve($request),
+                'dentists_on_duty_today' => $this->availability->dentistsOnDutyToday(),
                 'recent_activity' => AuditLogResource::collection($recentActivity)->resolve($request),
             ],
         ]);
@@ -125,6 +128,7 @@ class DashboardController extends Controller
                 'new_patients_this_week' => Patient::whereDate('created_at', '>=', $weekStart)->count(),
                 'todays_appointments' => AppointmentResource::collection($todaysAppts)->resolve($request),
                 'upcoming_appointments' => AppointmentResource::collection($upcoming)->resolve($request),
+                'dentists_on_duty_today' => $this->availability->dentistsOnDutyToday(),
             ],
         ]);
     }

@@ -20,8 +20,10 @@ import {
   billingApi,
   patientsApi,
   reportsApi,
+  schedulesApi,
   usersApi,
   type AppointmentStatus,
+  type DentistDutyStatus,
 } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { bookingRequestsEnabled, bookingRequestsApi, newBookingCountKey } from "@/api/booking-requests";
@@ -76,6 +78,12 @@ export function DashboardPage() {
     queryKey: ["users", "pending-invites"],
     queryFn: () => usersApi.pendingInvites(),
     enabled: role === "admin",
+  });
+
+  const onDutyTodayQuery = useQuery({
+    queryKey: ["schedules", "on-duty-today"],
+    queryFn: () => schedulesApi.onDutyToday(),
+    enabled: role === "admin" || role === "receptionist",
   });
 
   const todayApptsQuery = useQuery({
@@ -624,6 +632,62 @@ export function DashboardPage() {
                   </li>
                 ))}
               </ul>
+            </section>
+          ) : null}
+          {(role === "admin" || role === "receptionist") ? (
+            <section
+              aria-label="Dentists on duty today"
+              className="rounded border border-border bg-surface p-lg"
+            >
+              <div className="mb-md flex items-center justify-between gap-sm">
+                <h2 className="font-title text-card-title text-text-primary">
+                  Dentists on duty today
+                </h2>
+                <Link
+                  to="/appointments?view=schedules"
+                  className="font-label text-label-sm text-primary hover:underline"
+                >
+                  Schedules
+                </Link>
+              </div>
+              {(onDutyTodayQuery.data?.data ?? []).length === 0 ? (
+                <p className="font-body text-body-md text-text-secondary">
+                  No active dentists found.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {(onDutyTodayQuery.data?.data ?? []).map((item) => {
+                    const statusBadge: Record<
+                      DentistDutyStatus,
+                      { label: string; variant: "paid" | "scheduled" | "neutral" | "pending" }
+                    > = {
+                      on_duty_now: { label: "On duty now", variant: "paid" },
+                      later_today: { label: "Later today", variant: "scheduled" },
+                      off: { label: "Off", variant: "neutral" },
+                      on_leave: { label: "On leave", variant: "pending" },
+                    };
+                    const meta = statusBadge[item.status];
+                    return (
+                      <li
+                        key={item.dentist_id}
+                        className="flex items-center justify-between gap-sm py-sm first:pt-0 last:pb-0"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-body text-body-medium text-text-primary">
+                            {item.dentist_name}
+                          </p>
+                          <p className="font-caption text-caption tabular-nums text-text-secondary">
+                            {item.shifts_label}
+                          </p>
+                        </div>
+                        <Badge variant={meta.variant} className="shrink-0">
+                          {meta.label}
+                        </Badge>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
           ) : null}
           {upcomingGroups.length > 0 ? (

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Calendar as CalendarIcon,
+  CalendarClock,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -13,7 +14,7 @@ import {
   Play,
   Plus,
 } from "lucide-react";
-import { appointmentsApi, type Appointment, type AppointmentStatus } from "@/api";
+import { appointmentsApi, schedulesApi, type Appointment, type AppointmentStatus } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import {
@@ -43,8 +44,33 @@ import {
   appointmentStatusVariant,
 } from "@/components/appointments/appointment-detail-modal";
 import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
+import { SchedulesTab } from "@/components/appointments/schedules-tab";
 
-type ViewMode = "week" | "day" | "list" | "queue";
+type ViewMode = "week" | "day" | "list" | "queue" | "schedules";
+
+function hourIntervalStatus(
+  daySchedule:
+    | {
+        shifts: { start: string; end: string; label: string }[];
+        time_off: { id: number; start: string; end: string; type: string; note: string | null }[];
+      }
+    | undefined,
+  hour: number
+): "on_shift" | "time_off" | "off_shift" {
+  if (!daySchedule) return "off_shift";
+  const slotStart = `${String(hour).padStart(2, "0")}:00`;
+  const slotEnd = `${String(hour + 1).padStart(2, "0")}:00`;
+
+  const hasTimeOff = daySchedule.time_off.some(
+    (off) => off.start < slotEnd && off.end > slotStart
+  );
+  if (hasTimeOff) return "time_off";
+
+  const hasShift = daySchedule.shifts.some(
+    (shift) => shift.start < slotEnd && shift.end > slotStart
+  );
+  return hasShift ? "on_shift" : "off_shift";
+}
 
 const CLINIC_TODAY = getClinicTodayIso();
 const HOURS = [8, 9, 10, 11, 12, "lunch", 13, 14, 15, 16] as const;
@@ -83,9 +109,14 @@ export function AppointmentsPage() {
   const { toast } = useToast();
   const [params, setParams] = useSearchParams();
   const requestedView = params.get("view");
+  const canViewSchedules = can(user?.role, "schedules.view");
   const defaultView = user?.role === "dentist" ? "queue" : "week";
   const view: ViewMode =
-    requestedView === "week" || requestedView === "day" || requestedView === "list" || requestedView === "queue"
+    requestedView === "week" ||
+    requestedView === "day" ||
+    requestedView === "list" ||
+    requestedView === "queue" ||
+    (requestedView === "schedules" && canViewSchedules)
       ? requestedView
       : defaultView;
   const anchorDate = parseAppointmentDate(params.get("date")) ?? CLINIC_TODAY;
@@ -157,7 +188,27 @@ export function AppointmentsPage() {
   const appointmentsQuery = useQuery({
     queryKey: ["appointments", view, queryParams],
     queryFn: () => appointmentsApi.list(queryParams),
+    enabled: view !== "schedules",
   });
+
+  const overlayQuery = useQuery({
+    queryKey: [
+      "schedules",
+      "calendar-overlay",
+      view === "week" ? weekDays[0].iso : anchorDate,
+      view === "week" ? weekDays[5].iso : anchorDate,
+      dentistFilter,
+    ],
+    queryFn: () =>
+      schedulesApi.calendarOverlay({
+        from: view === "week" ? weekDays[0].iso : anchorDate,
+        to: view === "week" ? weekDays[5].iso : anchorDate,
+        dentist_id: dentistFilter !== "all" ? Number(dentistFilter) : undefined,
+      }),
+    enabled: (view === "week" || view === "day") && canViewSchedules,
+  });
+
+  const overlayDentists = overlayQuery.data?.data ?? [];
 
   const quickStatusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: AppointmentStatus }) =>
@@ -316,6 +367,9 @@ export function AppointmentsPage() {
                 { id: "day", label: "Day", icon: CalendarIcon },
                 { id: "list", label: "List", icon: List },
                 { id: "queue", label: "Today's queue", icon: ClipboardList },
+                ...(canViewSchedules
+                  ? ([{ id: "schedules", label: "Schedules", icon: CalendarClock }] as const)
+                  : []),
               ] as const
             ).map((item, idx) => {
               const Icon = item.icon;
@@ -375,21 +429,23 @@ export function AppointmentsPage() {
           ) : null}
 
           {/* Dentist filter */}
-          <div className="w-52">
-            <Select value={dentistFilter} onValueChange={setDentistFilter}>
-              <SelectTrigger aria-label="Select dentist">
-                <SelectValue placeholder="All dentists" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All dentists ({dentists.length || 3})</SelectItem>
-                {dentists.map((d) => (
-                  <SelectItem key={d.id} value={String(d.id)}>
-                    {d.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {view !== "schedules" ? (
+            <div className="w-52">
+              <Select value={dentistFilter} onValueChange={setDentistFilter}>
+                <SelectTrigger aria-label="Select dentist">
+                  <SelectValue placeholder="All dentists" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All dentists ({dentists.length || 3})</SelectItem>
+                  {dentists.map((d) => (
+                    <SelectItem key={d.id} value={String(d.id)}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
         </div>
 
         {canCreate ? (
@@ -473,6 +529,19 @@ export function AppointmentsPage() {
               Cancelled / No-show
             </span>
           </div>
+          {canViewSchedules ? (
+            <>
+              <span className="mx-xs text-border">|</span>
+              <div className="flex items-center gap-xs">
+                <span className="inline-block h-3 w-3 rounded-sm border border-primary/30 bg-primary-tint/60" />
+                <span className="font-caption text-caption text-text-primary">On shift</span>
+              </div>
+              <div className="flex items-center gap-xs">
+                <span className="inline-block h-3 w-3 rounded-sm border border-border bg-surface-subtle" />
+                <span className="font-caption text-caption text-text-primary">Time off / Off shift</span>
+              </div>
+            </>
+          ) : null}
         </div>
       ) : null}
 
@@ -546,15 +615,37 @@ export function AppointmentsPage() {
                         const apptHour = Number(formatTime(a.starts_at).slice(0, 2));
                         return apptHour === hour;
                       });
+                      const statuses = overlayDentists.map((od) =>
+                        hourIntervalStatus(od.days[day.iso], hour)
+                      );
+                      const hasAnyOnShift = statuses.includes("on_shift");
+                      const allTimeOff =
+                        statuses.length > 0 && statuses.every((s) => s === "time_off");
+                      const singleDentistTimeOff =
+                        dentistFilter !== "all" && statuses.length === 1 && statuses[0] === "time_off";
+                      const singleDentistOff =
+                        dentistFilter !== "all" && statuses.length === 1 && statuses[0] === "off_shift";
+
                       return (
                         <td
                           key={day.iso}
                           className={cn(
                             "p-xs",
                             idx < 5 && "border-r border-border",
-                            day.isToday && "bg-primary-tint/30"
+                            allTimeOff || singleDentistTimeOff
+                              ? "bg-surface-subtle"
+                              : singleDentistOff
+                                ? "bg-surface-subtle/50"
+                                : hasAnyOnShift
+                                  ? "bg-primary-tint/20"
+                                  : day.isToday && "bg-primary-tint/30"
                           )}
                         >
+                          {cellAppts.length === 0 && (allTimeOff || singleDentistTimeOff) ? (
+                            <span className="block px-xs py-0.5 font-caption text-caption text-text-muted">
+                              Time off
+                            </span>
+                          ) : null}
                           <div className="flex flex-col gap-xs">
                             {cellAppts.map((appt) => (
                               <button
@@ -651,14 +742,28 @@ export function AppointmentsPage() {
                           a.dentist_id === dentist.id &&
                           Number(formatTime(a.starts_at).slice(0, 2)) === hour
                       );
+                      const od = overlayDentists.find((d) => d.dentist_id === dentist.id);
+                      const cellStatus = od ? hourIntervalStatus(od.days[anchorDate], hour) : null;
                       return (
                         <td
                           key={dentist.id}
                           className={cn(
                             "p-xs",
-                            idx < visibleDentists.length - 1 && "border-r border-border"
+                            idx < visibleDentists.length - 1 && "border-r border-border",
+                            cellStatus === "time_off"
+                              ? "bg-surface-subtle"
+                              : cellStatus === "off_shift"
+                                ? "bg-surface-subtle/50"
+                                : cellStatus === "on_shift"
+                                  ? "bg-primary-tint/20"
+                                  : undefined
                           )}
                         >
+                          {cellAppts.length === 0 && cellStatus === "time_off" ? (
+                            <span className="block px-xs py-0.5 font-caption text-caption text-text-muted">
+                              Time off
+                            </span>
+                          ) : null}
                           <div className="flex flex-col gap-xs">
                             {cellAppts.map((appt) => (
                               <button
@@ -832,6 +937,25 @@ export function AppointmentsPage() {
             </div>
           )}
         </section>
+      ) : null}
+
+      {/* SCHEDULES TAB */}
+      {view === "schedules" && canViewSchedules ? (
+        <SchedulesTab
+          onRescheduleAppointment={async (apptId) => {
+            try {
+              const res = await appointmentsApi.list({ per_page: 200 });
+              const found = res.data.find((a) => a.id === apptId);
+              if (found) {
+                setEditingAppointment(found);
+              } else {
+                updateCalendarParam("view", "list");
+              }
+            } catch {
+              updateCalendarParam("view", "list");
+            }
+          }}
+        />
       ) : null}
 
       {/* Modals */}

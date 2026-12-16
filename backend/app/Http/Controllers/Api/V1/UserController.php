@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Models\DentistShift;
 use App\Models\User;
 use App\Models\UserInviteToken;
 use App\Rules\UgandaPhone;
@@ -85,6 +86,7 @@ class UserController extends Controller
             'email' => Str::lower(trim($validated['email'])),
             'phone' => trim($validated['phone']),
             'role' => $validated['role'],
+            'schedule_mode' => 'weekly',
             'password' => $hasExplicitPassword ? $validated['password'] : Str::random(40),
             'is_active' => true,
         ]);

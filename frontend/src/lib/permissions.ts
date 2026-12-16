@@ -47,7 +47,13 @@ export type PermissionAction =
   | "settings.manage"
   | "booking_requests.view"
   | "booking_requests.manage"
-  | "website.manage";
+  | "website.manage"
+  // Dentist schedules
+  | "schedules.view"
+  | "schedules.edit_weekly"
+  | "schedules.edit_roster"
+  | "schedules.edit_time_off"
+  | "shift_templates.manage";
 
 const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
   admin: new Set<PermissionAction>([
@@ -87,6 +93,11 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "booking_requests.view",
     "booking_requests.manage",
     "website.manage",
+    "schedules.view",
+    "schedules.edit_weekly",
+    "schedules.edit_roster",
+    "schedules.edit_time_off",
+    "shift_templates.manage",
   ]),
 
   dentist: new Set<PermissionAction>([
@@ -103,6 +114,7 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "files.delete",
     "appointments.view",
     "appointments.edit_own",
+    "schedules.view",
   ]),
 
   receptionist: new Set<PermissionAction>([
@@ -126,6 +138,9 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "sms.send",
     "booking_requests.view",
     "booking_requests.manage",
+    "schedules.view",
+    "schedules.edit_roster",
+    "schedules.edit_time_off",
   ]),
 
   accountant: new Set<PermissionAction>([

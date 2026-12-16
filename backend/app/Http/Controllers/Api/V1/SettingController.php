@@ -33,14 +33,16 @@ class SettingController extends Controller
             'default_appointment_minutes' => ['sometimes', 'integer', 'min:15', 'max:180'],
             'discount_approval_limit' => ['sometimes', 'integer', 'min:0'],
             'invoice_footer' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'allow_receptionist_override' => ['sometimes', 'boolean'],
         ]);
 
         $before = Setting::getAllAsClinicArray();
 
         foreach ($validated as $key => $value) {
+            $stored = is_bool($value) ? ($value ? '1' : '0') : (string) ($value ?? '');
             Setting::updateOrCreate(
                 ['key' => $key],
-                ['value' => (string) ($value ?? '')]
+                ['value' => $stored]
             );
         }
 

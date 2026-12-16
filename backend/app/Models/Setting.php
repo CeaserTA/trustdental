@@ -22,6 +22,7 @@ class Setting extends Model
             'default_appointment_minutes' => (int) ($rows['default_appointment_minutes'] ?? 30),
             'discount_approval_limit' => (int) ($rows['discount_approval_limit'] ?? 50000),
             'invoice_footer' => $rows['invoice_footer'] ?? 'Thank you for trusting Trust Dental Clinic. Payment due within 14 days.',
+            'allow_receptionist_override' => filter_var($rows['allow_receptionist_override'] ?? '0', FILTER_VALIDATE_BOOLEAN),
         ];
     }
 }
