@@ -139,5 +139,17 @@
 - **Patient hub integration:** Added `Appointments` tab and pre-filled `Book appointment` modal to `/patients/:id`.
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
+## Patient Summary, Breakdown & Data Quality (`feat-patients-summary`, 2026-12-16)
+- **Branch:** `feat-patients-summary` (branched from `main`, awaiting review/approval before merge).
+- **Backend (Laravel 12 + MariaDB):**
+  - Migration `2026_12_16_000300_add_registration_source_and_recall_months.php`: added `patients.registration_source` (`walk_in`, `website`, `other`, backfilled existing rows to `walk_in`) and `settings.recall_months = 6`.
+  - Built `PatientSummaryService` computing all 5 summary tiles and 4 breakdowns purely via DB aggregates, cached 60s per role, using `Africa/Kampala` month boundaries and strict API-level role filtering (Dentist receives no balances/insurance; Accountant receives only totals, balances, and insurance).
+  - Added consistent list filters on `GET /api/v1/patients` (`balance=gt0`, `recall=due`, `upcoming=none`, `insurance=insured|self_pay`, `registered=this_month`, `last_visit=30d|6m`) sharing the exact same SQL predicates so every tile click matches its row count.
+  - Added canonical Ugandan phone normalization (`+256XXXXXXXXX`) on create/update, enhanced `check-duplicate` with same-phone + similar-name matching, auto-set `registration_source = 'website'` on booking-request confirmation, and added Admin-only read-only `GET /api/v1/patients/data-quality` and `php artisan patients:data-quality`.
+- **Frontend (React + TypeScript):**
+  - Added clickable **Summary tiles** (matching `StatCard` styling, loading skeletons, quiet error + Retry), active filter chip with **Clear** button, collapsed-by-default **Breakdown** panel with flat single-blue horizontal bars, and Admin-only read-only **Data quality report** panel on `/patients`.
+  - Added `registration_source` select and Ugandan phone normalization to patient registration and edit forms, and `recall_months` to Settings (Admin).
+- **Verification:** Backend `php artisan test` **39 passed (490 assertions)**; Frontend `tsc -b --noEmit`, `vitest run` **38 passed**, and `vite build` passed cleanly.
+
 ## Next
 - Deploy W5 to the confirmed Verpex public domain and run the live booking, revalidation, accessibility and HTTPS acceptance checks. W6 adds the booking SMS templates and automations.

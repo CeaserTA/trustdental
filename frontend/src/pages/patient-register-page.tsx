@@ -4,9 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, ArrowLeft, ExternalLink, UserPlus } from "lucide-react";
-import { patientsApi, type DuplicateMatch } from "@/api";
+import { patientsApi, type DuplicateMatch, type RegistrationSource } from "@/api";
 import { getFieldErrors, getPlainErrorMessage } from "@/lib/api-errors";
 import { patientFormSchema, type PatientFormValues } from "@/lib/patient-schemas";
+import { normalizeUgandaPhone } from "@/lib/phone-validation";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -73,6 +74,7 @@ export function PatientRegisterPage() {
       occupation: "",
       national_id: "",
       notes: "",
+      registration_source: "walk_in",
     },
   });
 
@@ -114,14 +116,15 @@ export function PatientRegisterPage() {
       last_name: values.last_name,
       date_of_birth: values.date_of_birth,
       gender: values.gender,
-      phone: values.phone,
-      alternative_phone: values.alternative_phone || null,
+      phone: normalizeUgandaPhone(values.phone),
+      alternative_phone: values.alternative_phone ? normalizeUgandaPhone(values.alternative_phone) : null,
       email: values.email || null,
       address: values.address || null,
       district: values.district || null,
       occupation: values.occupation || null,
       national_id: values.national_id || null,
       notes: values.notes || null,
+      registration_source: values.registration_source ?? "walk_in",
     };
 
     try {
@@ -354,6 +357,26 @@ export function PatientRegisterPage() {
 
               <FormField label="Occupation" htmlFor="pr-occ">
                 <Input id="pr-occ" placeholder="Optional" {...form.register("occupation")} />
+              </FormField>
+
+              <FormField label="Registration source" htmlFor="pr-source">
+                <Select
+                  value={form.watch("registration_source") ?? "walk_in"}
+                  onValueChange={(val) =>
+                    form.setValue("registration_source", val as RegistrationSource, {
+                      shouldValidate: true,
+                    })
+                  }
+                >
+                  <SelectTrigger id="pr-source">
+                    <SelectValue placeholder="Walk-in" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="walk_in">Walk-in</SelectItem>
+                    <SelectItem value="website">Website</SelectItem>
+                    <SelectItem value="other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
             </div>
 

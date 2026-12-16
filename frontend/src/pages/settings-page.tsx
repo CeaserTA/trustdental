@@ -195,6 +195,25 @@ export function SettingsPage() {
                     onChange={(v) => setDraft({ ...draft, discount_approval_limit: v })}
                   />
                 </FormField>
+                <FormField
+                  label="Patient recall interval (months)"
+                  htmlFor="st-recall"
+                  hint="Patients whose last visit is older than this are counted as due for recall."
+                >
+                  <Input
+                    id="st-recall"
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={draft.recall_months ?? 6}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        recall_months: Math.max(1, Number(e.target.value) || 6),
+                      })
+                    }
+                  />
+                </FormField>
                 <FormField label="Invoice footer text" htmlFor="st-footer" className="md:col-span-2">
                   <Textarea
                     id="st-footer"

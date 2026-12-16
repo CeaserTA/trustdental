@@ -34,6 +34,7 @@ export const patientFormSchema = z.object({
   occupation: z.string().trim().optional().or(z.literal("")),
   national_id: z.string().trim().optional().or(z.literal("")),
   notes: z.string().trim().optional().or(z.literal("")),
+  registration_source: z.enum(["walk_in", "website", "other"]).optional(),
 });
 
 export type PatientFormValues = z.infer<typeof patientFormSchema>;

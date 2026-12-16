@@ -32,6 +32,7 @@ class SettingController extends Controller
             'working_hours' => ['sometimes', 'string', 'max:255'],
             'default_appointment_minutes' => ['sometimes', 'integer', 'min:15', 'max:180'],
             'discount_approval_limit' => ['sometimes', 'integer', 'min:0'],
+            'recall_months' => ['sometimes', 'integer', 'min:1', 'max:60'],
             'invoice_footer' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ]);
 

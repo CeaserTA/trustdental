@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\DentalHistoryResource;
 use App\Http\Resources\EmergencyContactResource;
@@ -11,6 +12,7 @@ use App\Http\Resources\PatientResource;
 use App\Models\EmergencyContact;
 use App\Models\Patient;
 use App\Rules\UgandaPhone;
+use App\Services\PatientSummaryService;
 use App\Services\SequenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,13 +20,43 @@ use Illuminate\Validation\Rule;
 
 class PatientController extends Controller
 {
-    public function __construct(private readonly SequenceService $sequences) {}
+    public function __construct(
+        private readonly SequenceService $sequences,
+        private readonly PatientSummaryService $summary,
+    ) {}
+
+    public function summary(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', Patient::class);
+
+        return response()->json([
+            'data' => $this->summary->summaryForRole($request->user()->role),
+        ]);
+    }
+
+    public function dataQuality(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Admin, 403);
+
+        return response()->json([
+            'data' => $this->summary->dataQualityReport(),
+        ]);
+    }
 
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Patient::class);
 
+        $role = $request->user()->role;
         $query = Patient::query()->with('medicalHistory');
+
+        if ($role !== Role::Accountant) {
+            $query->addSelect([
+                'last_visit_at' => \App\Models\Visit::selectRaw('MAX(visited_at)')
+                    ->whereColumn('visits.patient_id', 'patients.id')
+                    ->whereNull('visits.deleted_at'),
+            ]);
+        }
 
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -35,10 +67,23 @@ class PatientController extends Controller
             });
         }
 
+        $this->summary->applyListFilters($query, $role, [
+            'balance' => $request->query('balance'),
+            'registered' => $request->query('registered'),
+            'recall' => $request->query('recall'),
+            'upcoming' => $request->query('upcoming'),
+            'insurance' => $request->query('insurance'),
+            'last_visit' => $request->query('last_visit'),
+        ]);
+
         $sort = (string) $request->query('sort', '-created_at');
         $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
         $column = ltrim($sort, '-');
-        if (in_array($column, ['created_at', 'first_name', 'last_name', 'patient_number'], true)) {
+        if ($column === 'name') {
+            $query->orderBy('last_name', $direction)->orderBy('first_name', $direction);
+        } elseif ($column === 'last_visit_at' && $role !== Role::Accountant) {
+            $query->orderBy('last_visit_at', $direction);
+        } elseif (in_array($column, ['created_at', 'first_name', 'last_name', 'patient_number'], true)) {
             $query->orderBy($column, $direction);
         } else {
             $query->orderByDesc('created_at');
@@ -93,9 +138,20 @@ class PatientController extends Controller
             foreach ($candidates as $p) {
                 $pDigits = preg_replace('/\D+/', '', $p->phone);
                 $phoneMatch = strlen($phoneDigits) >= 6 && str_ends_with($pDigits, substr($phoneDigits, -9));
-                $nameMatch = $first !== '' && $last !== ''
+                $exactNameMatch = $first !== '' && $last !== ''
                     && strtolower($p->first_name) === strtolower($first)
                     && strtolower($p->last_name) === strtolower($last);
+                $similarNameMatch = PatientSummaryService::namesAreSimilar($p->first_name, $p->last_name, $first, $last);
+
+                if ($phoneMatch && $exactNameMatch) {
+                    $reason = 'Matching name and phone number';
+                } elseif ($phoneMatch && $similarNameMatch) {
+                    $reason = 'Same phone number and similar name';
+                } elseif ($phoneMatch) {
+                    $reason = 'Matching phone number';
+                } else {
+                    $reason = 'Matching full name';
+                }
 
                 $matches[] = [
                     'id' => $p->id,
@@ -103,9 +159,7 @@ class PatientController extends Controller
                     'full_name' => $p->full_name,
                     'phone' => $p->phone,
                     'date_of_birth' => $p->date_of_birth?->format('Y-m-d'),
-                    'reason' => $phoneMatch && $nameMatch
-                        ? 'Matching name and phone number'
-                        : ($phoneMatch ? 'Matching phone number' : 'Matching full name'),
+                    'reason' => $reason,
                 ];
             }
         }
@@ -130,13 +184,22 @@ class PatientController extends Controller
             'occupation' => ['nullable', 'string', 'max:120'],
             'national_id' => ['nullable', 'string', 'max:64'],
             'notes' => ['nullable', 'string'],
+            'registration_source' => ['sometimes', 'nullable', Rule::in(Patient::REGISTRATION_SOURCES)],
         ]);
+
+        $data['phone'] = UgandaPhone::normalize($data['phone']);
+        if (! empty($data['alternative_phone'])) {
+            $data['alternative_phone'] = UgandaPhone::normalize($data['alternative_phone']);
+        }
+        $data['registration_source'] = $data['registration_source'] ?? 'walk_in';
 
         $patient = Patient::create([
             ...$data,
             'patient_number' => $this->sequences->next('patient', 'TD-', 6, 101),
             'registered_by' => $request->user()->id,
         ]);
+
+        PatientSummaryService::clearCache();
 
         return response()->json([
             'data' => new PatientResource($patient->load('medicalHistory')),
@@ -171,9 +234,18 @@ class PatientController extends Controller
             'occupation' => ['nullable', 'string', 'max:120'],
             'national_id' => ['nullable', 'string', 'max:64'],
             'notes' => ['nullable', 'string'],
+            'registration_source' => ['sometimes', 'nullable', Rule::in(Patient::REGISTRATION_SOURCES)],
         ]);
 
+        if (isset($data['phone'])) {
+            $data['phone'] = UgandaPhone::normalize($data['phone']);
+        }
+        if (array_key_exists('alternative_phone', $data) && ! empty($data['alternative_phone'])) {
+            $data['alternative_phone'] = UgandaPhone::normalize($data['alternative_phone']);
+        }
+
         $patient->update($data);
+        PatientSummaryService::clearCache();
 
         return response()->json([
             'data' => new PatientResource($patient->fresh()->load('medicalHistory')),
@@ -185,6 +257,7 @@ class PatientController extends Controller
         $this->authorize('delete', $patient);
 
         $patient->delete();
+        PatientSummaryService::clearCache();
 
         return response()->json(null, 204);
     }

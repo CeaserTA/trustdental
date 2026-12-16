@@ -4,6 +4,7 @@ import {
   normalizePhoneDigits,
   patientFormSchema,
 } from "../patient-schemas";
+import { normalizeUgandaPhone } from "../phone-validation";
 
 describe("patient schemas and duplicate normalization", () => {
   it("allows fast registration with only essential fields", () => {
@@ -78,5 +79,13 @@ describe("patient schemas and duplicate normalization", () => {
     for (const invalid of ["+256 UYIOOOWOORRRR", "078413620", "07841362045", "+256 784 136 2045", "1234567890"]) {
       expect(patientFormSchema.safeParse({ ...base, phone: invalid }).success).toBe(false);
     }
+  });
+
+  it("normalizes valid Ugandan phone numbers to +256XXXXXXXXX", () => {
+    expect(normalizeUgandaPhone("0784136204")).toBe("+256784136204");
+    expect(normalizeUgandaPhone("0784 136 204")).toBe("+256784136204");
+    expect(normalizeUgandaPhone("256784136204")).toBe("+256784136204");
+    expect(normalizeUgandaPhone("+256 784 136 204")).toBe("+256784136204");
+    expect(normalizeUgandaPhone("+256 UYIOOOWOORRRR")).toBe("+256 UYIOOOWOORRRR");
   });
 });

@@ -14,6 +14,12 @@ class Patient extends Model
 {
     use HasFactory, SoftDeletes, Auditable;
 
+    public const REGISTRATION_SOURCES = [
+        'walk_in',
+        'website',
+        'other',
+    ];
+
     protected $fillable = [
         'patient_number',
         'first_name',
@@ -30,6 +36,7 @@ class Patient extends Model
         'notes',
         'sms_opt_out',
         'registered_by',
+        'registration_source',
     ];
 
     protected function casts(): array

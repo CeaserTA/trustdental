@@ -347,3 +347,18 @@ Staff endpoints use the existing session. Admins and receptionists can process b
 | `GET /public/media/{id}` | Streams a published WebP from the website media library. The URL is included in public content for referenced images. |
 
 Missing resources return 404. Invalid dates, fields or record IDs return 422. Requests already handled and appointments whose times now overlap return 409. Confirmation creates the appointment, links or creates the patient and records the status change in one database transaction. Calendar times include the Kampala offset. The name, phone and address in the public payload use Clinic Settings when those fields have been saved. Existing website contact values provide a fallback if those settings have never been saved. The structured hours editor is in Clinic Settings and uses the existing `hours` section. Successful website content or clinic contact saves trigger an authenticated revalidation call when configured. A timeout or rejected revalidation leaves the content saved.
+
+
+---
+
+## Patient Summary, Breakdown, Filters & Data Quality (`feat-patients-summary`)
+
+- `GET /api/v1/patients/summary` — Role-scoped patient summary tiles and breakdown computed via DB aggregate queries and cached for 60 seconds per role (month boundaries use `Africa/Kampala`):
+  - **Admin & Receptionist:** `tiles` (`total_patients`, `registered_this_month`, `registered_last_month`, `with_outstanding_balance`, `outstanding_balance_total`, `recall_months`, `due_for_recall`, `no_upcoming_appointment`, `insured_count`, `self_pay_count`) and `breakdown` (`age_groups`, `gender`, `insurance` [top 5 + Other + Self-pay], `registration_source`).
+  - **Dentist:** `total_patients`, `registered_this_month`, `registered_last_month`, `recall_months`, `due_for_recall`, `no_upcoming_appointment`, and `breakdown` (`age_groups`, `gender`, `registration_source`) only — no balance or insurance fields.
+  - **Accountant:** `total_patients`, `registered_this_month`, `registered_last_month`, `with_outstanding_balance`, `outstanding_balance_total`, `insured_count`, `self_pay_count`, and `breakdown` (`insurance`) only — no recall, upcoming, age, gender, or registration source fields.
+- `GET /api/v1/patients` — Supports consistent summary-matching filters: `balance=gt0|outstanding|clear`, `recall=due`, `upcoming=none`, `insurance=insured|self_pay`, `registered=this_month`, `last_visit=30d|6m`. Clicking any summary tile filters the table to the exact count shown.
+- `POST /api/v1/patients` & `PUT /api/v1/patients/{patient}` — Accept `registration_source` (`walk_in|website|other`, default `walk_in`) and normalize valid Ugandan phone numbers (`07xx`, `2567xx`, `+256 7xx`) to canonical `+256XXXXXXXXX`. Confirmed website booking requests set `registration_source = "website"` automatically.
+- `POST /api/v1/patients/check-duplicate` — Detects exact name/phone matches as well as `"Same phone number and similar name"`.
+- `GET /api/v1/patients/data-quality` (`Admin` only, `403` for other roles) & `php artisan patients:data-quality` — Read-only listing of existing patients with invalid Ugandan phone numbers or possible duplicates.
+- `GET /api/v1/settings` & `PUT /api/v1/settings` — Include `recall_months` (integer `1–60`, default `6`).

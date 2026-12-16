@@ -21,6 +21,7 @@ class Setting extends Model
             'working_hours' => $rows['working_hours'] ?? 'Mon–Sat · 08:00–17:00',
             'default_appointment_minutes' => (int) ($rows['default_appointment_minutes'] ?? 30),
             'discount_approval_limit' => (int) ($rows['discount_approval_limit'] ?? 50000),
+            'recall_months' => max(1, (int) ($rows['recall_months'] ?? 6)),
             'invoice_footer' => $rows['invoice_footer'] ?? 'Thank you for trusting Trust Dental Clinic. Payment due within 14 days.',
         ];
     }
