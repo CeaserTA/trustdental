@@ -8,5 +8,6 @@ export * from "@/api/schedules";
 export * from "@/api/clinical";
 export * from "@/api/billing";
 export * from "@/api/reports";
+export * from "@/api/dashboard-analytics";
 export * from "@/api/sms-admin";
 export * from "@/api/settings";

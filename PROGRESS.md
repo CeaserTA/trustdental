@@ -168,5 +168,15 @@
   - Replaced the old Breakdown panel with **Patient insights** (`PatientInsights`, 4 Recharts cards in a 12-col responsive grid with takeaways, accessible hidden data tables, per-user `localStorage` persistence, and `"View list"` links), kept the 5 summary tiles strictly untouched, collapsed the Admin Data quality report into a slim **Data quality** bar (`DataQualityBar`), and compacted the Filters row to one desktop line with a **More filters** popover and removable chips.
 - **Verification:** Backend `php artisan test` **54 passed (647 assertions)** including `PatientsInsightsTest` & `PatientsSummaryTest`; Frontend `tsc -b --noEmit`, `vitest run` **45 passed (9 files)**, `vite build`, and live Chrome screenshots at `1440px` and `820px` tablet width verified against `patients-insights.png`.
 
+## Admin Dashboard Analytics (`feat-dashboard-analytics`, 2026-12-16)
+- **Branch:** `feat-dashboard-analytics` (branched from `feat-patients-insights`, awaiting review/approval before merge).
+- **Backend (Laravel 12 + MariaDB):**
+  - Migration `2026_12_16_000500_add_dashboard_analytics_indexes.php`: safely added indexes on `payments.paid_at`, `expenses.expense_date`, `invoices.issued_at`, and `appointments(starts_at, status)`.
+  - Added `DashboardAnalyticsService` and Admin-only `GET /api/v1/dashboard/analytics?range=this_month|last_month|3m|12m` (`403` for non-Admin, `422` for bad params, 60s cache per range, fixed `+03:00` Kampala SQL offset without `CONVERT_TZ`, reusing `PatientSummaryService::insuranceMix(4)` without duplicating the insurance query).
+- **Frontend (React + TypeScript + Recharts):**
+  - Added `AdminDashboardAnalytics` in the Admin dashboard left column directly below Today's appointments (leaving the 5 stat cards, right-column panels, sidebar, and top bar strictly untouched; added `whitespace-nowrap` to Today's appointments status pill and Check in button).
+  - Four cards: `Revenue vs expenses` (last 6 months grouped columns, compact UGX axis, full UGX tooltips, red deficit takeaway), `Appointments by outcome` (stacked columns, Monday weeks / 12m months, 1-decimal no-show rate), `Revenue by service` (top 6 billed horizontal bars with proportional discount), and `Insurance mix` (donut with centered `N insured` + aligned counts), with info tooltips, per-user `localStorage` range persistence, accessible hidden data tables, skeletons, quiet empty/Retry states, and `prefers-reduced-motion`.
+- **Verification:** Backend `DashboardAnalyticsTest` + `DashboardsAndHardeningTest` + `PatientsSummaryTest` **13 passed (137 assertions)**; Frontend `tsc -b --noEmit`, `vitest run` **49 passed (10 files)**, `vite build`, and live Chrome screenshots at `1440px` and `820px` verified against `admin-dashboard-analytics.png`.
+
 ## Next
 - Monitor GitHub Actions deployment to Verpex (`app.trustdental.dsmpride.com` and `trustdental.dsmpride.com`) after pushing `main`.

@@ -49,12 +49,16 @@
     --td-tooth-planned: #FEF3C7;
     --td-tooth-planned-border: #D97706;
 
-    /* Patient insights chart tokens */
+    /* Patient insights & dashboard analytics chart tokens */
     --chart-1: #1F8A2E;
     --chart-1-hover: #166520;
     --chart-2: #86C98F;
+    --chart-2-soft: #BFE3C4;
     --chart-3: #3F4A5C;
+    --chart-slate: #64748B;
     --chart-4: #CBD5E1;
+    --chart-amber: #D97706;
+    --chart-negative: #DC2626;
     --chart-grid: #E2E8F0;
     --chart-text: #0F172A;
     --chart-muted: #475569;

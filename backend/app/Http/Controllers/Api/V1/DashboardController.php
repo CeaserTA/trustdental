@@ -16,13 +16,31 @@ use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\TreatmentPlan;
+use App\Services\DashboardAnalyticsService;
 use App\Services\DentistAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class DashboardController extends Controller
 {
-    public function __construct(private readonly DentistAvailabilityService $availability) {}
+    public function __construct(
+        private readonly DentistAvailabilityService $availability,
+        private readonly DashboardAnalyticsService $analytics,
+    ) {}
+
+    public function analytics(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Admin, 403);
+
+        $validated = $request->validate([
+            'range' => ['sometimes', 'string', Rule::in(DashboardAnalyticsService::RANGES)],
+        ]);
+
+        return response()->json([
+            'data' => $this->analytics->forRange($validated['range'] ?? 'this_month'),
+        ]);
+    }
     public function admin(Request $request): JsonResponse
     {
         abort_unless($request->user()->role === Role::Admin, 403);

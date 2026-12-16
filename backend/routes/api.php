@@ -194,6 +194,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/daily-cash-summary', [ReportController::class, 'dailyCashSummary']);
 
         // Role-specific dashboards
+        Route::get('/dashboard/analytics', [DashboardController::class, 'analytics']);
         Route::get('/dashboards/admin', [DashboardController::class, 'admin']);
         Route::get('/dashboards/dentist', [DashboardController::class, 'dentist']);
         Route::get('/dashboards/receptionist', [DashboardController::class, 'receptionist']);
