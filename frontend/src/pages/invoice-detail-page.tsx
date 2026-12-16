@@ -436,7 +436,7 @@ export function InvoiceDetailPage() {
         <section className="hidden print:block mx-auto w-[300px] text-text-primary">
           <div className="border-b border-border pb-sm text-center">
             <h1 className="font-title text-card-title">Trust Dental Clinic</h1>
-            <p className="font-caption text-caption">Kololo, Kampala · +256 772 200 100</p>
+            <p className="font-caption text-caption">Mbarara, Uganda · +256 772 200 100</p>
             <p className="mt-xs font-label text-label-sm">PAYMENT RECEIPT</p>
           </div>
           <div className="my-sm flex flex-col gap-xs font-caption text-caption">

@@ -189,7 +189,7 @@ export function AppShell() {
 
       <div className="border-t border-border p-md">
         <div className="rounded border border-border bg-background px-md py-sm">
-          <p className="font-label text-label-sm text-text-primary">Kololo, Kampala</p>
+          <p className="font-label text-label-sm text-text-primary">Mbarara, Uganda</p>
           <p className="font-caption text-caption text-text-secondary">Mon–Sat · 08:00–17:00</p>
         </div>
       </div>

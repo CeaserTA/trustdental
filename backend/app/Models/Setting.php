@@ -14,8 +14,8 @@ class Setting extends Model
 
         return [
             'clinic_name' => $rows['clinic_name'] ?? 'Trust Dental',
-            'branch_name' => $rows['branch_name'] ?? 'Kololo, Kampala',
-            'address' => $rows['address'] ?? 'Plot 12, Acacia Avenue, Kololo, Kampala',
+            'branch_name' => $rows['branch_name'] ?? 'Mbarara, Uganda',
+            'address' => $rows['address'] ?? 'Mbarara, Uganda',
             'phone' => $rows['phone'] ?? '+256 772 200 100',
             'currency' => $rows['currency'] ?? 'UGX',
             'working_hours' => $rows['working_hours'] ?? 'Mon–Sat · 08:00–17:00',

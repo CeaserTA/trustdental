@@ -17,7 +17,7 @@
 <body>
     <div class="center">
         <div class="clinic">{{ $clinic['clinic_name'] ?? 'Trust Dental Clinic' }}</div>
-        <div>{{ $clinic['address'] ?? 'Kampala, Uganda' }}</div>
+        <div>{{ $clinic['address'] ?? 'Mbarara, Uganda' }}</div>
         <div>{{ $clinic['phone'] ?? '' }}</div>
     </div>
     <div class="rule"></div>

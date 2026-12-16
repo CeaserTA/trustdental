@@ -11,8 +11,8 @@ class SettingSeeder extends Seeder
     {
         $defaults = [
             'clinic_name' => 'Trust Dental',
-            'branch_name' => 'Kololo, Kampala',
-            'address' => 'Plot 12, Acacia Avenue, Kololo, Kampala',
+            'branch_name' => 'Mbarara, Uganda',
+            'address' => 'Mbarara, Uganda',
             'phone' => '+256 772 200 100',
             'currency' => 'UGX',
             'working_hours' => 'Mon–Sat · 08:00–17:00',

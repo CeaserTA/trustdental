@@ -50,7 +50,7 @@ export function ForgotPasswordPage() {
             <div className="flex flex-col">
               <span className="font-title text-card-title text-text-primary">Trust Dental</span>
               <span className="font-caption text-caption text-text-secondary">
-                Kampala Clinic Records System
+                Mbarara Clinic Records System
               </span>
             </div>
           </div>

@@ -98,7 +98,7 @@ function BookingActionForm({ item, mode, close }: {
       {dentists.isError && <p role="alert">Could not load dentists. <Button type="button" variant="secondary" onClick={() => void dentists.refetch()}>Retry</Button></p>}
           <div className="grid gap-md sm:grid-cols-2">
             <label className={label}>Date<Input type="date" min={getClinicTodayIso()} required value={date} onChange={event => setDate(event.target.value)} /></label>
-            <label className={label}>Time (Kampala)<Input type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
+            <label className={label}>Time (EAT)<Input type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
           </div>
         </>
       )}

@@ -352,7 +352,7 @@ export function PatientFormModal({
             <FormField label="District" htmlFor="pf-district">
               <Input
                 id="pf-district"
-                placeholder="e.g. Kampala, Wakiso, Mukono"
+                placeholder="e.g. Mbarara, Bushenyi, Ntungamo"
                 {...form.register("district")}
               />
             </FormField>
@@ -360,7 +360,7 @@ export function PatientFormModal({
             <FormField label="Address" htmlFor="pf-address">
               <Input
                 id="pf-address"
-                placeholder="e.g. Plot 18, Ntinda Road, Kampala"
+                placeholder="e.g. High Street, Mbarara"
                 {...form.register("address")}
               />
             </FormField>

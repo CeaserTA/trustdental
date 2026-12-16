@@ -22,7 +22,7 @@
 <body>
     <div class="header">
         <div class="clinic">{{ $clinic['clinic_name'] ?? 'Trust Dental Clinic' }}</div>
-        <div>{{ $clinic['address'] ?? 'Kampala, Uganda' }} &bull; {{ $clinic['phone'] ?? '' }}</div>
+        <div>{{ $clinic['address'] ?? 'Mbarara, Uganda' }} &bull; {{ $clinic['phone'] ?? '' }}</div>
     </div>
 
     <table class="meta">

@@ -689,7 +689,7 @@ export function PatientDetailPage() {
           <div>
             <h1 className="font-title text-page-title">Trust Dental Clinic</h1>
             <p className="font-body text-body-md text-text-secondary">
-              Plot 12, Acacia Avenue, Kololo, Kampala · +256 772 200 100
+              Mbarara, Uganda · +256 772 200 100
             </p>
           </div>
           <div className="text-right">

@@ -316,7 +316,7 @@ export function PatientRegisterPage() {
                 <Input
                   id="pr-district"
                   list="uganda-districts-list"
-                  placeholder="e.g. Kampala, Wakiso, Mukono"
+                  placeholder="e.g. Mbarara, Bushenyi, Ntungamo"
                   {...form.register("district")}
                 />
                 <datalist id="uganda-districts-list">

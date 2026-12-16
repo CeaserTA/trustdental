@@ -76,7 +76,7 @@ export function LoginPage() {
             <div className="flex flex-col">
               <span className="font-title text-card-title text-text-primary">Trust Dental</span>
               <span className="font-caption text-caption text-text-secondary">
-                You Smile, We Care · Kampala Clinic
+                You Smile, We Care · Mbarara
               </span>
             </div>
           </div>
@@ -203,7 +203,7 @@ export function LoginPage() {
         ) : null}
 
         <footer className="mt-xl flex items-center justify-between border-t border-border pt-lg text-text-secondary">
-          <span className="font-caption text-caption">Trust Dental Clinic — Kololo, Kampala</span>
+          <span className="font-caption text-caption">Trust Dental Clinic — Mbarara, Uganda</span>
           <span className="font-caption text-caption">v1.0</span>
         </footer>
       </div>
