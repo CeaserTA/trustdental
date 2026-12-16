@@ -151,7 +151,11 @@
   - Shaded dentist working hours and greyed out time off on the Calendar week & day views.
   - Filtered the Booking form dentist dropdown to dentists on duty for the chosen date/time (with empty-state note + optional show-all toggle) and added inline pre-submit shift/time-off warnings with Admin/permitted override reason UI.
   - Added **Shift templates** editor and `allow_receptionist_override` toggle in Settings (Admin), and **Dentists on duty today** panel on Admin & Receptionist dashboards directly above Upcoming appointments.
-- **Verification:** Backend `php artisan test` **43 passed (481 assertions)** including 10 new `DentistSchedulesTest` cases; Frontend `tsc -b --noEmit`, `vitest run` **41 passed**, and `vite build` all passed cleanly.
+- **Configurable Clinic Lunch Break (`feat-dentist-schedules`, 2026-12-16):**
+  - Added migration `2026_12_16_000200_add_lunch_break_settings_and_shift_templates.php` seeding `lunch_break_enabled=1`, `lunch_break_start=13:00`, `lunch_break_end=14:00`, updating untouched `Afternoon` shift template to `14:00–17:00`, and adding `Full day 08:00–17:00`.
+  - Moved the lunch break rule into `DentistAvailabilityService` (`during_lunch_break`, Africa/Kampala, no-op on days whose working hours don't include lunch such as Saturday ending at `13:00`) and removed all hard-coded `12:30–13:30` constants across `BookingAvailability`, `AppointmentService`, `DentistAvailabilityService`, and `frontend/src/`.
+  - Added Admin Settings validation (`end > start` and within clinic working hours) + amber `affected_appointments` warning banner with Reschedule action (never auto-cancelling), dynamic grey `Lunch break` band on Week/Day calendar views, lunch exclusion in staff/public time pickers, inline lunch warning + Admin override in booking/reschedule forms, and `"Lunch break"` status on Admin/Receptionist Dashboard.
+- **Verification:** Backend `php artisan test` **45 passed (518 assertions)** including 12 `DentistSchedulesTest` cases; Frontend `tsc -b --noEmit`, `vitest run` **41 passed**, and `vite build` all passed cleanly.
 
 ## Next
 - Await review and approval of `feat-dentist-schedules` before merging/deploying.

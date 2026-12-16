@@ -23,6 +23,9 @@ class Setting extends Model
             'discount_approval_limit' => (int) ($rows['discount_approval_limit'] ?? 50000),
             'invoice_footer' => $rows['invoice_footer'] ?? 'Thank you for trusting Trust Dental Clinic. Payment due within 14 days.',
             'allow_receptionist_override' => filter_var($rows['allow_receptionist_override'] ?? '0', FILTER_VALIDATE_BOOLEAN),
+            'lunch_break_enabled' => filter_var($rows['lunch_break_enabled'] ?? '1', FILTER_VALIDATE_BOOLEAN),
+            'lunch_break_start' => $rows['lunch_break_start'] ?? '13:00',
+            'lunch_break_end' => $rows['lunch_break_end'] ?? '14:00',
         ];
     }
 }

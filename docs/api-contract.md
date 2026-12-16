@@ -383,3 +383,9 @@ All schedule times are evaluated in the clinic timezone (`Africa/Kampala`, UTC+0
   - Blocked with `422` `{ code: "outside_shift" | "on_time_off", message, errors: { starts_at: [...] }, can_override }` when outside a shift or overlapping time off.
   - Optional `{ override_shift: true, override_reason: "..." }` allowed for `Admin`, or for `Receptionist` only when Clinic Settings `allow_receptionist_override` is `true` (default `false`). Missing reason returns `422` `code: "override_reason_required"`. Overrides store `override_reason` + `overridden_by` on the appointment and write an `audit_logs` record with `action = "schedule_override"`.
 - `GET /api/v1/public/availability` delegates to `DentistAvailabilityService` so single-dentist and `"Any dentist"` (union across dentists on duty) slots respect shifts and time off.
+
+### Clinic Lunch Break Settings & Enforcement
+- `GET /api/v1/settings` returns `lunch_break_enabled` (boolean, default `true`), `lunch_break_start` (`"13:00"`), `lunch_break_end` (`"14:00"`), plus `lunch_affected_appointments` (future active appointments overlapping the current lunch break; never auto-cancelled).
+- `PUT /api/v1/settings` (Admin only) validates `lunch_break_end > lunch_break_start` and that both fall within the clinic's open working hours; returns `{ data, affected_appointments }`.
+- `DentistAvailabilityService::checkAvailability()` blocks any interval overlapping the configured lunch break on open days whose working hours include that window with `422` `code: "during_lunch_break"` (`"The clinic is closed for lunch from 13:00 to 14:00. Please choose another time."`). Ending at lunch start or starting at lunch end is allowed. Admin override (with required reason + `schedule_override` audit log) and `allow_receptionist_override` work identically to shift overrides.
+- `GET /api/v1/schedules/on-duty-today` returns `status: "lunch_break"` during the lunch window for dentists whose shift includes it.

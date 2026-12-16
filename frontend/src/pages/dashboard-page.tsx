@@ -662,6 +662,7 @@ export function DashboardPage() {
                       { label: string; variant: "paid" | "scheduled" | "neutral" | "pending" }
                     > = {
                       on_duty_now: { label: "On duty now", variant: "paid" },
+                      lunch_break: { label: "Lunch break", variant: "neutral" },
                       later_today: { label: "Later today", variant: "scheduled" },
                       off: { label: "Off", variant: "neutral" },
                       on_leave: { label: "On leave", variant: "pending" },

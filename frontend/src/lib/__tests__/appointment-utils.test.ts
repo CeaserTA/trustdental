@@ -96,10 +96,36 @@ describe("appointment conflict detection and slot suggestion", () => {
       ends_at: "2026-12-08T10:15:00+03:00",
     });
 
-    const duringLunch = findNextFreeSlot(SAMPLE_APPTS, 2, "2026-12-08T12:30:00+03:00", 30);
+    const duringLunch = findNextFreeSlot(SAMPLE_APPTS, 2, "2026-12-08T13:00:00+03:00", 30);
     expect(duringLunch).toEqual({
-      starts_at: "2026-12-08T13:30:00+03:00",
-      ends_at: "2026-12-08T14:00:00+03:00",
+      starts_at: "2026-12-08T14:00:00+03:00",
+      ends_at: "2026-12-08T14:30:00+03:00",
+    });
+
+    const customLunch = findNextFreeSlot(
+      SAMPLE_APPTS,
+      2,
+      "2026-12-08T12:00:00+03:00",
+      30,
+      undefined,
+      { enabled: true, start: "12:00", end: "13:00" }
+    );
+    expect(customLunch).toEqual({
+      starts_at: "2026-12-08T13:00:00+03:00",
+      ends_at: "2026-12-08T13:30:00+03:00",
+    });
+
+    const lunchDisabled = findNextFreeSlot(
+      SAMPLE_APPTS,
+      2,
+      "2026-12-08T13:00:00+03:00",
+      30,
+      undefined,
+      { enabled: false, start: "13:00", end: "14:00" }
+    );
+    expect(lunchDisabled).toEqual({
+      starts_at: "2026-12-08T13:00:00+03:00",
+      ends_at: "2026-12-08T13:30:00+03:00",
     });
   });
 

@@ -14,7 +14,7 @@ import {
   Play,
   Plus,
 } from "lucide-react";
-import { appointmentsApi, schedulesApi, type Appointment, type AppointmentStatus } from "@/api";
+import { appointmentsApi, schedulesApi, settingsApi, type Appointment, type AppointmentStatus } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import {
@@ -73,7 +73,7 @@ function hourIntervalStatus(
 }
 
 const CLINIC_TODAY = getClinicTodayIso();
-const HOURS = [8, 9, 10, 11, 12, "lunch", 13, 14, 15, 16] as const;
+const BASE_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16] as const;
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_SHORT = [
   "Jan",
@@ -143,6 +143,45 @@ export function AppointmentsPage() {
     queryKey: ["dentists"],
     queryFn: () => appointmentsApi.dentists(),
   });
+
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => settingsApi.get(),
+  });
+
+  const lunchBreak = React.useMemo(() => {
+    const s = settingsQuery.data?.data;
+    return {
+      enabled: s?.lunch_break_enabled ?? true,
+      start: s?.lunch_break_start ?? "13:00",
+      end: s?.lunch_break_end ?? "14:00",
+    };
+  }, [settingsQuery.data]);
+
+  const calendarRows = React.useMemo(() => {
+    const rows: (number | "lunch")[] = [];
+    const lunchStartHour = Number(lunchBreak.start.slice(0, 2));
+    const lunchEndHour = Number(lunchBreak.end.slice(0, 2));
+    const lunchEndMin = Number(lunchBreak.end.slice(3, 5));
+    let lunchInserted = false;
+
+    for (const h of BASE_HOURS) {
+      if (lunchBreak.enabled && !lunchInserted && h >= lunchStartHour) {
+        rows.push("lunch");
+        lunchInserted = true;
+      }
+      // If this entire hour row is fully covered by the lunch break (e.g. 13:00–14:00), omit the duplicate empty hour row
+      const fullyInsideLunch =
+        lunchBreak.enabled &&
+        h >= lunchStartHour &&
+        (h + 1 < lunchEndHour || (h + 1 === lunchEndHour && lunchEndMin === 0)) &&
+        Number(lunchBreak.start.slice(3, 5)) === 0;
+      if (!fullyInsideLunch) {
+        rows.push(h);
+      }
+    }
+    return rows;
+  }, [lunchBreak]);
 
   // Week date range (Mon–Sat)
   const weekDays = React.useMemo(() => {
@@ -586,18 +625,22 @@ export function AppointmentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {HOURS.map((hour) => {
+              {calendarRows.map((hour) => {
                 if (hour === "lunch") {
                   return (
-                    <tr key={hour} className="bg-surface-subtle/60 align-top">
+                    <tr
+                      key="lunch"
+                      aria-label="Lunch break"
+                      className="select-none bg-surface-subtle align-top"
+                    >
                       <td className="border-r border-border px-md py-sm font-caption text-caption tabular-nums text-text-secondary">
-                        12:30
+                        {lunchBreak.start}
                       </td>
                       <td
                         colSpan={6}
-                        className="px-md py-sm text-center font-caption text-caption text-text-muted"
+                        className="px-md py-sm text-center font-label text-label-sm text-text-secondary"
                       >
-                        Clinic lunch break (12:30 – 13:30)
+                        Lunch break ({lunchBreak.start} – {lunchBreak.end})
                       </td>
                     </tr>
                   );
@@ -710,22 +753,26 @@ export function AppointmentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {HOURS.map((hour) => {
+              {calendarRows.map((hour) => {
                 const visibleDentists =
                   dentistFilter === "all"
                     ? dentists
                     : dentists.filter((d) => String(d.id) === dentistFilter);
                 if (hour === "lunch") {
                   return (
-                    <tr key={hour} className="bg-surface-subtle/60 align-top">
+                    <tr
+                      key="lunch"
+                      aria-label="Lunch break"
+                      className="select-none bg-surface-subtle align-top"
+                    >
                       <td className="border-r border-border px-md py-sm font-caption text-caption tabular-nums text-text-secondary">
-                        12:30
+                        {lunchBreak.start}
                       </td>
                       <td
                         colSpan={Math.max(1, visibleDentists.length)}
-                        className="px-md py-sm text-center font-caption text-caption text-text-muted"
+                        className="px-md py-sm text-center font-label text-label-sm text-text-secondary"
                       >
-                        Clinic lunch break (12:30 – 13:30)
+                        Lunch break ({lunchBreak.start} – {lunchBreak.end})
                       </td>
                     </tr>
                   );

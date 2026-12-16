@@ -1,5 +1,6 @@
 import { apiRequest } from "@/api/client";
 import type {
+  AffectedAppointment,
   AuditLogEntry,
   ClinicSettings,
   SingleResponse,
@@ -70,7 +71,9 @@ export const smsAdminApi = {
     });
   },
   updateSettings(payload: ClinicSettings) {
-    return apiRequest<SingleResponse<ClinicSettings>>("/settings", {
+    return apiRequest<
+      SingleResponse<ClinicSettings> & { affected_appointments?: AffectedAppointment[] }
+    >("/settings", {
       method: "PUT",
       module: "settings",
       body: payload,

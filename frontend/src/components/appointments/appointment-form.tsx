@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, Clock, ShieldAlert } from "lucide-react";
-import { ApiError, appointmentsApi, patientsApi, schedulesApi, type Appointment } from "@/api";
+import { ApiError, appointmentsApi, patientsApi, schedulesApi, settingsApi, type Appointment } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { getClinicTodayIso } from "@/lib/formatters";
@@ -28,37 +28,17 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 
-const TIME_SLOTS = [
-  "08:00",
-  "08:15",
-  "08:30",
-  "08:45",
-  "09:00",
-  "09:15",
-  "09:30",
-  "09:45",
-  "10:00",
-  "10:15",
-  "10:30",
-  "10:45",
-  "11:00",
-  "11:15",
-  "11:30",
-  "11:45",
-  "12:00",
-  "13:30",
-  "14:00",
-  "14:15",
-  "14:30",
-  "14:45",
-  "15:00",
-  "15:15",
-  "15:30",
-  "15:45",
-  "16:00",
-  "16:15",
-  "16:30",
-];
+const ALL_QUARTER_SLOTS: string[] = Array.from({ length: 36 }, (_, idx) => {
+  const totalMins = 8 * 60 + idx * 15;
+  const hh = String(Math.floor(totalMins / 60)).padStart(2, "0");
+  const mm = String(totalMins % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+});
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
 
 const DURATIONS = [15, 30, 45, 60, 90];
 
@@ -96,6 +76,20 @@ export function AppointmentForm({
     queryKey: ["dentists"],
     queryFn: () => appointmentsApi.dentists(),
   });
+
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => settingsApi.get(),
+  });
+
+  const lunchBreak = React.useMemo(() => {
+    const s = settingsQuery.data?.data;
+    return {
+      enabled: s?.lunch_break_enabled ?? true,
+      start: s?.lunch_break_start ?? "13:00",
+      end: s?.lunch_break_end ?? "14:00",
+    };
+  }, [settingsQuery.data]);
 
   const patientsQuery = useQuery({
     queryKey: ["patients", "picker"],
@@ -197,9 +191,26 @@ export function AppointmentForm({
   const isShiftBlocked = Boolean(
     availabilityCheck &&
       !availabilityCheck.available &&
-      (availabilityCheck.code === "outside_shift" || availabilityCheck.code === "on_time_off")
+      (availabilityCheck.code === "outside_shift" ||
+        availabilityCheck.code === "on_time_off" ||
+        availabilityCheck.code === "during_lunch_break")
   );
   const canOverrideBlocked = Boolean(isShiftBlocked && availabilityCheck?.can_override);
+
+  const availableTimeSlots = React.useMemo(() => {
+    const currentStart = form.watch("start_time");
+    if (!lunchBreak.enabled) {
+      return ALL_QUARTER_SLOTS;
+    }
+    const lunchStartMin = toMinutes(lunchBreak.start);
+    const lunchEndMin = toMinutes(lunchBreak.end);
+    return ALL_QUARTER_SLOTS.filter((slot) => {
+      // Keep the existing start time visible when rescheduling an appointment that was already inside lunch
+      if (isEdit && slot === currentStart) return true;
+      const m = toMinutes(slot);
+      return !(m >= lunchStartMin && m < lunchEndMin);
+    });
+  }, [lunchBreak, isEdit, form]);
 
   React.useEffect(() => {
     setOverrideShift(false);
@@ -478,7 +489,7 @@ export function AppointmentForm({
                 <SelectValue placeholder="Time" />
               </SelectTrigger>
               <SelectContent>
-                {TIME_SLOTS.map((slot) => (
+                {availableTimeSlots.map((slot) => (
                   <SelectItem key={slot} value={slot}>
                     {slot}
                   </SelectItem>

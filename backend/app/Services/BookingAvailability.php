@@ -53,7 +53,6 @@ class BookingAvailability
                 $date,
                 $duration,
                 $minimum,
-                skipClinicLunch: true,
             );
         }
 
@@ -62,7 +61,6 @@ class BookingAvailability
             $duration,
             $minimum,
             publicOnly: true,
-            skipClinicLunch: true,
         );
     }
 }

@@ -19,6 +19,10 @@ class SettingSeeder extends Seeder
             'default_appointment_minutes' => '30',
             'discount_approval_limit' => '50000',
             'invoice_footer' => 'Thank you for trusting Trust Dental Clinic. Payment due within 14 days.',
+            'allow_receptionist_override' => '0',
+            'lunch_break_enabled' => '1',
+            'lunch_break_start' => '13:00',
+            'lunch_break_end' => '14:00',
         ];
 
         foreach ($defaults as $key => $value) {

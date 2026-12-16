@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Appointment;
+use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -55,7 +56,7 @@ class AppointmentService
 
     /**
      * Compute the next available slot for a dentist starting at or after $preferredStart,
-     * respecting clinic working hours (08:00-17:00) and lunch break (12:30-13:30).
+     * respecting clinic working hours and the configured lunch break setting.
      *
      * @return array{starts_at: string, ends_at: string}
      */
@@ -65,12 +66,17 @@ class AppointmentService
         int $durationMinutes = 30,
         ?int $excludeAppointmentId = null
     ): array {
+        $settings = Setting::getAllAsClinicArray();
+        $lunchEnabled = ! empty($settings['lunch_break_enabled']);
+        [$lunchStartH, $lunchStartM] = array_map('intval', explode(':', substr((string) ($settings['lunch_break_start'] ?? '13:00'), 0, 5)));
+        [$lunchEndH, $lunchEndM] = array_map('intval', explode(':', substr((string) ($settings['lunch_break_end'] ?? '14:00'), 0, 5)));
+
         $candidate = $preferredStart->copy()->seconds(0);
 
         for ($dayOffset = 0; $dayOffset < 14; $dayOffset++) {
             $dayStart = $candidate->copy()->setTime(8, 0, 0);
-            $lunchStart = $candidate->copy()->setTime(12, 30, 0);
-            $lunchEnd = $candidate->copy()->setTime(13, 30, 0);
+            $lunchStart = $candidate->copy()->setTime($lunchStartH, $lunchStartM, 0);
+            $lunchEnd = $candidate->copy()->setTime($lunchEndH, $lunchEndM, 0);
             $dayEnd = $candidate->copy()->setTime(17, 0, 0);
 
             if ($candidate->lt($dayStart)) {
@@ -88,8 +94,8 @@ class AppointmentService
             while ($candidate->copy()->addMinutes($durationMinutes)->lte($dayEnd)) {
                 $candidateEnd = $candidate->copy()->addMinutes($durationMinutes);
 
-                // Skip lunch break (12:30 - 13:30)
-                if ($candidate->lt($lunchEnd) && $candidateEnd->gt($lunchStart)) {
+                // Skip configured clinic lunch break
+                if ($lunchEnabled && $lunchEnd->gt($lunchStart) && $candidate->lt($lunchEnd) && $candidateEnd->gt($lunchStart)) {
                     $candidate = $lunchEnd->copy();
                     continue;
                 }

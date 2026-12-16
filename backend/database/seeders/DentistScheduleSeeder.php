@@ -21,7 +21,11 @@ class DentistScheduleSeeder extends Seeder
         );
         $afternoon = ShiftTemplate::firstOrCreate(
             ['name' => 'Afternoon'],
-            ['start_time' => '13:00', 'end_time' => '17:00']
+            ['start_time' => '14:00', 'end_time' => '17:00']
+        );
+        ShiftTemplate::firstOrCreate(
+            ['name' => 'Full day'],
+            ['start_time' => '08:00', 'end_time' => '17:00']
         );
 
         $dentists = User::where('role', Role::Dentist->value)

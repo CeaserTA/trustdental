@@ -97,6 +97,46 @@ class DentistAvailabilityService
     }
 
     /**
+     * Clinic lunch break window for a given YYYY-MM-DD date in Africa/Kampala, or null if disabled
+     * or not applicable to that day's clinic working hours.
+     *
+     * @return array{start: string, end: string, start_at: CarbonImmutable, end_at: CarbonImmutable}|null
+     */
+    public function lunchBreakForDate(string $date): ?array
+    {
+        $settings = Setting::getAllAsClinicArray();
+        if (empty($settings['lunch_break_enabled'])) {
+            return null;
+        }
+
+        $clinicHours = $this->clinicHoursForDate($date);
+        if (! $clinicHours) {
+            return null;
+        }
+
+        $start = substr((string) ($settings['lunch_break_start'] ?? '13:00'), 0, 5);
+        $end = substr((string) ($settings['lunch_break_end'] ?? '14:00'), 0, 5);
+        $startAt = CarbonImmutable::parse("{$date} {$start}:00", self::ZONE);
+        $endAt = CarbonImmutable::parse("{$date} {$end}:00", self::ZONE);
+
+        if (! $endAt->gt($startAt)) {
+            return null;
+        }
+
+        // If the day's working hours do not include the lunch window (e.g. Saturday ending at 13:00), no effect.
+        if (! ($clinicHours['open_at']->lt($endAt) && $clinicHours['close_at']->gt($startAt))) {
+            return null;
+        }
+
+        return [
+            'start' => $start,
+            'end' => $end,
+            'start_at' => $startAt,
+            'end_at' => $endAt,
+        ];
+    }
+
+    /**
      * Returns a dentist's scheduled shifts for a given date (before subtracting time off).
      *
      * @return array<int, array{start: string, end: string, start_at: CarbonImmutable, end_at: CarbonImmutable, source: string, label: string}>
@@ -207,7 +247,7 @@ class DentistAvailabilityService
      *
      * @return array{
      *   available: bool,
-     *   code: 'outside_shift'|'on_time_off'|'overlap'|null,
+     *   code: 'outside_shift'|'on_time_off'|'during_lunch_break'|'overlap'|null,
      *   message: string|null,
      *   shifts: array<int, array{start: string, end: string}>,
      *   conflict: Appointment|null,
@@ -289,6 +329,23 @@ class DentistAvailabilityService
                     $dayName,
                     $clinicHours['opens'],
                     $clinicHours['closes']
+                ),
+                'shifts' => $shiftSummary,
+                'conflict' => null,
+                'time_off' => null,
+            ];
+        }
+
+        // 2b. Clinic lunch break (applies to every channel; ending at lunch start or starting at lunch end is allowed)
+        $lunch = $this->lunchBreakForDate($date);
+        if ($lunch && $start->lt($lunch['end_at']) && $end->gt($lunch['start_at'])) {
+            return [
+                'available' => false,
+                'code' => 'during_lunch_break',
+                'message' => sprintf(
+                    'The clinic is closed for lunch from %s to %s. Please choose another time.',
+                    $lunch['start'],
+                    $lunch['end']
                 ),
                 'shifts' => $shiftSummary,
                 'conflict' => null,
@@ -414,8 +471,7 @@ class DentistAvailabilityService
         User $dentist,
         string $date,
         int $durationMinutes,
-        ?CarbonImmutable $minimumStart = null,
-        bool $skipClinicLunch = false
+        ?CarbonImmutable $minimumStart = null
     ): array {
         $clinicHours = $this->clinicHoursForDate($date);
         if (! $clinicHours) {
@@ -429,8 +485,7 @@ class DentistAvailabilityService
 
         $dayStart = CarbonImmutable::parse("{$date} 00:00:00", self::ZONE);
         $dayEnd = $dayStart->endOfDay();
-        $lunchStart = $dayStart->setTime(12, 30);
-        $lunchEnd = $dayStart->setTime(13, 30);
+        $lunch = $this->lunchBreakForDate($date);
 
         $timeOffs = $this->timeOffForInterval($dentist->id, $dayStart, $dayEnd)
             ->map(fn (DentistTimeOff $off) => [
@@ -461,7 +516,7 @@ class DentistAvailabilityService
                     continue;
                 }
 
-                if ($skipClinicLunch && $start->lt($lunchEnd) && $end->gt($lunchStart)) {
+                if ($lunch && $start->lt($lunch['end_at']) && $end->gt($lunch['start_at'])) {
                     continue;
                 }
 
@@ -498,8 +553,7 @@ class DentistAvailabilityService
         string $date,
         int $durationMinutes,
         ?CarbonImmutable $minimumStart = null,
-        bool $publicOnly = false,
-        bool $skipClinicLunch = false
+        bool $publicOnly = false
     ): array {
         $dentists = User::query()
             ->where('role', Role::Dentist->value)
@@ -517,7 +571,7 @@ class DentistAvailabilityService
 
         $union = [];
         foreach ($dentists as $dentist) {
-            foreach ($this->freeSlotsForDentist($dentist, $date, $durationMinutes, $minimumStart, $skipClinicLunch) as $slot) {
+            foreach ($this->freeSlotsForDentist($dentist, $date, $durationMinutes, $minimumStart) as $slot) {
                 $union[$slot] = true;
             }
         }
@@ -579,9 +633,52 @@ class DentistAvailabilityService
     }
 
     /**
+     * Future active appointments across all dentists that overlap the current clinic lunch break.
+     * Never auto-cancels or moves them.
+     *
+     * @return array<int, array{id: int, patient_name: string, dentist_name: string, starts_at: string, ends_at: string, status: string, reason: string, conflict_code: string, conflict_message: string}>
+     */
+    public function affectedFutureAppointmentsForLunch(): array
+    {
+        $nowWall = CarbonImmutable::now(self::ZONE)->toDateTimeString();
+        $appointments = Appointment::query()
+            ->with(['patient', 'dentist'])
+            ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
+            ->where('ends_at', '>', $nowWall)
+            ->orderBy('starts_at')
+            ->get();
+
+        $affected = [];
+        foreach ($appointments as $appt) {
+            $start = self::fromDbWallTime($appt->starts_at);
+            $end = self::fromDbWallTime($appt->ends_at);
+            $lunch = $this->lunchBreakForDate($start->toDateString());
+            if ($lunch && $start->lt($lunch['end_at']) && $end->gt($lunch['start_at'])) {
+                $affected[] = [
+                    'id' => $appt->id,
+                    'patient_name' => $appt->patient?->full_name ?? 'Patient',
+                    'dentist_name' => $appt->dentist?->name ?? '',
+                    'starts_at' => AppointmentService::clinicIso($appt->starts_at),
+                    'ends_at' => AppointmentService::clinicIso($appt->ends_at),
+                    'status' => $appt->status,
+                    'reason' => $appt->reason,
+                    'conflict_code' => 'during_lunch_break',
+                    'conflict_message' => sprintf(
+                        'Overlaps clinic lunch break (%s–%s).',
+                        $lunch['start'],
+                        $lunch['end']
+                    ),
+                ];
+            }
+        }
+
+        return $affected;
+    }
+
+    /**
      * Summary of each active dentist's duty status for today (Admin & Receptionist dashboards).
      *
-     * @return array<int, array{dentist_id: int, dentist_name: string, schedule_mode: string, shifts: array<int, array{start: string, end: string}>, shifts_label: string, status: 'on_duty_now'|'later_today'|'off'|'on_leave', time_off_note: string|null}>
+     * @return array<int, array{dentist_id: int, dentist_name: string, schedule_mode: string, shifts: array<int, array{start: string, end: string}>, shifts_label: string, status: 'on_duty_now'|'lunch_break'|'later_today'|'off'|'on_leave', time_off_note: string|null}>
      */
     public function dentistsOnDutyToday(?CarbonImmutable $now = null): array
     {
@@ -591,13 +688,15 @@ class DentistAvailabilityService
         $dayEnd = $now->endOfDay();
 
         $clinicHours = $this->clinicHoursForDate($today);
+        $lunch = $this->lunchBreakForDate($today);
+        $inLunchNow = $lunch !== null && $now->gte($lunch['start_at']) && $now->lt($lunch['end_at']);
         $dentists = User::query()
             ->where('role', Role::Dentist->value)
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        return $dentists->map(function (User $dentist) use ($now, $today, $dayStart, $dayEnd, $clinicHours) {
+        return $dentists->map(function (User $dentist) use ($now, $today, $dayStart, $dayEnd, $clinicHours, $inLunchNow) {
             $shifts = $clinicHours ? $this->shiftsForDentistOnDate($dentist, $today) : [];
             $shiftPairs = array_map(fn ($s) => ['start' => $s['start'], 'end' => $s['end']], $shifts);
             $shiftsLabel = empty($shiftPairs)
@@ -655,7 +754,7 @@ class DentistAvailabilityService
                     'schedule_mode' => $dentist->schedule_mode ?? 'weekly',
                     'shifts' => $shiftPairs,
                     'shifts_label' => $shiftsLabel,
-                    'status' => 'on_duty_now',
+                    'status' => $inLunchNow ? 'lunch_break' : 'on_duty_now',
                     'time_off_note' => null,
                 ];
             }

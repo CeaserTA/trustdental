@@ -353,11 +353,14 @@ export interface ClinicSettings {
   discount_approval_limit: number;
   invoice_footer: string;
   allow_receptionist_override?: boolean;
+  lunch_break_enabled?: boolean;
+  lunch_break_start?: string;
+  lunch_break_end?: string;
 }
 
 export type ScheduleMode = "weekly" | "roster";
 export type TimeOffType = "leave" | "sick" | "other";
-export type DentistDutyStatus = "on_duty_now" | "later_today" | "off" | "on_leave";
+export type DentistDutyStatus = "on_duty_now" | "lunch_break" | "later_today" | "off" | "on_leave";
 
 export interface ShiftTemplate {
   id: number;
@@ -407,6 +410,7 @@ export interface DentistTimeOffItem {
 export interface AffectedAppointment {
   id: number;
   patient_name: string;
+  dentist_name?: string;
   starts_at: string;
   ends_at: string;
   status: AppointmentStatus;
@@ -417,7 +421,7 @@ export interface AffectedAppointment {
 
 export interface AvailabilityCheckResult {
   available: boolean;
-  code: "outside_shift" | "on_time_off" | "overlap" | null;
+  code: "outside_shift" | "on_time_off" | "during_lunch_break" | "overlap" | null;
   message: string | null;
   shifts: { start: string; end: string }[];
   can_override: boolean;

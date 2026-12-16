@@ -1,18 +1,22 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import {
+  appointmentsApi,
   hasAnyMockedModule,
   schedulesApi,
   settingsApi,
   smsAdminApi,
+  type AffectedAppointment,
+  type Appointment,
   type AuditLogEntry,
   type ClinicSettings,
   type ShiftTemplate,
 } from "@/api";
 import { websiteAdminApi, websiteAdminEnabled } from "@/api/website-admin";
 import { getPlainErrorMessage } from "@/lib/api-errors";
-import { formatDateTime } from "@/lib/formatters";
+import { formatDate, formatDateTime, formatTime } from "@/lib/formatters";
+import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,18 +57,40 @@ export function SettingsPage() {
   });
 
   const [draft, setDraft] = React.useState<ClinicSettings | null>(null);
+  const [lunchAffected, setLunchAffected] = React.useState<AffectedAppointment[]>([]);
+  const [editingLunchAppt, setEditingLunchAppt] = React.useState<Appointment | null>(null);
 
   React.useEffect(() => {
     if (settingsQuery.data?.data && !draft) {
       setDraft(settingsQuery.data.data);
     }
+    if (settingsQuery.data?.lunch_affected_appointments) {
+      setLunchAffected(settingsQuery.data.lunch_affected_appointments);
+    }
   }, [settingsQuery.data, draft]);
 
   const saveMutation = useMutation({
     mutationFn: (payload: ClinicSettings) => smsAdminApi.updateSettings(payload),
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
-      toast({ variant: "success", title: "Clinic settings saved" });
+      queryClient.invalidateQueries({ queryKey: ["schedules"] });
+      const affected = res.affected_appointments ?? [];
+      setLunchAffected(affected);
+      toast({
+        variant: "success",
+        title: "Clinic settings saved",
+        description:
+          affected.length > 0
+            ? `${affected.length} future appointment(s) overlap the lunch break.`
+            : undefined,
+      });
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not save clinic settings",
+        description: getPlainErrorMessage(err),
+      });
     },
   });
 
@@ -188,6 +214,65 @@ export function SettingsPage() {
 
       {tab === "clinic" && draft ? (
         <div className="flex flex-col gap-xl">
+          {lunchAffected.length > 0 ? (
+            <div
+              role="alert"
+              className="flex flex-col gap-md rounded border border-status-pending-border bg-status-pending-bg p-lg text-status-pending-text"
+            >
+              <div className="flex items-start justify-between gap-md">
+                <div className="flex items-start gap-sm">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <div>
+                    <p className="font-title text-card-title text-text-primary">
+                      {lunchAffected.length} future appointment{lunchAffected.length === 1 ? "" : "s"} overlap the clinic lunch break
+                    </p>
+                    <p className="font-body text-body-md text-text-secondary">
+                      Existing appointments are never cancelled automatically. Review and reschedule them as needed.
+                    </p>
+                  </div>
+                </div>
+                <Button variant="secondary" size="sm" onClick={() => setLunchAffected([])}>
+                  Dismiss
+                </Button>
+              </div>
+              <ul className="flex flex-col gap-xs">
+                {lunchAffected.map((appt) => (
+                  <li
+                    key={appt.id}
+                    className="flex flex-wrap items-center justify-between gap-sm rounded border border-border bg-surface px-md py-sm text-text-primary"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-body text-body-medium">
+                        {appt.patient_name}
+                        {appt.dentist_name ? ` · ${appt.dentist_name}` : ""} · {formatDate(appt.starts_at)}{" "}
+                        {formatTime(appt.starts_at)}–{formatTime(appt.ends_at)}
+                      </span>
+                      <span className="font-caption text-caption text-text-secondary">
+                        {appt.reason} — {appt.conflict_message}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          const list = await appointmentsApi.list({ per_page: 200 });
+                          const found = list.data.find((a) => a.id === appt.id);
+                          if (found) setEditingLunchAppt(found);
+                        } catch {
+                          toast({ variant: "error", title: "Could not load appointment details" });
+                        }
+                      }}
+                    >
+                      Reschedule
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           <Card>
             <CardHeader>
               <CardTitle>Clinic details &amp; defaults</CardTitle>
@@ -258,6 +343,53 @@ export function SettingsPage() {
                     onChange={(e) => setDraft({ ...draft, invoice_footer: e.target.value })}
                   />
                 </FormField>
+                <div className="md:col-span-2 flex flex-col gap-md rounded border border-border bg-surface-subtle p-md">
+                  <label className="inline-flex cursor-pointer items-start gap-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={draft.lunch_break_enabled ?? true}
+                      onChange={(e) =>
+                        setDraft({ ...draft, lunch_break_enabled: e.target.checked })
+                      }
+                    />
+                    <span className="flex flex-col">
+                      <span className="font-body text-body-medium text-text-primary">
+                        Clinic lunch break
+                      </span>
+                      <span className="font-caption text-caption text-text-secondary">
+                        Block staff and public bookings during the clinic lunch break (Africa/Kampala).
+                        Applies on open days whose working hours include this window.
+                      </span>
+                    </span>
+                  </label>
+                  {(draft.lunch_break_enabled ?? true) ? (
+                    <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
+                      <FormField label="Lunch start" htmlFor="st-lunch-start" required>
+                        <Input
+                          id="st-lunch-start"
+                          type="time"
+                          value={draft.lunch_break_start ?? "13:00"}
+                          onChange={(e) =>
+                            setDraft({ ...draft, lunch_break_start: e.target.value })
+                          }
+                          className="tabular-nums"
+                        />
+                      </FormField>
+                      <FormField label="Lunch end" htmlFor="st-lunch-end" required>
+                        <Input
+                          id="st-lunch-end"
+                          type="time"
+                          value={draft.lunch_break_end ?? "14:00"}
+                          onChange={(e) =>
+                            setDraft({ ...draft, lunch_break_end: e.target.value })
+                          }
+                          className="tabular-nums"
+                        />
+                      </FormField>
+                    </div>
+                  ) : null}
+                </div>
                 <div className="md:col-span-2">
                   <label className="inline-flex cursor-pointer items-start gap-sm">
                     <input
@@ -498,6 +630,17 @@ export function SettingsPage() {
           />
         </div>
       ) : null}
+
+      <AppointmentFormModal
+        open={Boolean(editingLunchAppt)}
+        onOpenChange={(open) => {
+          if (!open) setEditingLunchAppt(null);
+        }}
+        appointment={editingLunchAppt}
+        onSaved={() => {
+          queryClient.invalidateQueries({ queryKey: ["settings"] });
+        }}
+      />
 
       <ConfirmDialog
         open={confirmResetOpen}
