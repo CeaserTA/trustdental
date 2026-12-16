@@ -6,8 +6,10 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AppointmentResource;
 use App\Models\Appointment;
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\AppointmentService;
+use App\Services\DentistAvailabilityService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +17,10 @@ use Illuminate\Validation\Rule;
 
 class AppointmentController extends Controller
 {
-    public function __construct(private readonly AppointmentService $appointments) {}
+    public function __construct(
+        private readonly AppointmentService $appointments,
+        private readonly DentistAvailabilityService $availability,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -79,13 +84,31 @@ class AppointmentController extends Controller
             'ends_at' => ['required', 'date', 'after:starts_at'],
             'reason' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
+            'override_shift' => ['sometimes', 'boolean'],
+            'override_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         $startsAt = AppointmentService::calendarInput($data['starts_at']);
         $endsAt = AppointmentService::calendarInput($data['ends_at']);
+        $clinicStart = DentistAvailabilityService::fromInput($data['starts_at']);
+        $clinicEnd = DentistAvailabilityService::fromInput($data['ends_at']);
         $durationMinutes = max(15, (int) $startsAt->diffInMinutes($endsAt));
 
-        return $this->appointments->withScheduleLock([(int) $data['dentist_id']], function () use ($data, $startsAt, $endsAt, $durationMinutes, $request) {
+        return $this->appointments->withScheduleLock([(int) $data['dentist_id']], function () use ($data, $startsAt, $endsAt, $clinicStart, $clinicEnd, $durationMinutes, $request) {
+            $dentist = User::findOrFail((int) $data['dentist_id']);
+            [$overrideReason, $overrideResponse] = $this->enforceShiftAvailability(
+                $request->user(),
+                $dentist,
+                $clinicStart,
+                $clinicEnd,
+                null,
+                (bool) ($data['override_shift'] ?? false),
+                $data['override_reason'] ?? null
+            );
+            if ($overrideResponse !== null) {
+                return $overrideResponse;
+            }
+
             if ($conflict = $this->appointments->findOverlap((int) $data['dentist_id'], $startsAt, $endsAt, lock: true)) {
                 return $this->conflictResponse($conflict, (int) $data['dentist_id'], $startsAt, $durationMinutes);
             }
@@ -99,7 +122,25 @@ class AppointmentController extends Controller
                 'reason' => $data['reason'],
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $request->user()->id,
+                'override_reason' => $overrideReason,
+                'overridden_by' => $overrideReason !== null ? $request->user()->id : null,
             ]);
+
+            if ($overrideReason !== null) {
+                AuditLog::record(
+                    action: 'schedule_override',
+                    auditableType: 'Appointment',
+                    auditableId: $appointment->id,
+                    oldValues: null,
+                    newValues: [
+                        'dentist_id' => $appointment->dentist_id,
+                        'starts_at' => AppointmentService::clinicIso($appointment->starts_at),
+                        'ends_at' => AppointmentService::clinicIso($appointment->ends_at),
+                        'override_reason' => $overrideReason,
+                        'overridden_by' => $request->user()->id,
+                    ],
+                );
+            }
 
             return response()->json([
                 'data' => new AppointmentResource($appointment->load(['patient', 'dentist'])),
@@ -127,29 +168,83 @@ class AppointmentController extends Controller
             'ends_at' => ['sometimes', 'required', 'date', 'after:starts_at'],
             'reason' => ['sometimes', 'required', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
+            'override_shift' => ['sometimes', 'boolean'],
+            'override_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         $dentistId = (int) ($data['dentist_id'] ?? $appointment->dentist_id);
         $startsAt = isset($data['starts_at']) ? AppointmentService::calendarInput($data['starts_at']) : $appointment->starts_at;
         $endsAt = isset($data['ends_at']) ? AppointmentService::calendarInput($data['ends_at']) : $appointment->ends_at;
+        $clinicStart = isset($data['starts_at'])
+            ? DentistAvailabilityService::fromInput($data['starts_at'])
+            : DentistAvailabilityService::fromDbWallTime($appointment->starts_at);
+        $clinicEnd = isset($data['ends_at'])
+            ? DentistAvailabilityService::fromInput($data['ends_at'])
+            : DentistAvailabilityService::fromDbWallTime($appointment->ends_at);
         abort_unless($endsAt->gt($startsAt), 422, 'End time must be after start time.');
         $durationMinutes = max(15, (int) $startsAt->diffInMinutes($endsAt));
 
-        return $this->appointments->withScheduleLock([$appointment->dentist_id, $dentistId], function () use ($appointment, $data, $dentistId, $startsAt, $endsAt, $durationMinutes) {
+        return $this->appointments->withScheduleLock([$appointment->dentist_id, $dentistId], function () use ($appointment, $data, $dentistId, $startsAt, $endsAt, $clinicStart, $clinicEnd, $durationMinutes, $request) {
             $current = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
             abort_if($current->dentist_id !== $appointment->dentist_id
                 || ! $current->starts_at->eq($appointment->starts_at) || ! $current->ends_at->eq($appointment->ends_at), 409, 'The appointment changed. Reload it and try again.');
+
+            $overrideReason = $current->override_reason;
+            $overriddenBy = $current->overridden_by;
+            $recordedNewOverride = false;
+
             if (! in_array($current->status, Appointment::INACTIVE_STATUSES, true)) {
+                $dentist = User::findOrFail($dentistId);
+                [$newOverrideReason, $overrideResponse] = $this->enforceShiftAvailability(
+                    $request->user(),
+                    $dentist,
+                    $clinicStart,
+                    $clinicEnd,
+                    $appointment->id,
+                    (bool) ($data['override_shift'] ?? false),
+                    $data['override_reason'] ?? null
+                );
+                if ($overrideResponse !== null) {
+                    return $overrideResponse;
+                }
+                if ($newOverrideReason !== null) {
+                    $overrideReason = $newOverrideReason;
+                    $overriddenBy = $request->user()->id;
+                    $recordedNewOverride = true;
+                } else {
+                    $overrideReason = null;
+                    $overriddenBy = null;
+                }
+
                 if ($conflict = $this->appointments->findOverlap($dentistId, $startsAt, $endsAt, $appointment->id, lock: true)) {
                     return $this->conflictResponse($conflict, $dentistId, $startsAt, $durationMinutes, $appointment->id);
                 }
             }
 
+            $updatePayload = collect($data)->except(['override_shift', 'override_reason'])->all();
             $current->update([
-                ...$data,
+                ...$updatePayload,
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt,
+                'override_reason' => $overrideReason,
+                'overridden_by' => $overriddenBy,
             ]);
+
+            if ($recordedNewOverride) {
+                AuditLog::record(
+                    action: 'schedule_override',
+                    auditableType: 'Appointment',
+                    auditableId: $current->id,
+                    oldValues: null,
+                    newValues: [
+                        'dentist_id' => $current->dentist_id,
+                        'starts_at' => AppointmentService::clinicIso($current->starts_at),
+                        'ends_at' => AppointmentService::clinicIso($current->ends_at),
+                        'override_reason' => $overrideReason,
+                        'overridden_by' => $overriddenBy,
+                    ],
+                );
+            }
 
             return response()->json([
                 'data' => new AppointmentResource($current->load(['patient', 'dentist'])),
@@ -205,6 +300,69 @@ class AppointmentController extends Controller
         );
 
         return response()->json($slot);
+    }
+
+    /**
+     * @return array{0: string|null, 1: JsonResponse|null}
+     */
+    private function enforceShiftAvailability(
+        User $actor,
+        User $dentist,
+        \Carbon\CarbonImmutable $startsAt,
+        \Carbon\CarbonImmutable $endsAt,
+        ?int $excludeAppointmentId,
+        bool $overrideRequested,
+        ?string $overrideReason
+    ): array {
+        $check = $this->availability->checkAvailability(
+            $dentist,
+            $startsAt,
+            $endsAt,
+            $excludeAppointmentId,
+            checkOverlap: false
+        );
+
+        if ($check['available']) {
+            return [null, null];
+        }
+
+        $canOverride = $this->availability->canUserOverride($actor);
+
+        if ($overrideRequested) {
+            if (! $canOverride) {
+                return [null, response()->json([
+                    'code' => $check['code'],
+                    'message' => $check['message'],
+                    'errors' => [
+                        'starts_at' => [$check['message']],
+                    ],
+                    'can_override' => false,
+                ], 422)];
+            }
+
+            $cleanReason = trim((string) ($overrideReason ?? ''));
+            if ($cleanReason === '') {
+                return [null, response()->json([
+                    'code' => 'override_reason_required',
+                    'message' => 'A reason is required to override a dentist\'s schedule.',
+                    'errors' => [
+                        'override_reason' => ['A reason is required to override a dentist\'s schedule.'],
+                    ],
+                    'can_override' => true,
+                ], 422)];
+            }
+
+            return [$cleanReason, null];
+        }
+
+        return [null, response()->json([
+            'code' => $check['code'],
+            'message' => $check['message'],
+            'errors' => [
+                'starts_at' => [$check['message']],
+            ],
+            'can_override' => $canOverride,
+        ], 422)];
     }
 
     private function conflictResponse(

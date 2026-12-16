@@ -23,6 +23,8 @@ class AppointmentResource extends JsonResource
             'reason' => $this->reason,
             'notes' => $this->notes,
             'created_by' => $this->created_by,
+            'override_reason' => $this->override_reason,
+            'overridden_by' => $this->overridden_by,
         ];
     }
 }

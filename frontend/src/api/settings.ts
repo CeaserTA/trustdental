@@ -1,9 +1,11 @@
 import { apiRequest } from "@/api/client";
-import type { ClinicSettings, SingleResponse } from "@/api/types";
+import type { AffectedAppointment, ClinicSettings, SingleResponse } from "@/api/types";
 
 export const settingsApi = {
   get() {
-    return apiRequest<SingleResponse<ClinicSettings>>("/settings", {
+    return apiRequest<
+      SingleResponse<ClinicSettings> & { lunch_affected_appointments?: AffectedAppointment[] }
+    >("/settings", {
       method: "GET",
       module: "settings",
     });

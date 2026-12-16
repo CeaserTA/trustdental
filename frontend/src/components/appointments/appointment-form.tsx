@@ -2,8 +2,9 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, Clock } from "lucide-react";
-import { ApiError, appointmentsApi, patientsApi, type Appointment } from "@/api";
+import { AlertTriangle, Clock, ShieldAlert } from "lucide-react";
+import { ApiError, appointmentsApi, patientsApi, schedulesApi, settingsApi, type Appointment } from "@/api";
+import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { getClinicTodayIso } from "@/lib/formatters";
 import {
@@ -27,37 +28,17 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 
-const TIME_SLOTS = [
-  "08:00",
-  "08:15",
-  "08:30",
-  "08:45",
-  "09:00",
-  "09:15",
-  "09:30",
-  "09:45",
-  "10:00",
-  "10:15",
-  "10:30",
-  "10:45",
-  "11:00",
-  "11:15",
-  "11:30",
-  "11:45",
-  "12:00",
-  "13:30",
-  "14:00",
-  "14:15",
-  "14:30",
-  "14:45",
-  "15:00",
-  "15:15",
-  "15:30",
-  "15:45",
-  "16:00",
-  "16:15",
-  "16:30",
-];
+const ALL_QUARTER_SLOTS: string[] = Array.from({ length: 36 }, (_, idx) => {
+  const totalMins = 8 * 60 + idx * 15;
+  const hh = String(Math.floor(totalMins / 60)).padStart(2, "0");
+  const mm = String(totalMins % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+});
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
 
 const DURATIONS = [15, 30, 45, 60, 90];
 
@@ -78,6 +59,7 @@ export function AppointmentForm({
 }: AppointmentFormProps) {
   const isEdit = Boolean(appointment);
   const lockedPatientId = lockedPatient?.id;
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -86,11 +68,28 @@ export function AppointmentForm({
     starts_at: string;
     ends_at: string;
   } | null>(null);
+  const [showAllDentists, setShowAllDentists] = React.useState(false);
+  const [overrideShift, setOverrideShift] = React.useState(false);
+  const [overrideReason, setOverrideReason] = React.useState("");
 
   const dentistsQuery = useQuery({
     queryKey: ["dentists"],
     queryFn: () => appointmentsApi.dentists(),
   });
+
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => settingsApi.get(),
+  });
+
+  const lunchBreak = React.useMemo(() => {
+    const s = settingsQuery.data?.data;
+    return {
+      enabled: s?.lunch_break_enabled ?? true,
+      start: s?.lunch_break_start ?? "13:00",
+      end: s?.lunch_break_end ?? "14:00",
+    };
+  }, [settingsQuery.data]);
 
   const patientsQuery = useQuery({
     queryKey: ["patients", "picker"],
@@ -145,12 +144,94 @@ export function AppointmentForm({
     }
   }, [appointment, lockedPatientId, defaultDate, form]);
 
-  const defaultDentistId = dentistsQuery.data?.data[0]?.id;
-  React.useEffect(() => {
-    if (!isEdit && defaultDentistId && !form.getValues("dentist_id")) {
-      form.setValue("dentist_id", defaultDentistId);
+  const watchedDate = form.watch("date");
+  const watchedTime = form.watch("start_time");
+  const watchedDuration = form.watch("duration_minutes");
+  const watchedDentistId = form.watch("dentist_id");
+
+  const slotRange = React.useMemo(() => {
+    if (!watchedDate || !watchedTime) return null;
+    const starts_at = combineDateAndTime(watchedDate, watchedTime);
+    const ends_at = addMinutesToIso(starts_at, watchedDuration || 30);
+    return { starts_at, ends_at };
+  }, [watchedDate, watchedTime, watchedDuration]);
+
+  const onDutyQuery = useQuery({
+    queryKey: ["schedules", "on-duty", slotRange?.starts_at, slotRange?.ends_at, appointment?.id],
+    queryFn: () =>
+      schedulesApi.onDuty({
+        starts_at: slotRange!.starts_at,
+        ends_at: slotRange!.ends_at,
+        exclude_appointment_id: appointment?.id,
+        include_busy: true,
+      }),
+    enabled: Boolean(slotRange),
+  });
+
+  const availabilityCheckQuery = useQuery({
+    queryKey: [
+      "schedules",
+      "availability-check",
+      watchedDentistId,
+      slotRange?.starts_at,
+      slotRange?.ends_at,
+      appointment?.id,
+    ],
+    queryFn: () =>
+      schedulesApi.checkAvailability({
+        dentist_id: watchedDentistId,
+        starts_at: slotRange!.starts_at,
+        ends_at: slotRange!.ends_at,
+        exclude_appointment_id: appointment?.id,
+      }),
+    enabled: Boolean(slotRange && watchedDentistId > 0),
+  });
+
+  const availabilityCheck = availabilityCheckQuery.data;
+  const isShiftBlocked = Boolean(
+    availabilityCheck &&
+      !availabilityCheck.available &&
+      (availabilityCheck.code === "outside_shift" ||
+        availabilityCheck.code === "on_time_off" ||
+        availabilityCheck.code === "during_lunch_break")
+  );
+  const canOverrideBlocked = Boolean(isShiftBlocked && availabilityCheck?.can_override);
+
+  const availableTimeSlots = React.useMemo(() => {
+    const currentStart = form.watch("start_time");
+    if (!lunchBreak.enabled) {
+      return ALL_QUARTER_SLOTS;
     }
-  }, [isEdit, defaultDate, defaultDentistId, lockedPatientId, form]);
+    const lunchStartMin = toMinutes(lunchBreak.start);
+    const lunchEndMin = toMinutes(lunchBreak.end);
+    return ALL_QUARTER_SLOTS.filter((slot) => {
+      // Keep the existing start time visible when rescheduling an appointment that was already inside lunch
+      if (isEdit && slot === currentStart) return true;
+      const m = toMinutes(slot);
+      return !(m >= lunchStartMin && m < lunchEndMin);
+    });
+  }, [lunchBreak, isEdit, form]);
+
+  React.useEffect(() => {
+    setOverrideShift(false);
+    setOverrideReason("");
+  }, [watchedDentistId, watchedDate, watchedTime, watchedDuration]);
+
+  const onDutyDentists = onDutyQuery.data?.data ?? [];
+  const allDentists = dentistsQuery.data?.data ?? [];
+
+  // Default to first on-duty dentist when creating a new appointment
+  React.useEffect(() => {
+    if (isEdit) return;
+    const currentId = form.getValues("dentist_id");
+    if (!showAllDentists && onDutyQuery.isSuccess) {
+      if (onDutyDentists.length > 0 && !onDutyDentists.some((d) => d.id === currentId)) {
+        form.setValue("dentist_id", onDutyDentists[0].id);
+      } else if (onDutyDentists.length === 0 && currentId !== 0) {
+        form.setValue("dentist_id", 0);
+      }
+    }
+  }, [isEdit, showAllDentists, onDutyQuery.isSuccess, onDutyDentists, form]);
 
   const applySuggestedSlot = () => {
     if (!suggestedSlot) return;
@@ -164,6 +245,15 @@ export function AppointmentForm({
     setServerError(null);
     setSuggestedSlot(null);
 
+    if (isShiftBlocked && (!overrideShift || !overrideReason.trim())) {
+      setServerError(
+        canOverrideBlocked
+          ? "Tick 'Override shift schedule' and enter a reason to book outside the dentist's shift."
+          : availabilityCheck?.message ?? "Selected dentist is not available at this time."
+      );
+      return;
+    }
+
     const startsAt = combineDateAndTime(values.date, values.start_time);
     const endsAt = addMinutesToIso(startsAt, values.duration_minutes);
     const payload = {
@@ -173,6 +263,9 @@ export function AppointmentForm({
       ends_at: endsAt,
       reason: values.reason,
       notes: values.notes || null,
+      ...(overrideShift && overrideReason.trim()
+        ? { override_shift: true, override_reason: overrideReason.trim() }
+        : {}),
     };
 
     try {
@@ -197,7 +290,21 @@ export function AppointmentForm({
     }
   };
 
-  const dentists = dentistsQuery.data?.data ?? [];
+  const visibleDentists = React.useMemo(() => {
+    if (showAllDentists || !onDutyQuery.isSuccess) {
+      return allDentists.map((d) => ({ id: d.id, name: d.name, busy: false }));
+    }
+    const list = onDutyDentists.map((d) => ({ id: d.id, name: d.name, busy: d.busy }));
+    // Keep currently assigned dentist visible when rescheduling
+    if (isEdit && appointment && !list.some((d) => d.id === appointment.dentist_id)) {
+      const existing = allDentists.find((d) => d.id === appointment.dentist_id);
+      if (existing) {
+        list.unshift({ id: existing.id, name: `${existing.name} (off shift)`, busy: false });
+      }
+    }
+    return list;
+  }, [showAllDentists, onDutyQuery.isSuccess, onDutyDentists, allDentists, isEdit, appointment]);
+
   const patients = patientsQuery.data?.data ?? [];
 
   return (
@@ -269,23 +376,89 @@ export function AppointmentForm({
           htmlFor="af-dentist"
           required
           error={form.formState.errors.dentist_id?.message}
+          hint={
+            !showAllDentists && onDutyQuery.isSuccess && onDutyDentists.length === 0
+              ? "No dentists are on duty for the chosen date and time. Choose another time."
+              : undefined
+          }
         >
-          <Select
-            value={form.watch("dentist_id") ? String(form.watch("dentist_id")) : ""}
-            onValueChange={(v) => form.setValue("dentist_id", Number(v), { shouldValidate: true })}
-          >
-            <SelectTrigger id="af-dentist" error={Boolean(form.formState.errors.dentist_id)}>
-              <SelectValue placeholder="Select dentist" />
-            </SelectTrigger>
-            <SelectContent>
-              {dentists.map((d) => (
-                <SelectItem key={d.id} value={String(d.id)}>
-                  {d.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex flex-col gap-xs">
+            <Select
+              value={form.watch("dentist_id") ? String(form.watch("dentist_id")) : ""}
+              onValueChange={(v) => form.setValue("dentist_id", Number(v), { shouldValidate: true })}
+              disabled={visibleDentists.length === 0}
+            >
+              <SelectTrigger id="af-dentist" error={Boolean(form.formState.errors.dentist_id)}>
+                <SelectValue
+                  placeholder={
+                    visibleDentists.length === 0
+                      ? "No dentists on duty at this time"
+                      : "Select dentist on duty"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {visibleDentists.map((d) => (
+                  <SelectItem key={d.id} value={String(d.id)}>
+                    {d.name}
+                    {d.busy ? " (booked)" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {(user?.role === "admin" || user?.role === "receptionist") ? (
+              <label className="inline-flex cursor-pointer items-center gap-xs font-caption text-caption text-text-secondary">
+                <input
+                  type="checkbox"
+                  checked={showAllDentists}
+                  onChange={(e) => setShowAllDentists(e.target.checked)}
+                />
+                <span>Show all dentists (including off-shift)</span>
+              </label>
+            ) : null}
+          </div>
         </FormField>
+
+        {/* Inline shift / time-off warning before submit */}
+        {isShiftBlocked && availabilityCheck?.message ? (
+          <div
+            role="alert"
+            className="flex flex-col gap-sm rounded border border-alert-danger-border bg-alert-danger-bg p-md text-alert-danger-text"
+          >
+            <div className="flex items-start gap-sm font-body text-body-md">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>{availabilityCheck.message}</span>
+            </div>
+
+            {canOverrideBlocked ? (
+              <div className="flex flex-col gap-sm rounded border border-border bg-surface p-md text-text-primary">
+                <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-medium">
+                  <input
+                    type="checkbox"
+                    checked={overrideShift}
+                    onChange={(e) => setOverrideShift(e.target.checked)}
+                  />
+                  <span>Override shift schedule</span>
+                </label>
+                {overrideShift ? (
+                  <FormField
+                    label="Override reason"
+                    htmlFor="af-override-reason"
+                    required
+                    hint="Recorded on the appointment and in the audit log."
+                  >
+                    <Textarea
+                      id="af-override-reason"
+                      placeholder="e.g. Emergency extraction approved by clinic director"
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                    />
+                  </FormField>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-1 gap-md sm:grid-cols-3">
           <FormField
@@ -316,7 +489,7 @@ export function AppointmentForm({
                 <SelectValue placeholder="Time" />
               </SelectTrigger>
               <SelectContent>
-                {TIME_SLOTS.map((slot) => (
+                {availableTimeSlots.map((slot) => (
                   <SelectItem key={slot} value={slot}>
                     {slot}
                   </SelectItem>
@@ -368,7 +541,13 @@ export function AppointmentForm({
           <Button type="button" variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" disabled={form.formState.isSubmitting}>
+          <Button
+            type="submit"
+            disabled={
+              form.formState.isSubmitting ||
+              (isShiftBlocked && (!canOverrideBlocked || !overrideShift || !overrideReason.trim()))
+            }
+          >
             {form.formState.isSubmitting
               ? "Saving..."
               : isEdit

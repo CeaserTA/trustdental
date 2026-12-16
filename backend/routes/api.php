@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\BookingRequestController;
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DentistScheduleController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\PatientController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\V1\PatientFileController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ServiceAndInsuranceController;
 use App\Http\Controllers\Api\V1\SettingController;
+use App\Http\Controllers\Api\V1\ShiftTemplateController;
 use App\Http\Controllers\Api\V1\SmsController;
 use App\Http\Controllers\Api\V1\TreatmentPlanController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -109,6 +111,28 @@ Route::prefix('v1')->group(function () {
         Route::get('/appointments/{appointment}', [AppointmentController::class, 'show']);
         Route::put('/appointments/{appointment}', [AppointmentController::class, 'update']);
         Route::patch('/appointments/{appointment}/status', [AppointmentController::class, 'updateStatus']);
+
+        // Shift Templates & Dentist Schedules
+        Route::get('/shift-templates', [ShiftTemplateController::class, 'index']);
+        Route::post('/shift-templates', [ShiftTemplateController::class, 'store']);
+        Route::put('/shift-templates/{template}', [ShiftTemplateController::class, 'update']);
+        Route::delete('/shift-templates/{template}', [ShiftTemplateController::class, 'destroy']);
+
+        Route::prefix('schedules')->controller(DentistScheduleController::class)->group(function () {
+            Route::get('/dentists', 'index');
+            Route::put('/dentists/{dentist}/weekly', 'updateWeekly');
+            Route::put('/dentists/{dentist}/mode', 'updateMode');
+            Route::get('/roster', 'roster');
+            Route::put('/roster', 'upsertRoster');
+            Route::post('/roster/copy-previous-week', 'copyPreviousWeek');
+            Route::get('/time-off', 'listTimeOff');
+            Route::post('/time-off', 'storeTimeOff');
+            Route::delete('/time-off/{timeOff}', 'destroyTimeOff');
+            Route::get('/availability/check', 'checkAvailability');
+            Route::get('/on-duty', 'onDuty');
+            Route::get('/calendar-overlay', 'calendarOverlay');
+            Route::get('/on-duty-today', 'onDutyToday');
+        });
 
         // Clinical records: Visits, Treatment Plans, Patient Files (Accountant gets 403)
         Route::get('/patients/{patient}/visits', [VisitController::class, 'index']);

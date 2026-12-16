@@ -60,8 +60,20 @@ export function findDentistConflict(
   return null;
 }
 
+export interface LunchBreakConfig {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
+
+const DEFAULT_LUNCH_BREAK: LunchBreakConfig = {
+  enabled: true,
+  start: "13:00",
+  end: "14:00",
+};
+
 /**
- * Finds the next free slot for a dentist on the same date (08:00–17:00, skipping lunch 12:30–13:30)
+ * Finds the next free slot for a dentist on the same date (08:00–17:00, skipping configured lunch break)
  * at or after the requested start time.
  */
 export function findNextFreeSlot(
@@ -69,13 +81,14 @@ export function findNextFreeSlot(
   dentistId: number,
   requestedStartsAt: string,
   durationMinutes = 30,
-  excludeId?: number
+  excludeId?: number,
+  lunchBreak: LunchBreakConfig = DEFAULT_LUNCH_BREAK
 ): { starts_at: string; ends_at: string } | null {
   const datePart = requestedStartsAt.slice(0, 10);
   const reqMs = new Date(requestedStartsAt).getTime();
 
-  const lunchStart = new Date(`${datePart}T12:30:00+03:00`).getTime();
-  const lunchEnd = new Date(`${datePart}T13:30:00+03:00`).getTime();
+  const lunchStart = new Date(`${datePart}T${lunchBreak.start}:00+03:00`).getTime();
+  const lunchEnd = new Date(`${datePart}T${lunchBreak.end}:00+03:00`).getTime();
   const dayStart = new Date(`${datePart}T08:00:00+03:00`).getTime();
   const dayEnd = new Date(`${datePart}T17:00:00+03:00`).getTime();
 
@@ -86,7 +99,7 @@ export function findNextFreeSlot(
 
   while (cursor + durationMinutes * 60_000 <= dayEnd) {
     const slotEnd = cursor + durationMinutes * 60_000;
-    const hitsLunch = cursor < lunchEnd && slotEnd > lunchStart;
+    const hitsLunch = lunchBreak.enabled && lunchEnd > lunchStart && cursor < lunchEnd && slotEnd > lunchStart;
     if (!hitsLunch) {
       const startIso = formatEatIso(new Date(cursor));
       const endIso = formatEatIso(new Date(slotEnd));

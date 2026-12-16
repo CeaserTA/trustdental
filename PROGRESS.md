@@ -139,5 +139,23 @@
 - **Patient hub integration:** Added `Appointments` tab and pre-filled `Book appointment` modal to `/patients/:id`.
 - **Tests:** Added unit tests for overlap detection, next-free-slot calculation, and appointment schemas (6 test files, 26/26 Vitest tests passing).
 
+## Dentist Schedules, Shifts, Roster & Time Off (`feat-dentist-schedules`, 2026-12-16)
+- **Branch:** `feat-dentist-schedules` (awaiting review/approval before merge).
+- **Backend (Laravel 12 + MariaDB):**
+  - Migration `2026_12_16_000100_create_dentist_schedule_tables.php`: added `shift_templates` (seeded `Morning 08:00–13:00`, `Afternoon 13:00–17:00`), `users.schedule_mode`, `dentist_shifts`, `roster_entries`, `dentist_time_off`, `appointments.override_reason` & `overridden_by`, `settings.allow_receptionist_override` (default `0`), and safe backfill of clinic hours for all existing dentists.
+  - Added models (`ShiftTemplate`, `DentistShift`, `RosterEntry`, `DentistTimeOff`), `DentistScheduleSeeder` (demonstrating full-time weekly, part-time Mon/Wed/Fri weekly, roster mode, and upcoming leave), and automatic default weekly shifts for newly created dentists.
+  - Built single `DentistAvailabilityService` (timezone `Africa/Kampala`) reused across `AppointmentController`, `BookingRequestController` (`confirm` & `propose`), `BookingAvailability` (public website availability & `"Any dentist"` union), `DashboardController`, and `DentistScheduleController`.
+  - Added `ShiftTemplateController` and `DentistScheduleController` with role permissions (Admin full, Receptionist view + edit roster & time off, Dentist view own only, Accountant 403), override-with-reason + `schedule_override` audit logging, and non-destructive `affected_appointments` warnings.
+- **Frontend (React + TypeScript):**
+  - Added **Schedules** tab on the Appointments page (no new sidebar item) with Weekly pattern editor (multi-shift per day, Copy to other days, Weekly/Roster switch), Roster grid (week navigation, Off/Template/Full day/Custom shift, Copy last week), Time off list & form, and affected-appointments reschedule warning banner.
+  - Shaded dentist working hours and greyed out time off on the Calendar week & day views.
+  - Filtered the Booking form dentist dropdown to dentists on duty for the chosen date/time (with empty-state note + optional show-all toggle) and added inline pre-submit shift/time-off warnings with Admin/permitted override reason UI.
+  - Added **Shift templates** editor and `allow_receptionist_override` toggle in Settings (Admin), and **Dentists on duty today** panel on Admin & Receptionist dashboards directly above Upcoming appointments.
+- **Configurable Clinic Lunch Break (`feat-dentist-schedules`, 2026-12-16):**
+  - Added migration `2026_12_16_000200_add_lunch_break_settings_and_shift_templates.php` seeding `lunch_break_enabled=1`, `lunch_break_start=13:00`, `lunch_break_end=14:00`, updating untouched `Afternoon` shift template to `14:00–17:00`, and adding `Full day 08:00–17:00`.
+  - Moved the lunch break rule into `DentistAvailabilityService` (`during_lunch_break`, Africa/Kampala, no-op on days whose working hours don't include lunch such as Saturday ending at `13:00`) and removed all hard-coded `12:30–13:30` constants across `BookingAvailability`, `AppointmentService`, `DentistAvailabilityService`, and `frontend/src/`.
+  - Added Admin Settings validation (`end > start` and within clinic working hours) + amber `affected_appointments` warning banner with Reschedule action (never auto-cancelling), dynamic grey `Lunch break` band on Week/Day calendar views, lunch exclusion in staff/public time pickers, inline lunch warning + Admin override in booking/reschedule forms, and `"Lunch break"` status on Admin/Receptionist Dashboard.
+- **Verification:** Backend `php artisan test` **45 passed (518 assertions)** including 12 `DentistSchedulesTest` cases; Frontend `tsc -b --noEmit`, `vitest run` **41 passed**, and `vite build` all passed cleanly.
+
 ## Next
-- Deploy W5 to the confirmed Verpex public domain and run the live booking, revalidation, accessibility and HTTPS acceptance checks. W6 adds the booking SMS templates and automations.
+- Await review and approval of `feat-dentist-schedules` before merging/deploying.

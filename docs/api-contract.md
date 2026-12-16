@@ -347,3 +347,45 @@ Staff endpoints use the existing session. Admins and receptionists can process b
 | `GET /public/media/{id}` | Streams a published WebP from the website media library. The URL is included in public content for referenced images. |
 
 Missing resources return 404. Invalid dates, fields or record IDs return 422. Requests already handled and appointments whose times now overlap return 409. Confirmation creates the appointment, links or creates the patient and records the status change in one database transaction. Calendar times include the Kampala offset. The name, phone and address in the public payload use Clinic Settings when those fields have been saved. Existing website contact values provide a fallback if those settings have never been saved. The structured hours editor is in Clinic Settings and uses the existing `hours` section. Successful website content or clinic contact saves trigger an authenticated revalidation call when configured. A timeout or rejected revalidation leaves the content saved.
+
+
+---
+
+## Dentist Schedules, Shift Templates & Availability (feat-dentist-schedules)
+
+All schedule times are evaluated in the clinic timezone (`Africa/Kampala`, UTC+03:00).
+
+### Shift Templates
+- `GET /api/v1/shift-templates` — List shift templates (`Admin`, `Receptionist`, `Dentist`; `Accountant` → `403`).
+- `POST /api/v1/shift-templates` — Create a shift template `{ name, start_time: "HH:MM", end_time: "HH:MM" }` (`Admin` only).
+- `PUT /api/v1/shift-templates/{template}` — Update a shift template (`Admin` only).
+- `DELETE /api/v1/shift-templates/{template}` — Delete a shift template (`Admin` only).
+
+### Dentist Schedules, Roster & Time Off
+- `GET /api/v1/schedules/dentists` — List active dentists with `schedule_mode` (`weekly` | `roster`) and `weekly_shifts`. `Dentist` role receives only their own record; `Accountant` → `403`.
+- `PUT /api/v1/schedules/dentists/{dentist}/weekly` — Replace weekly shifts `{ schedule_mode?, shifts: [{ weekday: 0..6, start_time: "HH:MM", end_time: "HH:MM" }] }` (`Admin` only). Returns `{ data, affected_appointments }` (future active appointments that now fall outside the dentist's hours; never auto-cancelled).
+- `PUT /api/v1/schedules/dentists/{dentist}/mode` — Switch `{ schedule_mode: "weekly" | "roster" }` (`Admin` only). Returns `{ data, affected_appointments }`.
+- `GET /api/v1/schedules/roster?from=YYYY-MM-DD&to=YYYY-MM-DD` — List roster entries for date range (`Dentist` scoped to own; `Accountant` → `403`).
+- `PUT /api/v1/schedules/roster` — Upsert/clear a roster cell `{ user_id, date, mode: "off"|"template"|"full_day"|"custom", shift_template_id?, custom_start_time?, custom_end_time? }` (`Admin`, `Receptionist`). Returns `{ data, affected_appointments }`.
+- `POST /api/v1/schedules/roster/copy-previous-week` — Copy previous 7 days of roster entries for roster-mode dentists into `{ week_start: "YYYY-MM-DD" }` (`Admin`, `Receptionist`). Returns `{ data, affected_appointments }`.
+- `GET /api/v1/schedules/time-off` — List time-off entries (`Dentist` scoped to own; `Accountant` → `403`).
+- `POST /api/v1/schedules/time-off` — Add time off `{ user_id, starts_at, ends_at, type: "leave"|"sick"|"other", note? }` (`Admin`, `Receptionist`). Returns `201` with `{ data, affected_appointments }`.
+- `DELETE /api/v1/schedules/time-off/{timeOff}` — Remove a time-off entry (`Admin`, `Receptionist`).
+
+### Availability, Calendar Overlay & Dashboard Duty Panel
+- `GET /api/v1/schedules/availability/check?dentist_id=&starts_at=&ends_at=&exclude_appointment_id=` — Inline pre-check returning `{ available, code: "outside_shift"|"on_time_off"|"overlap"|null, message, shifts, can_override }`.
+- `GET /api/v1/schedules/on-duty?starts_at=&ends_at=&exclude_appointment_id=&include_busy=1` — Active dentists on duty for the chosen interval (used to filter the booking form dentist dropdown).
+- `GET /api/v1/schedules/calendar-overlay?from=YYYY-MM-DD&to=YYYY-MM-DD&dentist_id=` — Per-dentist daily shift windows and time-off intervals for calendar week/day view shading.
+- `GET /api/v1/schedules/on-duty-today` — Today's shift summary and status (`on_duty_now`, `later_today`, `off`, `on_leave`) for Admin & Receptionist dashboards (also embedded as `dentists_on_duty_today` in `/dashboards/admin` and `/dashboards/receptionist`).
+
+### Appointment & Booking-Request Override Rules
+- `POST /api/v1/appointments`, `PUT /api/v1/appointments/{appointment}`, and `POST /api/v1/booking-requests/{booking}/confirm` validate against `DentistAvailabilityService`:
+  - Blocked with `422` `{ code: "outside_shift" | "on_time_off", message, errors: { starts_at: [...] }, can_override }` when outside a shift or overlapping time off.
+  - Optional `{ override_shift: true, override_reason: "..." }` allowed for `Admin`, or for `Receptionist` only when Clinic Settings `allow_receptionist_override` is `true` (default `false`). Missing reason returns `422` `code: "override_reason_required"`. Overrides store `override_reason` + `overridden_by` on the appointment and write an `audit_logs` record with `action = "schedule_override"`.
+- `GET /api/v1/public/availability` delegates to `DentistAvailabilityService` so single-dentist and `"Any dentist"` (union across dentists on duty) slots respect shifts and time off.
+
+### Clinic Lunch Break Settings & Enforcement
+- `GET /api/v1/settings` returns `lunch_break_enabled` (boolean, default `true`), `lunch_break_start` (`"13:00"`), `lunch_break_end` (`"14:00"`), plus `lunch_affected_appointments` (future active appointments overlapping the current lunch break; never auto-cancelled).
+- `PUT /api/v1/settings` (Admin only) validates `lunch_break_end > lunch_break_start` and that both fall within the clinic's open working hours; returns `{ data, affected_appointments }`.
+- `DentistAvailabilityService::checkAvailability()` blocks any interval overlapping the configured lunch break on open days whose working hours include that window with `422` `code: "during_lunch_break"` (`"The clinic is closed for lunch from 13:00 to 14:00. Please choose another time."`). Ending at lunch start or starting at lunch end is allowed. Admin override (with required reason + `schedule_override` audit log) and `allow_receptionist_override` work identically to shift overrides.
+- `GET /api/v1/schedules/on-duty-today` returns `status: "lunch_break"` during the lunch window for dentists whose shift includes it.

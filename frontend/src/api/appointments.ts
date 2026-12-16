@@ -30,6 +30,8 @@ export interface AppointmentUpsertPayload {
   ends_at: string;
   reason: string;
   notes?: string | null;
+  override_shift?: boolean;
+  override_reason?: string | null;
 }
 
 export const appointmentsApi = {

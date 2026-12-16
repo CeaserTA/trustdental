@@ -36,6 +36,8 @@ class Appointment extends Model
         'reason',
         'notes',
         'created_by',
+        'override_reason',
+        'overridden_by',
     ];
 
     protected function casts(): array
@@ -59,5 +61,10 @@ class Appointment extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function overriddenBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'overridden_by');
     }
 }

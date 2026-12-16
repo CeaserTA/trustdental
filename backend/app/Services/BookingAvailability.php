@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\Role;
-use App\Models\Appointment;
 use App\Models\DentistProfile;
 use App\Models\Setting;
 use App\Models\User;
@@ -13,7 +12,9 @@ class BookingAvailability
 {
     public const ZONE = AppointmentService::CLINIC_ZONE;
 
-    public function __construct(private readonly WebsiteContent $content) {}
+    public function __construct(
+        private readonly DentistAvailabilityService $dentistAvailability,
+    ) {}
 
     public function duration(): int
     {
@@ -34,46 +35,32 @@ class BookingAvailability
 
     public function slots(string $date, ?int $dentistId): array
     {
-        $hours = $this->content->settings()['hours'];
-        $day = CarbonImmutable::parse($date, self::ZONE);
-        $schedule = collect($hours['weekly'])->firstWhere('day', $day->dayOfWeek);
-        if (! $schedule || $schedule['closed'] || in_array($date, $hours['closed_dates'], true)) {
-            return [];
-        }
-
-        $open = CarbonImmutable::parse($date.' '.$schedule['opens'], self::ZONE);
-        $close = CarbonImmutable::parse($date.' '.$schedule['closes'], self::ZONE);
-        $lunchStart = $day->setTime(12, 30);
-        $lunchEnd = $day->setTime(13, 30);
         $minimum = CarbonImmutable::now(self::ZONE)->addMinutes(max(0, config('website.minimum_notice_minutes')));
         $duration = $this->duration();
-        $dentists = User::where('role', Role::Dentist->value)->where('is_active', true)
-            ->when($dentistId !== null, fn ($query) => $query->whereKey($dentistId))->pluck('id');
-        if ($dentists->isEmpty()) {
-            return [];
+
+        if ($dentistId !== null) {
+            $dentist = User::whereKey($dentistId)
+                ->where('role', Role::Dentist->value)
+                ->where('is_active', true)
+                ->first();
+
+            if (! $dentist) {
+                return [];
+            }
+
+            return $this->dentistAvailability->freeSlotsForDentist(
+                $dentist,
+                $date,
+                $duration,
+                $minimum,
+            );
         }
 
-        // Existing calendar stores Kampala wall times in its datetime columns.
-        $appointments = Appointment::whereIn('dentist_id', $dentists)
-            ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
-            ->where('starts_at', '<', $close->toDateTimeString())
-            ->where('ends_at', '>', $open->toDateTimeString())
-            ->get(['dentist_id', 'starts_at', 'ends_at'])->groupBy('dentist_id');
-        $slots = [];
-        for ($start = $open; $start->addMinutes($duration)->lte($close); $start = $start->addMinutes(30)) {
-            $end = $start->addMinutes($duration);
-            if ($start->lt($minimum) || ($start->lt($lunchEnd) && $end->gt($lunchStart))) {
-                continue;
-            }
-            $free = $dentists->contains(fn ($id) => ! ($appointments->get($id)?->contains(
-                fn ($item) => $item->starts_at->toDateTimeString() < $end->toDateTimeString()
-                    && $item->ends_at->toDateTimeString() > $start->toDateTimeString()
-            ) ?? false));
-            if ($free) {
-                $slots[] = $start->toIso8601String();
-            }
-        }
-        return $slots;
+        return $this->dentistAvailability->freeSlotsForAnyDentist(
+            $date,
+            $duration,
+            $minimum,
+            publicOnly: true,
+        );
     }
-
 }
