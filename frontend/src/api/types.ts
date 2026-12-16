@@ -143,6 +143,8 @@ export interface PatientFile {
   created_at: string;
 }
 
+export type RegistrationSource = "walk_in" | "website" | "other";
+
 export interface Patient {
   id: number;
   patient_number: string;
@@ -166,7 +168,52 @@ export interface Patient {
   chronic_conditions?: string | null;
   primary_dentist_name?: string | null;
   registered_by: number;
+  registration_source?: RegistrationSource;
   created_at: string;
+}
+
+export interface PatientSummaryBreakdownItem {
+  label: string;
+  count: number;
+}
+
+export interface PatientSummaryData {
+  tiles: {
+    total_patients: number;
+    registered_this_month: number;
+    registered_last_month: number;
+    with_outstanding_balance?: number;
+    outstanding_balance_total?: number;
+    recall_months?: number;
+    due_for_recall?: number;
+    no_upcoming_appointment?: number;
+    insured_count?: number;
+    self_pay_count?: number;
+  };
+  breakdown: {
+    age_groups?: PatientSummaryBreakdownItem[];
+    gender?: PatientSummaryBreakdownItem[];
+    insurance?: PatientSummaryBreakdownItem[];
+    registration_source?: PatientSummaryBreakdownItem[];
+  };
+}
+
+export interface PatientDataQualityReport {
+  invalid_phones: {
+    id: number;
+    patient_number: string;
+    full_name: string;
+    phone: string;
+  }[];
+  possible_duplicates: {
+    reason: string;
+    patients: {
+      id: number;
+      patient_number: string;
+      full_name: string;
+      phone: string;
+    }[];
+  }[];
 }
 
 export interface PatientDetail extends Patient {
@@ -351,6 +398,7 @@ export interface ClinicSettings {
   working_hours: string;
   default_appointment_minutes: number;
   discount_approval_limit: number;
+  recall_months?: number;
   invoice_footer: string;
   allow_receptionist_override?: boolean;
   lunch_break_enabled?: boolean;

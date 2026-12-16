@@ -5,7 +5,10 @@ import type {
   MedicalHistory,
   PaginatedResponse,
   Patient,
+  PatientDataQualityReport,
   PatientDetail,
+  PatientSummaryData,
+  RegistrationSource,
   SingleResponse,
 } from "@/api/types";
 
@@ -13,8 +16,12 @@ export interface PatientListParams {
   page?: number;
   per_page?: number;
   search?: string;
-  balance?: "all" | "outstanding" | "clear";
+  balance?: "all" | "outstanding" | "gt0" | "clear";
   last_visit?: "any" | "30d" | "6m";
+  recall?: "all" | "due";
+  upcoming?: "all" | "none";
+  insurance?: "all" | "insured" | "self_pay";
+  registered?: "all" | "this_month";
   sort?: string;
 }
 
@@ -31,6 +38,7 @@ export interface PatientUpsertPayload {
   occupation?: string | null;
   national_id?: string | null;
   notes?: string | null;
+  registration_source?: RegistrationSource;
 }
 
 export interface DuplicateMatch {
@@ -67,6 +75,18 @@ export interface DentalHistoryPayload {
 }
 
 export const patientsApi = {
+  summary() {
+    return apiRequest<SingleResponse<PatientSummaryData>>("/patients/summary", {
+      method: "GET",
+      module: "patients",
+    });
+  },
+  dataQuality() {
+    return apiRequest<SingleResponse<PatientDataQualityReport>>("/patients/data-quality", {
+      method: "GET",
+      module: "patients",
+    });
+  },
   list(params: PatientListParams = {}) {
     return apiRequest<PaginatedResponse<Patient>>("/patients", {
       method: "GET",

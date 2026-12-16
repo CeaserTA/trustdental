@@ -373,19 +373,32 @@ All schedule times are evaluated in the clinic timezone (`Africa/Kampala`, UTC+0
 - `DELETE /api/v1/schedules/time-off/{timeOff}` — Remove a time-off entry (`Admin`, `Receptionist`).
 
 ### Availability, Calendar Overlay & Dashboard Duty Panel
-- `GET /api/v1/schedules/availability/check?dentist_id=&starts_at=&ends_at=&exclude_appointment_id=` — Inline pre-check returning `{ available, code: "outside_shift"|"on_time_off"|"overlap"|null, message, shifts, can_override }`.
+- `GET /api/v1/schedules/availability/check?dentist_id=&starts_at=&ends_at=&exclude_appointment_id=` — Inline pre-check returning `{ available, code: "outside_shift"|"on_time_off"|"during_lunch_break"|"overlap"|null, message, shifts, can_override }`.
 - `GET /api/v1/schedules/on-duty?starts_at=&ends_at=&exclude_appointment_id=&include_busy=1` — Active dentists on duty for the chosen interval (used to filter the booking form dentist dropdown).
 - `GET /api/v1/schedules/calendar-overlay?from=YYYY-MM-DD&to=YYYY-MM-DD&dentist_id=` — Per-dentist daily shift windows and time-off intervals for calendar week/day view shading.
-- `GET /api/v1/schedules/on-duty-today` — Today's shift summary and status (`on_duty_now`, `later_today`, `off`, `on_leave`) for Admin & Receptionist dashboards (also embedded as `dentists_on_duty_today` in `/dashboards/admin` and `/dashboards/receptionist`).
+- `GET /api/v1/schedules/on-duty-today` — Today's shift summary and status (`on_duty_now`, `lunch_break`, `later_today`, `off`, `on_leave`) for Admin & Receptionist dashboards (also embedded as `dentists_on_duty_today` in `/dashboards/admin` and `/dashboards/receptionist`).
 
 ### Appointment & Booking-Request Override Rules
 - `POST /api/v1/appointments`, `PUT /api/v1/appointments/{appointment}`, and `POST /api/v1/booking-requests/{booking}/confirm` validate against `DentistAvailabilityService`:
-  - Blocked with `422` `{ code: "outside_shift" | "on_time_off", message, errors: { starts_at: [...] }, can_override }` when outside a shift or overlapping time off.
+  - Blocked with `422` `{ code: "outside_shift" | "on_time_off" | "during_lunch_break", message, errors: { starts_at: [...] }, can_override }` when outside a shift, during lunch, or overlapping time off.
   - Optional `{ override_shift: true, override_reason: "..." }` allowed for `Admin`, or for `Receptionist` only when Clinic Settings `allow_receptionist_override` is `true` (default `false`). Missing reason returns `422` `code: "override_reason_required"`. Overrides store `override_reason` + `overridden_by` on the appointment and write an `audit_logs` record with `action = "schedule_override"`.
-- `GET /api/v1/public/availability` delegates to `DentistAvailabilityService` so single-dentist and `"Any dentist"` (union across dentists on duty) slots respect shifts and time off.
+- `GET /api/v1/public/availability` delegates to `DentistAvailabilityService` so single-dentist and `"Any dentist"` (union across dentists on duty) slots respect shifts, lunch break, and time off.
 
 ### Clinic Lunch Break Settings & Enforcement
 - `GET /api/v1/settings` returns `lunch_break_enabled` (boolean, default `true`), `lunch_break_start` (`"13:00"`), `lunch_break_end` (`"14:00"`), plus `lunch_affected_appointments` (future active appointments overlapping the current lunch break; never auto-cancelled).
 - `PUT /api/v1/settings` (Admin only) validates `lunch_break_end > lunch_break_start` and that both fall within the clinic's open working hours; returns `{ data, affected_appointments }`.
 - `DentistAvailabilityService::checkAvailability()` blocks any interval overlapping the configured lunch break on open days whose working hours include that window with `422` `code: "during_lunch_break"` (`"The clinic is closed for lunch from 13:00 to 14:00. Please choose another time."`). Ending at lunch start or starting at lunch end is allowed. Admin override (with required reason + `schedule_override` audit log) and `allow_receptionist_override` work identically to shift overrides.
-- `GET /api/v1/schedules/on-duty-today` returns `status: "lunch_break"` during the lunch window for dentists whose shift includes it.
+
+---
+
+## Patient Summary, Breakdown, Filters & Data Quality (`feat-patients-summary`)
+
+- `GET /api/v1/patients/summary` — Role-scoped patient summary tiles and breakdown computed via DB aggregate queries and cached for 60 seconds per role (month boundaries use `Africa/Kampala`):
+  - **Admin & Receptionist:** `tiles` (`total_patients`, `registered_this_month`, `registered_last_month`, `with_outstanding_balance`, `outstanding_balance_total`, `recall_months`, `due_for_recall`, `no_upcoming_appointment`, `insured_count`, `self_pay_count`) and `breakdown` (`age_groups`, `gender`, `insurance` [top 5 + Other + Self-pay], `registration_source`).
+  - **Dentist:** `total_patients`, `registered_this_month`, `registered_last_month`, `recall_months`, `due_for_recall`, `no_upcoming_appointment`, and `breakdown` (`age_groups`, `gender`, `registration_source`) only — no balance or insurance fields.
+  - **Accountant:** `total_patients`, `registered_this_month`, `registered_last_month`, `with_outstanding_balance`, `outstanding_balance_total`, `insured_count`, `self_pay_count`, and `breakdown` (`insurance`) only — no recall, upcoming, age, gender, or registration source fields.
+- `GET /api/v1/patients` — Supports consistent summary-matching filters: `balance=gt0|outstanding|clear`, `recall=due`, `upcoming=none`, `insurance=insured|self_pay`, `registered=this_month`, `last_visit=30d|6m`. Clicking any summary tile filters the table to the exact count shown.
+- `POST /api/v1/patients` & `PUT /api/v1/patients/{patient}` — Accept `registration_source` (`walk_in|website|other`, default `walk_in`) and normalize valid Ugandan phone numbers (`07xx`, `2567xx`, `+256 7xx`) to canonical `+256XXXXXXXXX`. Confirmed website booking requests set `registration_source = "website"` automatically.
+- `POST /api/v1/patients/check-duplicate` — Detects exact name/phone matches as well as `"Same phone number and similar name"`.
+- `GET /api/v1/patients/data-quality` (`Admin` only, `403` for other roles) & `php artisan patients:data-quality` — Read-only listing of existing patients with invalid Ugandan phone numbers or possible duplicates.
+- `GET /api/v1/settings` & `PUT /api/v1/settings` — Include `recall_months` (integer `1–60`, default `6`).

@@ -87,6 +87,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
 
         // Patients & histories
+        Route::get('/patients/summary', [PatientController::class, 'summary']);
+        Route::get('/patients/data-quality', [PatientController::class, 'dataQuality']);
         Route::post('/patients/check-duplicate', [PatientController::class, 'checkDuplicate']);
         Route::get('/patients', [PatientController::class, 'index']);
         Route::post('/patients', [PatientController::class, 'store']);

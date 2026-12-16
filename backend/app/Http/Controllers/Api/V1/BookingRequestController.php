@@ -112,7 +112,10 @@ class BookingRequestController
             } else {
                 $patient = Patient::create($input['new_patient'] + [
                     'patient_number' => $sequences->next('patient', 'TD-', 6, 101),
-                    'phone' => $row->phone, 'email' => $row->email, 'registered_by' => $request->user()->id,
+                    'phone' => $row->phone,
+                    'email' => $row->email,
+                    'registered_by' => $request->user()->id,
+                    'registration_source' => 'website',
                 ]);
             }
             if ($row->insurance_provider_id && ! $patient->insurances()->where('insurance_provider_id', $row->insurance_provider_id)->exists()) {

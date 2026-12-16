@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, ExternalLink } from "lucide-react";
-import { patientsApi, type DuplicateMatch, type Patient } from "@/api";
+import { patientsApi, type DuplicateMatch, type Patient, type RegistrationSource } from "@/api";
 import { getFieldErrors, getPlainErrorMessage } from "@/lib/api-errors";
 import { patientFormSchema, type PatientFormValues } from "@/lib/patient-schemas";
+import { normalizeUgandaPhone } from "@/lib/phone-validation";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FormField } from "@/components/ui/form-field";
@@ -54,6 +55,7 @@ export function PatientFormModal({
       occupation: "",
       national_id: "",
       notes: "",
+      registration_source: "walk_in",
     },
   });
 
@@ -73,6 +75,7 @@ export function PatientFormModal({
           occupation: patient.occupation ?? "",
           national_id: patient.national_id ?? "",
           notes: patient.notes ?? "",
+          registration_source: patient.registration_source ?? "walk_in",
         });
       } else {
         form.reset({
@@ -88,6 +91,7 @@ export function PatientFormModal({
           occupation: "",
           national_id: "",
           notes: "",
+          registration_source: "walk_in",
         });
       }
       setServerError(null);
@@ -134,14 +138,15 @@ export function PatientFormModal({
       last_name: values.last_name,
       date_of_birth: values.date_of_birth,
       gender: values.gender,
-      phone: values.phone,
-      alternative_phone: values.alternative_phone || null,
+      phone: normalizeUgandaPhone(values.phone),
+      alternative_phone: values.alternative_phone ? normalizeUgandaPhone(values.alternative_phone) : null,
       email: values.email || null,
       address: values.address || null,
       district: values.district || null,
       occupation: values.occupation || null,
       national_id: values.national_id || null,
       notes: values.notes || null,
+      registration_source: values.registration_source ?? "walk_in",
     };
 
     try {
@@ -363,6 +368,26 @@ export function PatientFormModal({
                 placeholder="e.g. High Street, Mbarara"
                 {...form.register("address")}
               />
+            </FormField>
+
+            <FormField label="Registration source" htmlFor="pf-source">
+              <Select
+                value={form.watch("registration_source") ?? "walk_in"}
+                onValueChange={(val) =>
+                  form.setValue("registration_source", val as RegistrationSource, {
+                    shouldValidate: true,
+                  })
+                }
+              >
+                <SelectTrigger id="pf-source">
+                  <SelectValue placeholder="Walk-in" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="walk_in">Walk-in</SelectItem>
+                  <SelectItem value="website">Website</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
             </FormField>
           </div>
 

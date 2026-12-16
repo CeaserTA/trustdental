@@ -31,6 +31,7 @@ class PatientResource extends JsonResource
             'sms_opt_out' => (bool) $this->sms_opt_out,
             'last_visit_at' => $this->last_visit_at ?? null,
             'registered_by' => $this->registered_by,
+            'registration_source' => $this->registration_source ?? 'walk_in',
             'created_at' => $this->created_at?->toIso8601String(),
         ];
 

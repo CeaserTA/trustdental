@@ -18,6 +18,7 @@ class SettingSeeder extends Seeder
             'working_hours' => 'Mon–Sat · 08:00–17:00',
             'default_appointment_minutes' => '30',
             'discount_approval_limit' => '50000',
+            'recall_months' => '6',
             'invoice_footer' => 'Thank you for trusting Trust Dental Clinic. Payment due within 14 days.',
             'allow_receptionist_override' => '0',
             'lunch_break_enabled' => '1',

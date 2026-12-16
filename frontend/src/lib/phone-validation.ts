@@ -16,3 +16,17 @@ export function isValidUgandaPhone(raw: string): boolean {
   const digits = trimmed.replace(/\D/g, "");
   return /^0[2347]\d{8}$/.test(digits) || /^256[2347]\d{8}$/.test(digits);
 }
+
+/**
+ * Normalizes a valid Ugandan phone number (07xx, 2567xx, +256 7xx) to +256XXXXXXXXX.
+ * Returns the trimmed input unchanged if invalid so validation can surface an error.
+ */
+export function normalizeUgandaPhone(raw: string): string {
+  const trimmed = raw.trim();
+  if (!isValidUgandaPhone(trimmed)) return trimmed;
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.startsWith("0") && digits.length === 10) {
+    return `+256${digits.slice(1)}`;
+  }
+  return `+${digits}`;
+}
