@@ -82,13 +82,17 @@ class BookingRequestController
 
             $overrideReason = null;
             if (! $check['available']) {
-                $canOverride = $dentistAvailability->canUserOverride($request->user());
+                $canOverride = $dentistAvailability->isCodeOverridable($check['code'])
+                    && $dentistAvailability->canUserOverride($request->user());
                 $overrideRequested = (bool) ($input['override_shift'] ?? false);
+                $message = $check['code'] === 'in_the_past'
+                    ? 'The requested time has already passed. Please choose a new date and time.'
+                    : $check['message'];
                 if (! $overrideRequested || ! $canOverride) {
                     return response()->json([
                         'code' => $check['code'],
-                        'message' => $check['message'],
-                        'errors' => ['starts_at' => [$check['message']]],
+                        'message' => $message,
+                        'errors' => ['starts_at' => [$message]],
                         'can_override' => $canOverride,
                     ], 422);
                 }
@@ -236,7 +240,7 @@ class BookingRequestController
 
     private function timeRules(): array
     {
-        return ['dentist_id' => 'required|integer|min:1', 'starts_at' => 'required|date_format:Y-m-d\TH:i:sP|after:now'];
+        return ['dentist_id' => 'required|integer|min:1', 'starts_at' => 'required|date_format:Y-m-d\TH:i:sP'];
     }
 
     private function dentist(int $id, bool $lock): User

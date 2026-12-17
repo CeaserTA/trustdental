@@ -15,7 +15,14 @@ export interface AppointmentListParams {
   dentist_id?: number;
   patient_id?: number;
   status?: string;
+  past_open?: boolean;
   search?: string;
+}
+
+export interface AppointmentListResponse extends PaginatedResponse<Appointment> {
+  meta: PaginatedResponse<Appointment>["meta"] & {
+    past_open_count?: number;
+  };
 }
 
 export interface DentistOption {
@@ -36,7 +43,7 @@ export interface AppointmentUpsertPayload {
 
 export const appointmentsApi = {
   list(params: AppointmentListParams = {}) {
-    return apiRequest<PaginatedResponse<Appointment>>("/appointments", {
+    return apiRequest<AppointmentListResponse>("/appointments", {
       method: "GET",
       module: "appointments",
       query: { ...params },

@@ -473,8 +473,9 @@ class DentistScheduleController extends Controller
             'code' => $result['code'],
             'message' => $result['message'],
             'shifts' => $result['shifts'],
-            'can_override' => in_array($result['code'], ['outside_shift', 'on_time_off', 'during_lunch_break'], true)
+            'can_override' => $this->availability->isCodeOverridable($result['code'])
                 && $this->availability->canUserOverride($user),
+            'clinic_now' => $this->availability->clinicNow()->toIso8601String(),
         ]);
     }
 

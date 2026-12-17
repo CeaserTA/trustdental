@@ -355,6 +355,25 @@ export function SettingsPage() {
                     }
                   />
                 </FormField>
+                <FormField
+                  label="Past booking grace period (minutes)"
+                  htmlFor="st-past-grace"
+                  hint="Allow staff to book up to this many minutes after a slot starts (0–60, default 15)."
+                >
+                  <Input
+                    id="st-past-grace"
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={draft.booking_past_grace_minutes ?? 15}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        booking_past_grace_minutes: Math.max(0, Math.min(60, Number(e.target.value) || 0)),
+                      })
+                    }
+                  />
+                </FormField>
                 <FormField label="Invoice footer text" htmlFor="st-footer" className="md:col-span-2">
                   <Textarea
                     id="st-footer"

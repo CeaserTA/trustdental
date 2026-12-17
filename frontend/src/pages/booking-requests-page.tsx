@@ -16,6 +16,7 @@ import { DataTable, type TableColumn } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/auth-context";
 import { combineDateAndTime, addMinutesToIso } from "@/lib/appointment-utils";
+import { isSlotInPast } from "@/lib/clinic-clock";
 import { formatDateTime, getClinicTodayIso } from "@/lib/formatters";
 import { can } from "@/lib/permissions";
 import { useToast } from "@/components/ui/toast";
@@ -41,6 +42,7 @@ function BookingActionForm({ item, mode, close }: {
   const [dentist, setDentist] = useState(String(item.proposed_dentist_id ?? item.preferred_dentist_id ?? ""));
   const [date, setDate] = useState(preferred.slice(0, 10));
   const [time, setTime] = useState(preferred.slice(11, 16));
+  const requestedTimeInPast = schedule && isSlotInPast(date, time, 15);
   const [patient, setPatient] = useState("");
   const [patientSearch, setPatientSearch] = useState("");
   const [creating, setCreating] = useState(false);
@@ -100,6 +102,11 @@ function BookingActionForm({ item, mode, close }: {
             <label className={label}>Date<Input type="date" min={getClinicTodayIso()} required value={date} onChange={event => setDate(event.target.value)} /></label>
             <label className={label}>Time (EAT)<Input type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
           </div>
+          {requestedTimeInPast && (
+            <p role="alert" className="rounded border border-status-pending-border bg-status-pending-bg px-md py-sm text-body-md text-status-pending-text">
+              The requested time has already passed. Please choose a new date and time.
+            </p>
+          )}
         </>
       )}
       {mode === "confirm" && (
@@ -153,7 +160,7 @@ function BookingActionForm({ item, mode, close }: {
       {mode === "spam" && <p className="text-body-md">Mark {item.reference} as spam?</p>}
       {mutation.error && <p role="alert" className="text-body-md text-alert-danger-text">{mutation.error.message}</p>}
       <div className="flex flex-wrap gap-sm">
-        <Button type="submit" disabled={mutation.isPending} variant={mode === "spam" || mode === "decline" ? "destructive" : "primary"}>
+        <Button type="submit" disabled={mutation.isPending || requestedTimeInPast} variant={mode === "spam" || mode === "decline" ? "destructive" : "primary"}>
           {mutation.isPending ? "Saving…" : { confirm: "Confirm appointment", propose: "Save proposed time", decline: "Decline request", spam: "Mark as spam" }[mode]}
         </Button>
         <Button type="button" variant="secondary" onClick={close} disabled={mutation.isPending}>Cancel</Button>
