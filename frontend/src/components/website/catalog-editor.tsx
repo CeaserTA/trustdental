@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Stethoscope } from "lucide-react";
 import { websiteAdminApi, type WebsiteCatalogs, type WebsiteMedia } from "@/api/website-admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -78,9 +77,7 @@ export function CatalogEditor({ catalog, rows, media }: { catalog: CatalogName; 
             {catalog !== "services" && (image ? (
               <img src={image.url} alt={image.alt_text} className="h-10 w-12 rounded border border-border object-contain" />
             ) : catalog === "dentists" ? (
-              <span aria-hidden="true" className="flex h-10 w-12 items-center justify-center rounded border border-[#C3E6C7] bg-[#EDF7EE] text-primary">
-                <Stethoscope className="h-5 w-5" />
-              </span>
+              <img src="/images/default-doctor.png" alt="" aria-hidden="true" className="h-10 w-12 rounded border border-border bg-background object-contain p-0.5" />
             ) : (
               <span aria-hidden="true" className="flex h-10 w-12 items-center justify-center rounded border border-border bg-background text-label-lg">{initials(row.name)}</span>
             ))}
