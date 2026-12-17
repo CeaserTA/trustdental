@@ -445,6 +445,7 @@ export interface ClinicSettings {
   recall_months?: number;
   invoice_footer: string;
   allow_receptionist_override?: boolean;
+  booking_past_grace_minutes?: number;
   lunch_break_enabled?: boolean;
   lunch_break_start?: string;
   lunch_break_end?: string;
@@ -513,10 +514,18 @@ export interface AffectedAppointment {
 
 export interface AvailabilityCheckResult {
   available: boolean;
-  code: "outside_shift" | "on_time_off" | "during_lunch_break" | "overlap" | null;
+  code:
+    | "in_the_past"
+    | "outside_opening_hours"
+    | "outside_shift"
+    | "on_time_off"
+    | "during_lunch_break"
+    | "overlap"
+    | null;
   message: string | null;
   shifts: { start: string; end: string }[];
   can_override: boolean;
+  clinic_now?: string;
 }
 
 export interface DentistOnDutyOption {

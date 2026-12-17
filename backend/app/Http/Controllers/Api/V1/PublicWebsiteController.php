@@ -131,6 +131,9 @@ class PublicWebsiteController
             return $this->invalid(['consent_text_version' => ['The consent statement changed. Reload the page and read it again.']]);
         }
         $slot = CarbonImmutable::parse($data['preferred_starts_at'])->setTimezone(BookingAvailability::ZONE);
+        if ($slot->lt(CarbonImmutable::now(BookingAvailability::ZONE))) {
+            return $this->invalid(['preferred_starts_at' => ['This time has already passed. Please choose a later time.']]);
+        }
         if (! $this->availability->dateAllowed($slot->toDateString())
             || ! in_array($slot->toIso8601String(), $this->availability->slots($slot->toDateString(), $dentist), true)) {
             return $this->invalid(['preferred_starts_at' => ['This time is no longer available. Choose another time.']]);

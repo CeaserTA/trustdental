@@ -1,7 +1,14 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Website Phase W5 (`web-w5-connect`) — public site connected and verified locally. Verpex deployment awaits production access and settings.**
+**Past-Booking & Opening-Hours Enforcement (`fix-past-bookings`) — implemented and verified locally; awaiting approval before merge.**
+
+- Enforced past-time (`in_the_past`, with Admin-configurable `booking_past_grace_minutes` defaulting to 15 min) and full-duration clinic opening-hours (`outside_opening_hours`, never overridable) centrally in `DentistAvailabilityService` in `Africa/Kampala` regardless of server UTC timezone.
+- Added `X-Clinic-Now` response header (exposed via CORS) and `frontend/src/lib/clinic-clock.ts` so the frontend tracks authoritative server Kampala time even if the user's device clock is wrong.
+- Updated staff booking/reschedule form, calendar Week/Day views (greyed past slots, click-to-create on future slots, Admin-only override on past slots), booking-request confirmation (asks for a new time if requested slot has passed), and Appointments List (**Past and still open** filter with count badge).
+- Verified 36/36 Laravel PHPUnit tests (390 assertions, including 10 new `PastBookingValidationTest` cases with frozen time and UTC server TZ) and 52/52 frontend Vitest tests + `tsc --noEmit`.
+
+### Website Phase W5 (`web-w5-connect`)
 
 - Replaced the website mocks with direct Laravel availability and submission requests. Home, Privacy notice, booking, metadata and generated images read the cached Laravel content.
 - Verified public requests using Cloudflare's test widget, staff confirmation and the resulting calendar appointments against a separate MariaDB preview schema. The 13:30 booking appeared in both Week and Day views. A staff content edit appeared on the public page after revalidation.

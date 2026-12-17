@@ -6,6 +6,7 @@ import { AlertTriangle, Clock, ShieldAlert } from "lucide-react";
 import { ApiError, appointmentsApi, patientsApi, schedulesApi, settingsApi, type Appointment } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
+import { getClinicNowParts, isSlotInPast } from "@/lib/clinic-clock";
 import { getClinicTodayIso } from "@/lib/formatters";
 import {
   addMinutesToIso,
@@ -47,6 +48,9 @@ export interface AppointmentFormProps {
   appointment?: Appointment | null;
   lockedPatient?: { id: number; full_name: string; patient_number: string } | null;
   defaultDate?: string;
+  defaultStartTime?: string;
+  defaultDentistId?: number;
+  initialOverride?: boolean;
   onSaved?: (saved: Appointment) => void;
 }
 
@@ -55,6 +59,9 @@ export function AppointmentForm({
   appointment,
   lockedPatient,
   defaultDate = getClinicTodayIso(),
+  defaultStartTime,
+  defaultDentistId,
+  initialOverride = false,
   onSaved,
 }: AppointmentFormProps) {
   const isEdit = Boolean(appointment);
@@ -69,8 +76,11 @@ export function AppointmentForm({
     ends_at: string;
   } | null>(null);
   const [showAllDentists, setShowAllDentists] = React.useState(false);
-  const [overrideShift, setOverrideShift] = React.useState(false);
+  const [overrideShift, setOverrideShift] = React.useState(initialOverride);
   const [overrideReason, setOverrideReason] = React.useState("");
+
+  const clinicToday = getClinicNowParts().date;
+  const isAdmin = user?.role === "admin";
 
   const dentistsQuery = useQuery({
     queryKey: ["dentists"],
@@ -90,6 +100,8 @@ export function AppointmentForm({
       end: s?.lunch_break_end ?? "14:00",
     };
   }, [settingsQuery.data]);
+
+  const pastGraceMinutes = settingsQuery.data?.data?.booking_past_grace_minutes ?? 15;
 
   const patientsQuery = useQuery({
     queryKey: ["patients", "picker"],
@@ -134,15 +146,15 @@ export function AppointmentForm({
     } else {
       form.reset({
         patient_id: lockedPatientId ?? 0,
-        dentist_id: 0,
+        dentist_id: defaultDentistId ?? 0,
         date: defaultDate,
-        start_time: "09:00",
+        start_time: defaultStartTime ?? "09:00",
         duration_minutes: 30,
         reason: "",
         notes: "",
       });
     }
-  }, [appointment, lockedPatientId, defaultDate, form]);
+  }, [appointment, lockedPatientId, defaultDate, defaultStartTime, defaultDentistId, form]);
 
   const watchedDate = form.watch("date");
   const watchedTime = form.watch("start_time");
@@ -188,14 +200,35 @@ export function AppointmentForm({
   });
 
   const availabilityCheck = availabilityCheckQuery.data;
-  const isShiftBlocked = Boolean(
-    availabilityCheck &&
-      !availabilityCheck.available &&
-      (availabilityCheck.code === "outside_shift" ||
-        availabilityCheck.code === "on_time_off" ||
-        availabilityCheck.code === "during_lunch_break")
+  const localSlotInPast = Boolean(
+    watchedDate && watchedTime && isSlotInPast(watchedDate, watchedTime, pastGraceMinutes)
   );
-  const canOverrideBlocked = Boolean(isShiftBlocked && availabilityCheck?.can_override);
+  const isScheduleUnchangedOnEdit = Boolean(
+    isEdit &&
+      appointment &&
+      watchedDentistId === appointment.dentist_id &&
+      watchedDate === appointment.starts_at.slice(0, 10) &&
+      watchedTime === formatTime(appointment.starts_at) &&
+      slotRange?.ends_at.slice(0, 16) === appointment.ends_at.slice(0, 16)
+  );
+  const isShiftBlocked = Boolean(
+    !isScheduleUnchangedOnEdit &&
+      ((availabilityCheck &&
+        !availabilityCheck.available &&
+        (availabilityCheck.code === "in_the_past" ||
+          availabilityCheck.code === "outside_opening_hours" ||
+          availabilityCheck.code === "outside_shift" ||
+          availabilityCheck.code === "on_time_off" ||
+          availabilityCheck.code === "during_lunch_break")) ||
+        (!availabilityCheck && localSlotInPast))
+  );
+  const blockedMessage =
+    availabilityCheck?.message ??
+    (localSlotInPast ? "This time has already passed. Please choose a later time." : null);
+  const canOverrideBlocked = Boolean(
+    isShiftBlocked &&
+      (availabilityCheck ? availabilityCheck.can_override : localSlotInPast && isAdmin)
+  );
 
   const availableTimeSlots = React.useMemo(() => {
     const currentStart = form.watch("start_time");
@@ -213,9 +246,9 @@ export function AppointmentForm({
   }, [lunchBreak, isEdit, form]);
 
   React.useEffect(() => {
-    setOverrideShift(false);
+    setOverrideShift(initialOverride && localSlotInPast && isAdmin);
     setOverrideReason("");
-  }, [watchedDentistId, watchedDate, watchedTime, watchedDuration]);
+  }, [watchedDentistId, watchedDate, watchedTime, watchedDuration, initialOverride, localSlotInPast, isAdmin]);
 
   const onDutyDentists = onDutyQuery.data?.data ?? [];
   const allDentists = dentistsQuery.data?.data ?? [];
@@ -419,15 +452,15 @@ export function AppointmentForm({
           </div>
         </FormField>
 
-        {/* Inline shift / time-off warning before submit */}
-        {isShiftBlocked && availabilityCheck?.message ? (
+        {/* Inline shift / past-time / opening-hours warning before submit */}
+        {isShiftBlocked && blockedMessage ? (
           <div
             role="alert"
             className="flex flex-col gap-sm rounded border border-alert-danger-border bg-alert-danger-bg p-md text-alert-danger-text"
           >
             <div className="flex items-start gap-sm font-body text-body-md">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span>{availabilityCheck.message}</span>
+              <span>{blockedMessage}</span>
             </div>
 
             {canOverrideBlocked ? (
@@ -438,7 +471,11 @@ export function AppointmentForm({
                     checked={overrideShift}
                     onChange={(e) => setOverrideShift(e.target.checked)}
                   />
-                  <span>Override shift schedule</span>
+                  <span>
+                    {availabilityCheck?.code === "in_the_past" || localSlotInPast
+                      ? "Override past-time restriction"
+                      : "Override shift schedule"}
+                  </span>
                 </label>
                 {overrideShift ? (
                   <FormField
@@ -469,6 +506,7 @@ export function AppointmentForm({
           >
             <DatePicker
               id="af-date"
+              min={isAdmin && initialOverride ? undefined : clinicToday}
               value={form.watch("date")}
               onChange={(v) => form.setValue("date", v, { shouldValidate: true })}
               error={Boolean(form.formState.errors.date)}
@@ -489,11 +527,19 @@ export function AppointmentForm({
                 <SelectValue placeholder="Time" />
               </SelectTrigger>
               <SelectContent>
-                {availableTimeSlots.map((slot) => (
-                  <SelectItem key={slot} value={slot}>
-                    {slot}
-                  </SelectItem>
-                ))}
+                {availableTimeSlots.map((slot) => {
+                  const slotPast =
+                    Boolean(watchedDate) &&
+                    isSlotInPast(watchedDate, slot, pastGraceMinutes) &&
+                    !(isEdit && slot === watchedTime);
+                  const disabledSlot = slotPast && !isAdmin;
+                  return (
+                    <SelectItem key={slot} value={slot} disabled={disabledSlot}>
+                      {slot}
+                      {slotPast ? " (passed)" : ""}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           </FormField>

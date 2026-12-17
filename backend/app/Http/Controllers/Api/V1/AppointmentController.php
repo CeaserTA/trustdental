@@ -46,6 +46,11 @@ class AppointmentController extends Controller
         if ($status = $request->query('status')) {
             $query->where('status', $status);
         }
+        $nowWall = $this->availability->clinicNow()->toDateTimeString();
+        if (filter_var($request->query('past_open'), FILTER_VALIDATE_BOOLEAN)) {
+            $query->whereIn('status', ['scheduled', 'confirmed'])
+                ->where('ends_at', '<', $nowWall);
+        }
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
                 $q->where('reason', 'like', "%{$search}%")
@@ -62,6 +67,11 @@ class AppointmentController extends Controller
         $perPage = min(max((int) $request->query('per_page', 50), 1), 200);
         $paginator = $query->paginate($perPage);
 
+        $pastOpenCount = Appointment::query()
+            ->whereIn('status', ['scheduled', 'confirmed'])
+            ->where('ends_at', '<', $nowWall)
+            ->count();
+
         return response()->json([
             'data' => AppointmentResource::collection($paginator->items())->resolve($request),
             'meta' => [
@@ -69,6 +79,7 @@ class AppointmentController extends Controller
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
+                'past_open_count' => $pastOpenCount,
             ],
         ]);
     }
@@ -193,7 +204,11 @@ class AppointmentController extends Controller
             $overriddenBy = $current->overridden_by;
             $recordedNewOverride = false;
 
-            if (! in_array($current->status, Appointment::INACTIVE_STATUSES, true)) {
+            $scheduleChanged = $dentistId !== $current->dentist_id
+                || ! $startsAt->eq($current->starts_at)
+                || ! $endsAt->eq($current->ends_at);
+
+            if ($scheduleChanged && ! in_array($current->status, Appointment::INACTIVE_STATUSES, true)) {
                 $dentist = User::findOrFail($dentistId);
                 [$newOverrideReason, $overrideResponse] = $this->enforceShiftAvailability(
                     $request->user(),
@@ -292,7 +307,14 @@ class AppointmentController extends Controller
             'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:240'],
         ]);
 
-        $preferred = Carbon::parse($data['date'])->setTime(8, 0, 0);
+        $nowKampala = $this->availability->clinicNow();
+        $preferred = Carbon::parse($data['date'], 'UTC')->setTime(8, 0, 0);
+        if ($preferred->toDateString() === $nowKampala->toDateString()) {
+            $nowWall = DentistAvailabilityService::toDbWallTime($nowKampala);
+            if ($preferred->lt($nowWall)) {
+                $preferred = $nowWall;
+            }
+        }
         $slot = $this->appointments->findNextFreeSlot(
             (int) $data['dentist_id'],
             $preferred,
@@ -326,7 +348,8 @@ class AppointmentController extends Controller
             return [null, null];
         }
 
-        $canOverride = $this->availability->canUserOverride($actor);
+        $canOverride = $this->availability->isCodeOverridable($check['code'])
+            && $this->availability->canUserOverride($actor);
 
         if ($overrideRequested) {
             if (! $canOverride) {

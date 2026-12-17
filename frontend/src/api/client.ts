@@ -1,4 +1,5 @@
 import type { ApiErrorPayload } from "@/api/types";
+import { syncClinicClockFromHeader } from "@/lib/clinic-clock";
 
 export type ApiModuleName =
   | "auth"
@@ -138,6 +139,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions): Prom
           ? body
           : JSON.stringify(body),
   });
+
+  syncClinicClockFromHeader(response.headers.get("X-Clinic-Now"));
 
   if (response.status === 204) {
     return undefined as T;

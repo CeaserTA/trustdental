@@ -37,6 +37,7 @@ class SettingController extends Controller
             'recall_months' => ['sometimes', 'integer', 'min:1', 'max:60'],
             'invoice_footer' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'allow_receptionist_override' => ['sometimes', 'boolean'],
+            'booking_past_grace_minutes' => ['sometimes', 'integer', 'min:0', 'max:60'],
             'lunch_break_enabled' => ['sometimes', 'boolean'],
             'lunch_break_start' => ['sometimes', 'date_format:H:i'],
             'lunch_break_end' => ['sometimes', 'date_format:H:i'],

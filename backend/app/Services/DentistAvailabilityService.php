@@ -53,6 +53,21 @@ class DentistAvailabilityService
         return Carbon::parse($value->setTimezone(self::ZONE)->toDateTimeString(), 'UTC');
     }
 
+    public function clinicNow(): CarbonImmutable
+    {
+        return CarbonImmutable::now(self::ZONE);
+    }
+
+    public function pastGraceMinutes(): int
+    {
+        return max(0, min(60, (int) (Setting::getAllAsClinicArray()['booking_past_grace_minutes'] ?? 15)));
+    }
+
+    public function isCodeOverridable(?string $code): bool
+    {
+        return in_array($code, ['in_the_past', 'outside_shift', 'on_time_off', 'during_lunch_break'], true);
+    }
+
     public function canUserOverride(User $user): bool
     {
         if ($user->role === Role::Admin) {
@@ -247,7 +262,7 @@ class DentistAvailabilityService
      *
      * @return array{
      *   available: bool,
-     *   code: 'outside_shift'|'on_time_off'|'during_lunch_break'|'overlap'|null,
+     *   code: 'in_the_past'|'outside_opening_hours'|'outside_shift'|'on_time_off'|'during_lunch_break'|'overlap'|null,
      *   message: string|null,
      *   shifts: array<int, array{start: string, end: string}>,
      *   conflict: Appointment|null,
@@ -260,7 +275,8 @@ class DentistAvailabilityService
         CarbonImmutable $endsAt,
         ?int $excludeAppointmentId = null,
         bool $checkOverlap = true,
-        bool $lock = false
+        bool $lock = false,
+        bool $checkPast = true
     ): array {
         $start = $startsAt->setTimezone(self::ZONE);
         $end = $endsAt->setTimezone(self::ZONE);
@@ -281,7 +297,58 @@ class DentistAvailabilityService
         $shifts = $this->shiftsForDentistOnDate($dentist, $date);
         $shiftSummary = array_map(fn ($s) => ['start' => $s['start'], 'end' => $s['end']], $shifts);
 
-        // 1. Time off overrides weekly and roster shifts (including partial-day time off).
+        // 1. Clinic opening hours (includes full appointment duration; never overridable)
+        $clinicHours = $this->clinicHoursForDate($date);
+        if (! $clinicHours) {
+            return [
+                'available' => false,
+                'code' => 'outside_opening_hours',
+                'message' => sprintf('The clinic is closed on %s (%s).', $dayName, $start->format('j M Y')),
+                'shifts' => $shiftSummary,
+                'conflict' => null,
+                'time_off' => null,
+            ];
+        }
+
+        if ($start->toDateString() !== $end->toDateString()
+            || $start->lt($clinicHours['open_at'])
+            || $end->gt($clinicHours['close_at'])) {
+            $detail = ($start->toDateString() !== $end->toDateString() || $end->gt($clinicHours['close_at']))
+                ? sprintf('This appointment would end at %s.', $end->format('H:i'))
+                : sprintf('This appointment would start at %s.', $start->format('H:i'));
+
+            return [
+                'available' => false,
+                'code' => 'outside_opening_hours',
+                'message' => sprintf(
+                    'The clinic is open %s to %s on %s. %s',
+                    $clinicHours['opens'],
+                    $clinicHours['closes'],
+                    $dayName,
+                    $detail
+                ),
+                'shifts' => $shiftSummary,
+                'conflict' => null,
+                'time_off' => null,
+            ];
+        }
+
+        // 2. Past time check in Africa/Kampala with configurable grace period (Admin overridable)
+        if ($checkPast) {
+            $cutoff = $this->clinicNow()->subMinutes($this->pastGraceMinutes());
+            if ($start->lt($cutoff)) {
+                return [
+                    'available' => false,
+                    'code' => 'in_the_past',
+                    'message' => 'This time has already passed. Please choose a later time.',
+                    'shifts' => $shiftSummary,
+                    'conflict' => null,
+                    'time_off' => null,
+                ];
+            }
+        }
+
+        // 3. Time off overrides weekly and roster shifts (including partial-day time off).
         $timeOff = $this->timeOffForInterval($dentist->id, $start, $end)->first();
         if ($timeOff) {
             $offStart = self::fromDbWallTime($timeOff->starts_at);
@@ -305,38 +372,7 @@ class DentistAvailabilityService
             ];
         }
 
-        // 2. Clinic opening hours
-        $clinicHours = $this->clinicHoursForDate($date);
-        if (! $clinicHours) {
-            return [
-                'available' => false,
-                'code' => 'outside_shift',
-                'message' => sprintf('The clinic is closed on %s (%s).', $dayName, $start->format('j M Y')),
-                'shifts' => $shiftSummary,
-                'conflict' => null,
-                'time_off' => null,
-            ];
-        }
-
-        if ($start->toDateString() !== $end->toDateString()
-            || $start->lt($clinicHours['open_at'])
-            || $end->gt($clinicHours['close_at'])) {
-            return [
-                'available' => false,
-                'code' => 'outside_shift',
-                'message' => sprintf(
-                    'The clinic is open on %s from %s to %s.',
-                    $dayName,
-                    $clinicHours['opens'],
-                    $clinicHours['closes']
-                ),
-                'shifts' => $shiftSummary,
-                'conflict' => null,
-                'time_off' => null,
-            ];
-        }
-
-        // 2b. Clinic lunch break (applies to every channel; ending at lunch start or starting at lunch end is allowed)
+        // 4. Clinic lunch break (applies to every channel; ending at lunch start or starting at lunch end is allowed)
         $lunch = $this->lunchBreakForDate($date);
         if ($lunch && $start->lt($lunch['end_at']) && $end->gt($lunch['start_at'])) {
             return [
@@ -444,12 +480,12 @@ class DentistAvailabilityService
             ->get();
 
         return $dentists->map(function (User $dentist) use ($startsAt, $endsAt, $excludeAppointmentId) {
-            $shiftCheck = $this->checkAvailability($dentist, $startsAt, $endsAt, $excludeAppointmentId, checkOverlap: false);
+            $shiftCheck = $this->checkAvailability($dentist, $startsAt, $endsAt, $excludeAppointmentId, checkOverlap: false, checkPast: false);
             if (! $shiftCheck['available']) {
                 return null;
             }
 
-            $fullCheck = $this->checkAvailability($dentist, $startsAt, $endsAt, $excludeAppointmentId, checkOverlap: true);
+            $fullCheck = $this->checkAvailability($dentist, $startsAt, $endsAt, $excludeAppointmentId, checkOverlap: true, checkPast: false);
 
             return [
                 'id' => $dentist->id,
@@ -504,6 +540,9 @@ class DentistAvailabilityService
                 'end' => self::fromDbWallTime($appt->ends_at),
             ]);
 
+        $now = $this->clinicNow();
+        $effectiveMin = ($minimumStart && $minimumStart->gt($now)) ? $minimumStart : $now;
+
         $slots = [];
         foreach ($shifts as $shift) {
             $windowStart = $shift['start_at']->gt($clinicHours['open_at']) ? $shift['start_at'] : $clinicHours['open_at'];
@@ -512,7 +551,7 @@ class DentistAvailabilityService
             for ($start = $windowStart; $start->addMinutes($durationMinutes)->lte($windowEnd); $start = $start->addMinutes(30)) {
                 $end = $start->addMinutes($durationMinutes);
 
-                if ($minimumStart && $start->lt($minimumStart)) {
+                if ($start->lt($effectiveMin)) {
                     continue;
                 }
 
@@ -614,7 +653,7 @@ class DentistAvailabilityService
         foreach ($query->get() as $appt) {
             $start = self::fromDbWallTime($appt->starts_at);
             $end = self::fromDbWallTime($appt->ends_at);
-            $check = $this->checkAvailability($dentist, $start, $end, $appt->id, checkOverlap: false);
+            $check = $this->checkAvailability($dentist, $start, $end, $appt->id, checkOverlap: false, checkPast: false);
             if (! $check['available']) {
                 $affected[] = [
                     'id' => $appt->id,

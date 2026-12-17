@@ -24,6 +24,7 @@ import {
   toIsoDate,
 } from "@/lib/appointment-utils";
 import { formatDate, formatTime, formatClinicDayLabel, getClinicTodayIso } from "@/lib/formatters";
+import { isCalendarHourPast } from "@/lib/clinic-clock";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -131,13 +132,21 @@ export function AppointmentsPage() {
     user?.role === "dentist" ? String(user.id) : "all"
   );
   const [listScope, setListScope] = React.useState<"today" | "upcoming" | "all">("today");
+  const [pastOpenOnly, setPastOpenOnly] = React.useState(false);
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [search, setSearch] = React.useState("");
 
   const [editingAppointment, setEditingAppointment] = React.useState<Appointment | null>(null);
   const [selectedAppointment, setSelectedAppointment] = React.useState<Appointment | null>(null);
+  const [quickCreateSlot, setQuickCreateSlot] = React.useState<{
+    date: string;
+    startTime: string;
+    dentistId?: number;
+    isPastOverride?: boolean;
+  } | null>(null);
 
   const canCreate = can(user?.role, "appointments.create");
+  const isAdmin = user?.role === "admin";
 
   const dentistsQuery = useQuery({
     queryKey: ["dentists"],
@@ -157,6 +166,7 @@ export function AppointmentsPage() {
       end: s?.lunch_break_end ?? "14:00",
     };
   }, [settingsQuery.data]);
+  const pastGraceMinutes = settingsQuery.data?.data?.booking_past_grace_minutes ?? 15;
 
   const calendarRows = React.useMemo(() => {
     const rows: (number | "lunch")[] = [];
@@ -214,6 +224,14 @@ export function AppointmentsPage() {
       return { date: CLINIC_TODAY, dentist_id, per_page: 100 };
     }
     // list view
+    if (pastOpenOnly) {
+      return {
+        past_open: true,
+        dentist_id,
+        search: search.trim() || undefined,
+        per_page: 50,
+      };
+    }
     return {
       date: listScope === "today" ? CLINIC_TODAY : undefined,
       from: listScope === "upcoming" ? CLINIC_TODAY : undefined,
@@ -222,13 +240,14 @@ export function AppointmentsPage() {
       search: search.trim() || undefined,
       per_page: 50,
     };
-  }, [view, weekDays, anchorDate, dentistFilter, listScope, statusFilter, search]);
+  }, [view, weekDays, anchorDate, dentistFilter, listScope, pastOpenOnly, statusFilter, search]);
 
   const appointmentsQuery = useQuery({
     queryKey: ["appointments", view, queryParams],
     queryFn: () => appointmentsApi.list(queryParams),
     enabled: view !== "schedules",
   });
+  const pastOpenCount = appointmentsQuery.data?.meta.past_open_count ?? 0;
 
   const overlayQuery = useQuery({
     queryKey: [
@@ -539,6 +558,22 @@ export function AppointmentsPage() {
               </SelectContent>
             </Select>
           </div>
+          <Button
+            type="button"
+            variant={pastOpenOnly ? "primary" : "secondary"}
+            size="sm"
+            aria-pressed={pastOpenOnly}
+            onClick={() => setPastOpenOnly((prev) => !prev)}
+            className="h-10 gap-sm"
+          >
+            <span>Past and still open</span>
+            <Badge
+              variant={pastOpenOnly ? "neutral" : pastOpenCount > 0 ? "pending" : "neutral"}
+              className="tabular-nums"
+            >
+              {pastOpenCount}
+            </Badge>
+          </Button>
         </div>
       ) : null}
 
@@ -668,20 +703,42 @@ export function AppointmentsPage() {
                         dentistFilter !== "all" && statuses.length === 1 && statuses[0] === "time_off";
                       const singleDentistOff =
                         dentistFilter !== "all" && statuses.length === 1 && statuses[0] === "off_shift";
+                      const isPastCell = isCalendarHourPast(day.iso, hour, pastGraceMinutes);
+                      const canClickCell = canCreate && (!isPastCell || isAdmin);
 
                       return (
                         <td
                           key={day.iso}
+                          onClick={(e) => {
+                            if (e.target !== e.currentTarget || !canClickCell) return;
+                            setQuickCreateSlot({
+                              date: day.iso,
+                              startTime: hourStr,
+                              dentistId: dentistFilter !== "all" ? Number(dentistFilter) : undefined,
+                              isPastOverride: isPastCell && isAdmin,
+                            });
+                          }}
+                          title={
+                            isPastCell
+                              ? isAdmin
+                                ? "Past time slot (Admin override available)"
+                                : "This time has already passed"
+                              : canCreate
+                                ? `Click to book at ${hourStr}`
+                                : undefined
+                          }
                           className={cn(
                             "p-xs",
                             idx < 5 && "border-r border-border",
-                            allTimeOff || singleDentistTimeOff
-                              ? "bg-surface-subtle"
-                              : singleDentistOff
-                                ? "bg-surface-subtle/50"
-                                : hasAnyOnShift
-                                  ? "bg-primary-tint/20"
-                                  : day.isToday && "bg-primary-tint/30"
+                            isPastCell
+                              ? cn("bg-surface-subtle/80 text-text-muted", isAdmin ? "cursor-pointer" : "cursor-not-allowed")
+                              : allTimeOff || singleDentistTimeOff
+                                ? "bg-surface-subtle"
+                                : singleDentistOff
+                                  ? "bg-surface-subtle/50"
+                                  : hasAnyOnShift
+                                    ? cn("bg-primary-tint/20", canCreate && "cursor-pointer hover:bg-primary-tint/35")
+                                    : cn(day.isToday && "bg-primary-tint/30", canCreate && "cursor-pointer hover:bg-surface-subtle/40")
                           )}
                         >
                           {cellAppts.length === 0 && (allTimeOff || singleDentistTimeOff) ? (
@@ -791,19 +848,44 @@ export function AppointmentsPage() {
                       );
                       const od = overlayDentists.find((d) => d.dentist_id === dentist.id);
                       const cellStatus = od ? hourIntervalStatus(od.days[anchorDate], hour) : null;
+                      const hourStr = `${String(hour).padStart(2, "0")}:00`;
+                      const isPastCell = isCalendarHourPast(anchorDate, hour, pastGraceMinutes);
+                      const canClickCell = canCreate && (!isPastCell || isAdmin);
                       return (
                         <td
                           key={dentist.id}
+                          onClick={(e) => {
+                            if (e.target !== e.currentTarget || !canClickCell) return;
+                            setQuickCreateSlot({
+                              date: anchorDate,
+                              startTime: hourStr,
+                              dentistId: dentist.id,
+                              isPastOverride: isPastCell && isAdmin,
+                            });
+                          }}
+                          title={
+                            isPastCell
+                              ? isAdmin
+                                ? "Past time slot (Admin override available)"
+                                : "This time has already passed"
+                              : canCreate
+                                ? `Click to book with ${dentist.name} at ${hourStr}`
+                                : undefined
+                          }
                           className={cn(
                             "p-xs",
                             idx < visibleDentists.length - 1 && "border-r border-border",
-                            cellStatus === "time_off"
-                              ? "bg-surface-subtle"
-                              : cellStatus === "off_shift"
-                                ? "bg-surface-subtle/50"
-                                : cellStatus === "on_shift"
-                                  ? "bg-primary-tint/20"
-                                  : undefined
+                            isPastCell
+                              ? cn("bg-surface-subtle/80 text-text-muted", isAdmin ? "cursor-pointer" : "cursor-not-allowed")
+                              : cellStatus === "time_off"
+                                ? "bg-surface-subtle"
+                                : cellStatus === "off_shift"
+                                  ? "bg-surface-subtle/50"
+                                  : cellStatus === "on_shift"
+                                    ? cn("bg-primary-tint/20", canCreate && "cursor-pointer hover:bg-primary-tint/35")
+                                    : canCreate
+                                      ? "cursor-pointer hover:bg-surface-subtle/40"
+                                      : undefined
                           )}
                         >
                           {cellAppts.length === 0 && cellStatus === "time_off" ? (
@@ -1007,11 +1089,18 @@ export function AppointmentsPage() {
 
       {/* Modals */}
       <AppointmentFormModal
-        open={Boolean(editingAppointment)}
+        open={Boolean(editingAppointment) || Boolean(quickCreateSlot)}
         onOpenChange={(open) => {
-          if (!open) setEditingAppointment(null);
+          if (!open) {
+            setEditingAppointment(null);
+            setQuickCreateSlot(null);
+          }
         }}
         appointment={editingAppointment}
+        defaultDate={quickCreateSlot?.date}
+        defaultStartTime={quickCreateSlot?.startTime}
+        defaultDentistId={quickCreateSlot?.dentistId}
+        initialOverride={Boolean(quickCreateSlot?.isPastOverride)}
       />
 
       <AppointmentDetailModal

@@ -1,3 +1,5 @@
+import { getClinicNowMs } from "@/lib/clinic-clock";
+
 /**
  * Domain formatting helpers for Trust Dental (Kampala, Uganda).
  * Money rule: all amounts are stored as integers in whole shillings (UGX).
@@ -46,7 +48,7 @@ export function formatDate(value: string | Date | null | undefined): string {
  * Returns today's date (or offset by `offsetDays`) in YYYY-MM-DD in East Africa Time (UTC+03:00).
  */
 export function getClinicDateOffsetIso(offsetDays = 0): string {
-  const eatMs = Date.now() + 3 * 3600_000 + offsetDays * 86_400_000;
+  const eatMs = getClinicNowMs() + 3 * 3600_000 + offsetDays * 86_400_000;
   const d = new Date(eatMs);
   const y = d.getUTCFullYear();
   const m = String(d.getUTCMonth() + 1).padStart(2, "0");
