@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Stethoscope } from "lucide-react";
 import { websiteAdminApi, type WebsiteCatalogs, type WebsiteMedia } from "@/api/website-admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,7 +77,13 @@ export function CatalogEditor({ catalog, rows, media }: { catalog: CatalogName; 
           return <div className="flex flex-wrap items-center gap-md p-md" key={row.id}>
             {catalog !== "services" && (image ? (
               <img src={image.url} alt={image.alt_text} className="h-10 w-12 rounded border border-border object-contain" />
-            ) : <span aria-hidden="true" className="flex h-10 w-12 items-center justify-center rounded border border-border bg-background text-label-lg">{initials(row.name)}</span>)}
+            ) : catalog === "dentists" ? (
+              <span aria-hidden="true" className="flex h-10 w-12 items-center justify-center rounded border border-[#C3E6C7] bg-[#EDF7EE] text-primary">
+                <Stethoscope className="h-5 w-5" />
+              </span>
+            ) : (
+              <span aria-hidden="true" className="flex h-10 w-12 items-center justify-center rounded border border-border bg-background text-label-lg">{initials(row.name)}</span>
+            ))}
             <div className="min-w-0 flex-1">
               <h3 className="font-title text-card-title">{"public_name" in row ? row.public_name : row.name}</h3>
               {"specialty" in row && row.specialty && <p className="text-body-md text-text-secondary">{row.specialty}</p>}

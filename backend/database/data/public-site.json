@@ -58,9 +58,9 @@
     { "title": "Visit us", "description": "Come to the clinic at your confirmed appointment time." }
   ],
   "dentists": [
-    { "id": 1, "name": "Dr. Sarah Namutebi", "specialty": "General dentistry", "public_bio": "Sarah sees patients for routine check-ups, fillings and preventive care. She explains what to expect at each step of treatment.", "photo_url": "/images/dentists/portrait-1.jpg", "photo_alt": "A smiling woman in scrubs and a white coat", "display_order": 1 },
-    { "id": 2, "name": "Dr. Peter Okello", "specialty": "Root canal and restorative care", "public_bio": "Peter sees patients who need root canal treatment or restorative care. He discusses the available options before treatment begins.", "photo_url": "/images/dentists/portrait-2.jpg", "photo_alt": "A man in grey scrubs and a surgical cap", "display_order": 2 },
-    { "id": 3, "name": "Dr. Grace Atuhaire", "specialty": "Children’s dentistry", "public_bio": "Grace provides check-ups and preventive dental care for children. She explains home care and follow-up to children and their caregivers.", "photo_url": "/images/dentists/portrait-3.jpg", "photo_alt": "A smiling woman in blue scrubs", "display_order": 3 }
+    { "id": 1, "name": "Dr. Sarah Namutebi", "specialty": "General dentistry", "public_bio": "Sarah sees patients for routine check-ups, fillings and preventive care. She explains what to expect at each step of treatment.", "photo_url": null, "photo_alt": null, "display_order": 1 },
+    { "id": 2, "name": "Dr. Peter Okello", "specialty": "Root canal and restorative care", "public_bio": "Peter sees patients who need root canal treatment or restorative care. He discusses the available options before treatment begins.", "photo_url": null, "photo_alt": null, "display_order": 2 },
+    { "id": 3, "name": "Dr. Grace Atuhaire", "specialty": "Children’s dentistry", "public_bio": "Grace provides check-ups and preventive dental care for children. She explains home care and follow-up to children and their caregivers.", "photo_url": null, "photo_alt": null, "display_order": 3 }
   ],
   "insurance": {
     "intro": "Not sure if your plan is covered? Call us and we will check before your visit."
