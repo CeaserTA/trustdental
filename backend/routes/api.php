@@ -130,6 +130,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/roster/copy-previous-week', 'copyPreviousWeek');
             Route::get('/time-off', 'listTimeOff');
             Route::post('/time-off', 'storeTimeOff');
+            Route::put('/time-off/{timeOff}', 'updateTimeOff');
             Route::delete('/time-off/{timeOff}', 'destroyTimeOff');
             Route::get('/availability/check', 'checkAvailability');
             Route::get('/on-duty', 'onDuty');

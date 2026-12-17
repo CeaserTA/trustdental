@@ -388,6 +388,48 @@ class DentistScheduleController extends Controller
     }
 
     /**
+     * Update an existing time-off entry. Admin & Receptionist only.
+     * Returns affected_appointments without auto-cancelling them.
+     */
+    public function updateTimeOff(Request $request, DentistTimeOff $timeOff): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, [Role::Admin, Role::Receptionist], true), 403);
+
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'starts_at' => ['required', 'date'],
+            'ends_at' => ['required', 'date', 'after:starts_at'],
+            'type' => ['required', Rule::in(DentistTimeOff::TYPES)],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $dentist = User::whereKey($validated['user_id'])->where('role', Role::Dentist->value)->firstOrFail();
+        $startsAt = AppointmentService::calendarInput($validated['starts_at']);
+        $endsAt = AppointmentService::calendarInput($validated['ends_at']);
+
+        $timeOff->update([
+            'user_id' => $dentist->id,
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'type' => $validated['type'],
+            'note' => isset($validated['note']) ? trim($validated['note']) ?: null : null,
+        ]);
+
+        $timeOff->refresh()->load(['dentist', 'createdBy']);
+
+        $affected = $this->availability->affectedFutureAppointments(
+            $dentist->id,
+            $startsAt->toDateString(),
+            $endsAt->toDateString()
+        );
+
+        return response()->json([
+            'data' => $this->serializeTimeOff($timeOff),
+            'affected_appointments' => $affected,
+        ]);
+    }
+
+    /**
      * Delete a time-off entry. Admin & Receptionist only.
      */
     public function destroyTimeOff(Request $request, DentistTimeOff $timeOff): JsonResponse

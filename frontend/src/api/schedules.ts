@@ -138,6 +138,16 @@ export const schedulesApi = {
       body: payload,
     });
   },
+  updateTimeOff(id: number, payload: TimeOffCreatePayload) {
+    return apiRequest<{
+      data: DentistTimeOffItem;
+      affected_appointments: AffectedAppointment[];
+    }>(`/schedules/time-off/${id}`, {
+      method: "PUT",
+      module: "appointments",
+      body: payload,
+    });
+  },
   deleteTimeOff(id: number) {
     return apiRequest<{ message: string }>(`/schedules/time-off/${id}`, {
       method: "DELETE",

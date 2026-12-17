@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Pencil,
   Plus,
   Save,
   Trash2,
@@ -14,6 +15,7 @@ import {
   schedulesApi,
   type AffectedAppointment,
   type DentistScheduleSummary,
+  type DentistTimeOffItem,
   type RosterEntryItem,
   type ScheduleMode,
   type ShiftTemplate,
@@ -88,6 +90,18 @@ function timeOffTypeLabel(type: TimeOffType): string {
   if (type === "sick") return "Sick leave";
   if (type === "leave") return "Leave";
   return "Other";
+}
+
+function extractClinicDateAndTime(iso: string): { date: string; time: string } {
+  const match = iso.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  if (match) {
+    return { date: match[1], time: match[2] };
+  }
+  const d = new Date(iso);
+  return {
+    date: toIsoDate(d),
+    time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
+  };
 }
 
 interface SchedulesTabProps {
@@ -282,6 +296,7 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
     queryFn: () => schedulesApi.listTimeOff(),
   });
 
+  const [editingTimeOffId, setEditingTimeOffId] = React.useState<number | null>(null);
   const [timeOffDentistId, setTimeOffDentistId] = React.useState<string>("");
   const [timeOffStartDate, setTimeOffStartDate] = React.useState<string>(getClinicTodayIso());
   const [timeOffStartTime, setTimeOffStartTime] = React.useState<string>("08:00");
@@ -289,6 +304,29 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
   const [timeOffEndTime, setTimeOffEndTime] = React.useState<string>("17:00");
   const [timeOffType, setTimeOffType] = React.useState<TimeOffType>("leave");
   const [timeOffNote, setTimeOffNote] = React.useState<string>("");
+
+  const resetTimeOffForm = React.useCallback(() => {
+    setEditingTimeOffId(null);
+    setTimeOffStartDate(getClinicTodayIso());
+    setTimeOffStartTime("08:00");
+    setTimeOffEndDate(getClinicTodayIso());
+    setTimeOffEndTime("17:00");
+    setTimeOffType("leave");
+    setTimeOffNote("");
+  }, []);
+
+  const startEditTimeOff = (item: DentistTimeOffItem) => {
+    const start = extractClinicDateAndTime(item.starts_at);
+    const end = extractClinicDateAndTime(item.ends_at);
+    setEditingTimeOffId(item.id);
+    setTimeOffDentistId(String(item.user_id));
+    setTimeOffStartDate(start.date);
+    setTimeOffStartTime(start.time);
+    setTimeOffEndDate(end.date);
+    setTimeOffEndTime(end.time);
+    setTimeOffType(item.type);
+    setTimeOffNote(item.note ?? "");
+  };
 
   React.useEffect(() => {
     if (!timeOffDentistId && dentists.length > 0) {
@@ -320,10 +358,38 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
     },
   });
 
+  const updateTimeOffMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: Parameters<typeof schedulesApi.updateTimeOff>[1] }) =>
+      schedulesApi.updateTimeOff(id, payload),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["schedules"] });
+      resetTimeOffForm();
+      setAffectedWarning(res.affected_appointments ?? []);
+      toast({
+        variant: "success",
+        title: "Time off updated",
+        description:
+          (res.affected_appointments?.length ?? 0) > 0
+            ? `${res.affected_appointments.length} existing appointment(s) overlap this time off.`
+            : `Updated ${timeOffTypeLabel(res.data.type).toLowerCase()} for ${res.data.dentist_name}.`,
+      });
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not update time off",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
   const deleteTimeOffMutation = useMutation({
     mutationFn: (id: number) => schedulesApi.deleteTimeOff(id),
-    onSuccess: () => {
+    onSuccess: (_res, id) => {
       queryClient.invalidateQueries({ queryKey: ["schedules"] });
+      if (editingTimeOffId === id) {
+        resetTimeOffForm();
+      }
       toast({ variant: "success", title: "Time off removed" });
     },
     onError: (err) => {
@@ -424,16 +490,21 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
     return "off";
   };
 
-  const handleAddTimeOff = (e: React.FormEvent) => {
+  const handleSubmitTimeOff = (e: React.FormEvent) => {
     e.preventDefault();
     if (!timeOffDentistId) return;
-    createTimeOffMutation.mutate({
+    const payload = {
       user_id: Number(timeOffDentistId),
       starts_at: combineDateAndTime(timeOffStartDate, timeOffStartTime),
       ends_at: combineDateAndTime(timeOffEndDate, timeOffEndTime),
       type: timeOffType,
       note: timeOffNote.trim() || null,
-    });
+    };
+    if (editingTimeOffId !== null) {
+      updateTimeOffMutation.mutate({ id: editingTimeOffId, payload });
+    } else {
+      createTimeOffMutation.mutate(payload);
+    }
   };
 
   const timeOffList = timeOffQuery.data?.data ?? [];
@@ -857,7 +928,7 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
                                     {t.name} ({t.start_time}–{t.end_time})
                                   </SelectItem>
                                 ))}
-                                <SelectItem value="full_day">Full day</SelectItem>
+                                <SelectItem value="full_day">Full clinic hours</SelectItem>
                                 <SelectItem value="custom">Custom shift</SelectItem>
                               </SelectContent>
                             </Select>
@@ -979,16 +1050,27 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
                       ) : null}
                     </div>
                     {canEditTimeOff ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={deleteTimeOffMutation.isPending}
-                        onClick={() => deleteTimeOffMutation.mutate(item.id)}
-                      >
-                        <Trash2 className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
-                        <span>Remove</span>
-                      </Button>
+                      <div className="flex items-center gap-xs">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => startEditTimeOff(item)}
+                        >
+                          <Pencil className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
+                          <span>Edit</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={deleteTimeOffMutation.isPending}
+                          onClick={() => deleteTimeOffMutation.mutate(item.id)}
+                        >
+                          <Trash2 className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
+                          <span>Remove</span>
+                        </Button>
+                      </div>
                     ) : null}
                   </div>
                 ))}
@@ -1000,10 +1082,10 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
         {canEditTimeOff ? (
           <Card>
             <CardHeader>
-              <CardTitle>Add time off</CardTitle>
+              <CardTitle>{editingTimeOffId !== null ? "Edit time off" : "Add time off"}</CardTitle>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleAddTimeOff} className="flex flex-col gap-md">
+              <form onSubmit={handleSubmitTimeOff} className="flex flex-col gap-md">
                 <FormField label="Dentist" htmlFor="to-dentist" required>
                   <Select value={timeOffDentistId} onValueChange={setTimeOffDentistId}>
                     <SelectTrigger id="to-dentist">
@@ -1082,14 +1164,40 @@ export function SchedulesTab({ onRescheduleAppointment }: SchedulesTabProps) {
                   />
                 </FormField>
 
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={createTimeOffMutation.isPending || !timeOffDentistId}
-                >
-                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{createTimeOffMutation.isPending ? "Adding..." : "Add time off"}</span>
-                </Button>
+                <div className="flex items-center gap-sm">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="flex-1"
+                    disabled={
+                      createTimeOffMutation.isPending ||
+                      updateTimeOffMutation.isPending ||
+                      !timeOffDentistId
+                    }
+                  >
+                    {editingTimeOffId !== null ? (
+                      <>
+                        <Save className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{updateTimeOffMutation.isPending ? "Saving..." : "Save changes"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{createTimeOffMutation.isPending ? "Adding..." : "Add time off"}</span>
+                      </>
+                    )}
+                  </Button>
+                  {editingTimeOffId !== null ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={updateTimeOffMutation.isPending}
+                      onClick={resetTimeOffForm}
+                    >
+                      Cancel
+                    </Button>
+                  ) : null}
+                </div>
               </form>
             </CardContent>
           </Card>
