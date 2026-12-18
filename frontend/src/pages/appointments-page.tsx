@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -109,6 +109,7 @@ export function AppointmentsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const requestedView = params.get("view");
   const canViewSchedules = can(user?.role, "schedules.view");
   const defaultView = user?.role === "dentist" ? "queue" : "week";
@@ -138,12 +139,18 @@ export function AppointmentsPage() {
 
   const [editingAppointment, setEditingAppointment] = React.useState<Appointment | null>(null);
   const [selectedAppointment, setSelectedAppointment] = React.useState<Appointment | null>(null);
-  const [quickCreateSlot, setQuickCreateSlot] = React.useState<{
+
+  const openBookPageForSlot = (slot: {
     date: string;
     startTime: string;
     dentistId?: number;
     isPastOverride?: boolean;
-  } | null>(null);
+  }) => {
+    const q = new URLSearchParams({ date: slot.date, time: slot.startTime, view });
+    if (slot.dentistId) q.set("dentist_id", String(slot.dentistId));
+    if (slot.isPastOverride) q.set("override", "1");
+    navigate(`/appointments/new?${q.toString()}`);
+  };
 
   const canCreate = can(user?.role, "appointments.create");
   const isAdmin = user?.role === "admin";
@@ -711,7 +718,7 @@ export function AppointmentsPage() {
                           key={day.iso}
                           onClick={(e) => {
                             if (e.target !== e.currentTarget || !canClickCell) return;
-                            setQuickCreateSlot({
+                            openBookPageForSlot({
                               date: day.iso,
                               startTime: hourStr,
                               dentistId: dentistFilter !== "all" ? Number(dentistFilter) : undefined,
@@ -856,7 +863,7 @@ export function AppointmentsPage() {
                           key={dentist.id}
                           onClick={(e) => {
                             if (e.target !== e.currentTarget || !canClickCell) return;
-                            setQuickCreateSlot({
+                            openBookPageForSlot({
                               date: anchorDate,
                               startTime: hourStr,
                               dentistId: dentist.id,
@@ -1089,18 +1096,13 @@ export function AppointmentsPage() {
 
       {/* Modals */}
       <AppointmentFormModal
-        open={Boolean(editingAppointment) || Boolean(quickCreateSlot)}
+        open={Boolean(editingAppointment)}
         onOpenChange={(open) => {
           if (!open) {
             setEditingAppointment(null);
-            setQuickCreateSlot(null);
           }
         }}
         appointment={editingAppointment}
-        defaultDate={quickCreateSlot?.date}
-        defaultStartTime={quickCreateSlot?.startTime}
-        defaultDentistId={quickCreateSlot?.dentistId}
-        initialOverride={Boolean(quickCreateSlot?.isPastOverride)}
       />
 
       <AppointmentDetailModal

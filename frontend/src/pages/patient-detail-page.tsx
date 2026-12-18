@@ -209,15 +209,20 @@ export function PatientDetailPage() {
 
             <div className="flex flex-wrap items-center gap-sm">
               {canCreateAppointment ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setEditingAppt(null);
-                    setBookApptOpen(true);
-                  }}
-                >
-                  <Calendar className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Book appointment</span>
+                <Button variant="secondary" asChild>
+                  <Link
+                    to={`/appointments/new?patient_id=${patient.id}`}
+                    state={{
+                      lockedPatient: {
+                        id: patient.id,
+                        full_name: patient.full_name,
+                        patient_number: patient.patient_number,
+                      },
+                    }}
+                  >
+                    <Calendar className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Book appointment</span>
+                  </Link>
                 </Button>
               ) : null}
               {canCreateVisit ? (
@@ -551,15 +556,20 @@ export function PatientDetailPage() {
                 Patient appointments
               </h3>
               {canCreateAppointment ? (
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setEditingAppt(null);
-                    setBookApptOpen(true);
-                  }}
-                >
-                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Book appointment</span>
+                <Button variant="primary" asChild>
+                  <Link
+                    to={`/appointments/new?patient_id=${patient.id}`}
+                    state={{
+                      lockedPatient: {
+                        id: patient.id,
+                        full_name: patient.full_name,
+                        patient_number: patient.patient_number,
+                      },
+                    }}
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Book appointment</span>
+                  </Link>
                 </Button>
               ) : null}
             </div>
