@@ -72,7 +72,7 @@ class InvoiceController extends Controller
         $data = $request->validate([
             'patient_id' => ['required', 'integer', 'exists:patients,id'],
             'visit_id' => ['nullable', 'integer', 'exists:visits,id'],
-            'due_date' => ['required', 'date'],
+            'due_date' => ['nullable', 'date'],
             'discount_amount' => ['nullable', 'integer', 'min:0'],
             'discount_reason' => ['nullable', 'string', 'max:255'],
             'insurance_amount' => ['nullable', 'integer', 'min:0'],

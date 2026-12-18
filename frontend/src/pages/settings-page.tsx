@@ -337,6 +337,25 @@ export function SettingsPage() {
                   />
                 </FormField>
                 <FormField
+                  label="Default invoice due period (days)"
+                  htmlFor="st-due-days"
+                  hint="Days after today (Kampala time) for new invoice due dates (0–90, default 14)."
+                >
+                  <Input
+                    id="st-due-days"
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={draft.invoice_due_days ?? 14}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        invoice_due_days: Math.max(0, Math.min(90, Number(e.target.value) || 0)),
+                      })
+                    }
+                  />
+                </FormField>
+                <FormField
                   label="Patient recall interval (months)"
                   htmlFor="st-recall"
                   hint="Patients whose last visit is older than this are counted as due for recall."

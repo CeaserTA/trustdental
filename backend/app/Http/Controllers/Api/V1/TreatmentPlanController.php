@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\TreatmentPlanItemResource;
 use App\Http\Resources\TreatmentPlanResource;
+use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Service;
 use App\Models\TreatmentPlan;
@@ -121,6 +122,18 @@ class TreatmentPlanController extends Controller
     {
         $this->authorize('update', $item->treatmentPlan);
 
+        if ($item->status === 'cancelled') {
+            return response()->json([
+                'message' => 'This procedure was cancelled. Reopen it before completing it.',
+            ], 409);
+        }
+
+        if ($item->status === 'completed') {
+            return response()->json([
+                'data' => new TreatmentPlanItemResource($item),
+            ]);
+        }
+
         $data = $request->validate([
             'visit_id' => ['nullable', 'integer', 'exists:visits,id'],
         ]);
@@ -141,6 +154,15 @@ class TreatmentPlanController extends Controller
     public function cancelItem(TreatmentPlanItem $item): JsonResponse
     {
         $this->authorize('update', $item->treatmentPlan);
+
+        if ($item->billed_invoice_id !== null) {
+            $invoiceNumber = Invoice::whereKey($item->billed_invoice_id)->value('invoice_number')
+                ?? ('#' . $item->billed_invoice_id);
+
+            return response()->json([
+                'message' => "This procedure has already been billed on invoice {$invoiceNumber} and cannot be cancelled.",
+            ], 409);
+        }
 
         $item->update(['status' => 'cancelled']);
         $this->syncPlanStatus($item->treatmentPlan);

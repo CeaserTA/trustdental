@@ -18,6 +18,7 @@ use App\Models\Payment;
 use App\Models\TreatmentPlan;
 use App\Services\DashboardAnalyticsService;
 use App\Services\DentistAvailabilityService;
+use App\Support\ClinicTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -45,12 +46,14 @@ class DashboardController extends Controller
     {
         abort_unless($request->user()->role === Role::Admin, 403);
 
-        $today = now()->toDateString();
-        $monthStart = now()->startOfMonth()->toDateString();
+        $clock = ClinicTime::today();
+        $today = $clock['date'];
+        $upcomingStart = $clock['start_kampala']->toDateTimeString();
+        $upcomingEnd = $clock['start_kampala']->addDays(2)->endOfDay()->toDateTimeString();
 
         $upcoming = Appointment::with(['patient', 'dentist'])
-            ->where('starts_at', '>=', now()->startOfDay())
-            ->where('starts_at', '<=', now()->addDays(2)->endOfDay())
+            ->where('starts_at', '>=', $upcomingStart)
+            ->where('starts_at', '<=', $upcomingEnd)
             ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
             ->orderBy('starts_at')
             ->limit(15)
@@ -66,11 +69,14 @@ class DashboardController extends Controller
                 'todays_appointments_count' => Appointment::whereDate('starts_at', $today)
                     ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
                     ->count(),
-                'todays_revenue' => (int) Payment::whereDate('paid_at', $today)->sum('amount'),
+                'todays_revenue' => (int) Payment::whereBetween('paid_at', [
+                    $clock['start_utc']->toDateTimeString(),
+                    $clock['end_utc']->toDateTimeString(),
+                ])->sum('amount'),
                 'outstanding_balances' => (int) Invoice::where('status', '!=', 'void')
                     ->where('balance', '>', 0)
                     ->sum('balance'),
-                'new_patients_this_month' => Patient::whereDate('created_at', '>=', $monthStart)->count(),
+                'new_patients_this_month' => Patient::where('created_at', '>=', $clock['month_start_utc']->toDateTimeString())->count(),
                 'upcoming_appointments' => AppointmentResource::collection($upcoming)->resolve($request),
                 'dentists_on_duty_today' => $this->availability->dentistsOnDutyToday(),
                 'recent_activity' => AuditLogResource::collection($recentActivity)->resolve($request),
@@ -82,7 +88,8 @@ class DashboardController extends Controller
     {
         abort_unless($request->user()->role === Role::Dentist, 403);
 
-        $today = now()->toDateString();
+        $clock = ClinicTime::today();
+        $today = $clock['date'];
         $dentistId = $request->user()->id;
 
         $queue = Appointment::with(['patient', 'dentist'])
@@ -94,8 +101,8 @@ class DashboardController extends Controller
 
         $upcoming = Appointment::with(['patient', 'dentist'])
             ->where('dentist_id', $dentistId)
-            ->where('starts_at', '>=', now()->startOfDay())
-            ->where('starts_at', '<=', now()->addDays(2)->endOfDay())
+            ->where('starts_at', '>=', $clock['start_kampala']->toDateTimeString())
+            ->where('starts_at', '<=', $clock['start_kampala']->addDays(2)->endOfDay()->toDateTimeString())
             ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
             ->orderBy('starts_at')
             ->limit(15)
@@ -119,8 +126,8 @@ class DashboardController extends Controller
     {
         abort_unless($request->user()->role === Role::Receptionist, 403);
 
-        $today = now()->toDateString();
-        $weekStart = now()->startOfWeek()->toDateString();
+        $clock = ClinicTime::today();
+        $today = $clock['date'];
 
         $todaysAppts = Appointment::with(['patient', 'dentist'])
             ->whereDate('starts_at', $today)
@@ -129,8 +136,8 @@ class DashboardController extends Controller
             ->get();
 
         $upcoming = Appointment::with(['patient', 'dentist'])
-            ->where('starts_at', '>=', now()->startOfDay())
-            ->where('starts_at', '<=', now()->addDays(2)->endOfDay())
+            ->where('starts_at', '>=', $clock['start_kampala']->toDateTimeString())
+            ->where('starts_at', '<=', $clock['start_kampala']->addDays(2)->endOfDay()->toDateTimeString())
             ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
             ->orderBy('starts_at')
             ->limit(15)
@@ -143,7 +150,7 @@ class DashboardController extends Controller
                 'awaiting_payment_count' => Invoice::where('status', '!=', 'void')
                     ->where('balance', '>', 0)
                     ->count(),
-                'new_patients_this_week' => Patient::whereDate('created_at', '>=', $weekStart)->count(),
+                'new_patients_this_week' => Patient::where('created_at', '>=', $clock['week_start_utc']->toDateTimeString())->count(),
                 'todays_appointments' => AppointmentResource::collection($todaysAppts)->resolve($request),
                 'upcoming_appointments' => AppointmentResource::collection($upcoming)->resolve($request),
                 'dentists_on_duty_today' => $this->availability->dentistsOnDutyToday(),
@@ -155,8 +162,8 @@ class DashboardController extends Controller
     {
         abort_unless($request->user()->role === Role::Accountant, 403);
 
-        $today = now()->toDateString();
-        $monthStart = now()->startOfMonth()->toDateString();
+        $clock = ClinicTime::today();
+        $monthStart = $clock['month_start_date'];
 
         $recentPayments = Payment::with('receivedBy')
             ->orderByDesc('paid_at')
@@ -177,8 +184,11 @@ class DashboardController extends Controller
 
         return response()->json([
             'data' => [
-                'todays_income' => (int) Payment::whereDate('paid_at', $today)->sum('amount'),
-                'this_months_income' => (int) Payment::whereDate('paid_at', '>=', $monthStart)->sum('amount'),
+                'todays_income' => (int) Payment::whereBetween('paid_at', [
+                    $clock['start_utc']->toDateTimeString(),
+                    $clock['end_utc']->toDateTimeString(),
+                ])->sum('amount'),
+                'this_months_income' => (int) Payment::where('paid_at', '>=', $clock['month_start_utc']->toDateTimeString())->sum('amount'),
                 'this_months_expenses' => (int) Expense::whereDate('expense_date', '>=', $monthStart)->sum('amount'),
                 'outstanding_balances' => (int) Invoice::where('status', '!=', 'void')
                     ->where('balance', '>', 0)

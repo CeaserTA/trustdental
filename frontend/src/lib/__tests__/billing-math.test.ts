@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   calculateInvoiceTotals,
   calculateLineTotal,
+  defaultInvoiceDueDate,
+  deriveInvoiceVisitId,
   requiresDiscountApproval,
 } from "../billing-math";
 
@@ -57,5 +59,54 @@ describe("billing whole-shilling integer math", () => {
     expect(requiresDiscountApproval(75000, 50000, "receptionist")).toBe(true);
     expect(requiresDiscountApproval(75000, 50000, "admin")).toBe(false);
     expect(requiresDiscountApproval(75000, 50000, "accountant")).toBe(false);
+    // Changed discount_approval_limit setting
+    expect(requiresDiscountApproval(30000, 20000, "receptionist")).toBe(true);
+    expect(requiresDiscountApproval(75000, 100000, "receptionist")).toBe(false);
+  });
+
+  it("computes default invoice due date in Africa/Kampala at 23:30 and 00:30 and respects invoice_due_days", () => {
+    // 23:30 Kampala on 2027-01-14 (20:30 UTC same day) + 14 days = 2027-01-28
+    const lateNight = Date.parse("2027-01-14T23:30:00+03:00");
+    expect(defaultInvoiceDueDate(14, lateNight)).toBe("2027-01-28");
+
+    // 00:30 Kampala on 2027-01-15 (21:30 UTC on 2027-01-14) + 14 days = 2027-01-29
+    const earlyMorning = Date.parse("2027-01-15T00:30:00+03:00");
+    expect(defaultInvoiceDueDate(14, earlyMorning)).toBe("2027-01-29");
+
+    // Custom invoice_due_days setting (7 and 0)
+    expect(defaultInvoiceDueDate(7, earlyMorning)).toBe("2027-01-22");
+    expect(defaultInvoiceDueDate(0, earlyMorning)).toBe("2027-01-15");
+  });
+
+  it("derives visit_id only when all selected treatment plan items share one visit_id", () => {
+    // Single visit across two plan items + one manual line -> returns that visit_id
+    expect(
+      deriveInvoiceVisitId([
+        { treatment_plan_item_id: 10, visit_id: 42 },
+        { treatment_plan_item_id: 11, visit_id: 42 },
+        { treatment_plan_item_id: null, visit_id: null },
+      ])
+    ).toBe(42);
+
+    // Two different visits -> null
+    expect(
+      deriveInvoiceVisitId([
+        { treatment_plan_item_id: 10, visit_id: 42 },
+        { treatment_plan_item_id: 11, visit_id: 43 },
+      ])
+    ).toBeNull();
+
+    // One plan item missing visit_id -> null
+    expect(
+      deriveInvoiceVisitId([
+        { treatment_plan_item_id: 10, visit_id: 42 },
+        { treatment_plan_item_id: 11, visit_id: null },
+      ])
+    ).toBeNull();
+
+    // Manual lines only -> null
+    expect(
+      deriveInvoiceVisitId([{ treatment_plan_item_id: null }])
+    ).toBeNull();
   });
 });

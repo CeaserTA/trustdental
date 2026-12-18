@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
+use App\Support\ClinicTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,13 +23,14 @@ class ReportController extends Controller
     {
         $this->ensureFinanceRole($request);
 
-        $from = $request->query('from', now()->startOfMonth()->toDateString());
-        $to = $request->query('to', now()->toDateString());
+        $clock = ClinicTime::today();
+        $from = $request->query('from', $clock['month_start_date']);
+        $to = $request->query('to', $clock['date']);
+        [$fromUtc, $toUtc] = ClinicTime::rangeBoundsUtc($from, $to);
 
         $payments = Payment::query()
             ->whereHas('invoice', fn ($q) => $q->where('status', '!=', 'void'))
-            ->whereDate('paid_at', '>=', $from)
-            ->whereDate('paid_at', '<=', $to)
+            ->whereBetween('paid_at', [$fromUtc->toDateTimeString(), $toUtc->toDateTimeString()])
             ->get();
 
         $expenses = Expense::query()
@@ -38,10 +40,9 @@ class ReportController extends Controller
             ->get();
 
         $invoiceItems = InvoiceItem::query()
-            ->whereHas('invoice', function ($q) use ($from, $to) {
+            ->whereHas('invoice', function ($q) use ($fromUtc, $toUtc) {
                 $q->where('status', '!=', 'void')
-                    ->whereDate('issued_at', '>=', $from)
-                    ->whereDate('issued_at', '<=', $to);
+                    ->whereBetween('issued_at', [$fromUtc->toDateTimeString(), $toUtc->toDateTimeString()]);
             })
             ->get();
 
@@ -68,7 +69,7 @@ class ReportController extends Controller
                 'total' => (int) $group->sum('amount'),
             ])->sortByDesc('total')->values()->all();
 
-        $dailyRevenue = $payments->groupBy(fn ($p) => $p->paid_at->format('Y-m-d'))
+        $dailyRevenue = $payments->groupBy(fn ($p) => $p->paid_at->setTimezone(ClinicTime::ZONE)->format('Y-m-d'))
             ->map(fn ($group, $date) => [
                 'date' => $date,
                 'paymentsCount' => $group->count(),
@@ -143,11 +144,12 @@ class ReportController extends Controller
     public function dailyCashSummary(Request $request): JsonResponse
     {
         $this->ensureFinanceRole($request);
-        $date = $request->query('date', now()->toDateString());
+        $date = $request->query('date', ClinicTime::today()['date']);
+        [$fromUtc, $toUtc] = ClinicTime::rangeBoundsUtc($date, $date);
 
         $payments = Payment::query()
             ->whereHas('invoice', fn ($q) => $q->where('status', '!=', 'void'))
-            ->whereDate('paid_at', $date)
+            ->whereBetween('paid_at', [$fromUtc->toDateTimeString(), $toUtc->toDateTimeString()])
             ->get();
 
         $expenses = Expense::whereDate('expense_date', $date)->get();

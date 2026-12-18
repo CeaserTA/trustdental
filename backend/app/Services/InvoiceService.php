@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Setting;
 use App\Models\TreatmentPlanItem;
 use App\Models\User;
+use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -84,12 +85,17 @@ class InvoiceService
             $cappedInsurance = min($insuranceAmount, $afterDiscount);
             $patientTotal = max(0, $afterDiscount - $cappedInsurance);
 
+            $dueDays = Setting::getAllAsClinicArray()['invoice_due_days'];
+            $dueDate = ! empty($data['due_date'])
+                ? $data['due_date']
+                : ClinicTime::now()->addDays($dueDays)->toDateString();
+
             $invoice = Invoice::create([
                 'invoice_number' => $this->sequences->next('invoice', 'INV-', 6, 1),
                 'patient_id' => (int) $data['patient_id'],
                 'visit_id' => $data['visit_id'] ?? null,
                 'issued_at' => now(),
-                'due_date' => $data['due_date'],
+                'due_date' => $dueDate,
                 'subtotal' => $subtotal,
                 'discount_amount' => $cappedDiscount,
                 'discount_reason' => $data['discount_reason'] ?? null,

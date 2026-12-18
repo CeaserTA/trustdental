@@ -21,7 +21,8 @@ export interface InvoiceListParams {
 
 export interface CreateInvoicePayload {
   patient_id: number;
-  due_date: string;
+  visit_id?: number | null;
+  due_date?: string;
   discount_amount?: number;
   discount_reason?: string | null;
   insurance_amount?: number;

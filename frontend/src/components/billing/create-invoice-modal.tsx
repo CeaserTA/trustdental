@@ -1,10 +1,15 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Plus, Trash2 } from "lucide-react";
-import { billingApi, clinicalApi, patientsApi, type Invoice } from "@/api";
+import { billingApi, clinicalApi, patientsApi, settingsApi, type Invoice } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
-import { calculateInvoiceTotals, requiresDiscountApproval } from "@/lib/billing-math";
+import {
+  calculateInvoiceTotals,
+  defaultInvoiceDueDate,
+  deriveInvoiceVisitId,
+  requiresDiscountApproval,
+} from "@/lib/billing-math";
 import { formatUGX } from "@/lib/formatters";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -25,6 +30,7 @@ interface DraftLine {
   key: string;
   service_id: number | null;
   treatment_plan_item_id: number | null;
+  visit_id?: number | null;
   description: string;
   tooth_number: string;
   quantity: number;
@@ -48,25 +54,45 @@ export function CreateInvoiceModal({
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => settingsApi.get(),
+    enabled: open,
+  });
+
+  const invoiceDueDays = settingsQuery.data?.data?.invoice_due_days ?? 14;
+  const discountApprovalLimit = settingsQuery.data?.data?.discount_approval_limit ?? 50000;
+
   const [patientId, setPatientId] = React.useState<number>(lockedPatient?.id ?? 0);
-  const [dueDate, setDueDate] = React.useState("2026-12-22");
+  const [dueDate, setDueDate] = React.useState(() => defaultInvoiceDueDate(invoiceDueDays));
+  const [dueDateTouched, setDueDateTouched] = React.useState(false);
   const [lines, setLines] = React.useState<DraftLine[]>([]);
   const [discountAmount, setDiscountAmount] = React.useState(0);
   const [discountReason, setDiscountReason] = React.useState("");
   const [insuranceAmount, setInsuranceAmount] = React.useState(0);
+  const [insuranceProviderName, setInsuranceProviderName] = React.useState("");
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   React.useEffect(() => {
     if (open) {
       setPatientId(lockedPatient?.id ?? 0);
+      setDueDate(defaultInvoiceDueDate(invoiceDueDays));
+      setDueDateTouched(false);
       setLines([]);
       setDiscountAmount(0);
       setDiscountReason("");
       setInsuranceAmount(0);
+      setInsuranceProviderName("");
       setServerError(null);
     }
   }, [open, lockedPatient]);
+
+  React.useEffect(() => {
+    if (open && !dueDateTouched && settingsQuery.data?.data) {
+      setDueDate(defaultInvoiceDueDate(settingsQuery.data.data.invoice_due_days ?? 14));
+    }
+  }, [open, dueDateTouched, settingsQuery.data]);
 
   const patientsQuery = useQuery({
     queryKey: ["patients", "picker"],
@@ -85,6 +111,37 @@ export function CreateInvoiceModal({
     queryFn: () => clinicalApi.listTreatmentPlans(patientId),
     enabled: open && patientId > 0 && user?.role !== "accountant",
   });
+
+  const patientInsurancesQuery = useQuery({
+    queryKey: ["billing", "patient-insurances", patientId],
+    queryFn: () => billingApi.listPatientInsurances(patientId),
+    enabled: open && patientId > 0,
+  });
+
+  const activePatientInsurances = React.useMemo(() => {
+    const seen = new Set<string>();
+    return (patientInsurancesQuery.data?.data ?? []).filter((ins) => {
+      if (!ins.is_active || !ins.provider_name) return false;
+      if (seen.has(ins.provider_name)) return false;
+      seen.add(ins.provider_name);
+      return true;
+    });
+  }, [patientInsurancesQuery.data]);
+
+  React.useEffect(() => {
+    if (insuranceAmount <= 0) {
+      setInsuranceProviderName("");
+      return;
+    }
+    if (activePatientInsurances.length === 1) {
+      setInsuranceProviderName(activePatientInsurances[0].provider_name);
+    } else if (
+      activePatientInsurances.length > 1 &&
+      !activePatientInsurances.some((i) => i.provider_name === insuranceProviderName)
+    ) {
+      setInsuranceProviderName("");
+    }
+  }, [insuranceAmount, activePatientInsurances, insuranceProviderName]);
 
   const unbilledPlanItems = React.useMemo(() => {
     const plans = plansQuery.data?.data ?? [];
@@ -121,6 +178,7 @@ export function CreateInvoiceModal({
         key: `tpi-${item.id}`,
         service_id: item.service_id,
         treatment_plan_item_id: item.id,
+        visit_id: item.visit_id ?? null,
         description: item.description,
         tooth_number: item.tooth_number ?? "",
         quantity: item.quantity,
@@ -136,7 +194,7 @@ export function CreateInvoiceModal({
     amountPaid: 0,
   });
 
-  const needsApproval = requiresDiscountApproval(discountAmount, 50000, user?.role);
+  const needsApproval = requiresDiscountApproval(discountAmount, discountApprovalLimit, user?.role);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,12 +210,16 @@ export function CreateInvoiceModal({
 
     setSubmitting(true);
     try {
+      const derivedVisitId = deriveInvoiceVisitId(lines);
       const res = await billingApi.createInvoice({
         patient_id: patientId,
+        visit_id: derivedVisitId,
         due_date: dueDate,
         discount_amount: discountAmount,
         discount_reason: discountReason || null,
         insurance_amount: insuranceAmount,
+        insurance_provider_name:
+          insuranceAmount > 0 ? insuranceProviderName.trim() || null : null,
         items: lines.map((l) => ({
           service_id: l.service_id,
           treatment_plan_item_id: l.treatment_plan_item_id,
@@ -231,7 +293,14 @@ export function CreateInvoiceModal({
             </FormField>
 
             <FormField label="Due date" htmlFor="ci-due" required>
-              <DatePicker id="ci-due" value={dueDate} onChange={setDueDate} />
+              <DatePicker
+                id="ci-due"
+                value={dueDate}
+                onChange={(v) => {
+                  setDueDate(v);
+                  setDueDateTouched(true);
+                }}
+              />
             </FormField>
           </div>
 
@@ -369,11 +438,40 @@ export function CreateInvoiceModal({
             </FormField>
           ) : null}
 
+          {insuranceAmount > 0 ? (
+            <FormField label="Insurance provider" htmlFor="ci-ins-provider">
+              {activePatientInsurances.length > 0 ? (
+                <Select
+                  value={insuranceProviderName}
+                  onValueChange={setInsuranceProviderName}
+                >
+                  <SelectTrigger id="ci-ins-provider">
+                    <SelectValue placeholder="Select active insurance provider" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activePatientInsurances.map((ins) => (
+                      <SelectItem key={ins.id} value={ins.provider_name}>
+                        {ins.provider_name} ({ins.member_number})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id="ci-ins-provider"
+                  value={insuranceProviderName}
+                  onChange={(e) => setInsuranceProviderName(e.target.value)}
+                  placeholder="Enter insurance provider name"
+                />
+              )}
+            </FormField>
+          ) : null}
+
           {needsApproval ? (
             <div className="flex items-center gap-sm rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-caption text-caption text-status-pending-text">
               <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>
-                Discounts above UGX 50,000 require Admin or Accountant approval.
+                Discounts above {formatUGX(discountApprovalLimit)} require Admin or Accountant approval.
               </span>
             </div>
           ) : null}

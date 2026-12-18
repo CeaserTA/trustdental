@@ -442,6 +442,7 @@ export interface ClinicSettings {
   working_hours: string;
   default_appointment_minutes: number;
   discount_approval_limit: number;
+  invoice_due_days?: number;
   recall_months?: number;
   invoice_footer: string;
   allow_receptionist_override?: boolean;

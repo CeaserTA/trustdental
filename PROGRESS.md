@@ -1,7 +1,15 @@
 # Trust Dental — Build Progress
 
 ## Current Phase
-**Past-Booking & Opening-Hours Enforcement (`fix-past-bookings`) — implemented and verified locally; awaiting approval before merge.**
+**Billing & Kampala Date Hotfixes (`hotfix-billing-dates`) — implemented and verified locally; awaiting approval before merge.**
+
+- Added `App\Support\ClinicTime` (`today()`, `rangeBoundsUtc()`) and `invoice_due_days` clinic setting (default 14, range 0–90, Admin editable).
+- Removed hardcoded due date (`2026-12-22`) and discount limit (`50000`) from `CreateInvoiceModal`; added derived `visit_id` (from selected completed plan items) and `insurance_provider_name` (active `patient_insurances` select or free-text fallback).
+- Switched all four role dashboards (`DashboardController`), `ReportController`, and `PatientDetailResource` from UTC `now()` to `Africa/Kampala` boundaries (Kampala wall time for `appointments.starts_at`, UTC bounds of Kampala day/week/month for `payments.paid_at`, `patients.created_at`, `invoices.issued_at`).
+- Added 409 guards in `TreatmentPlanController` blocking cancellation of billed items and completion of cancelled items (with UI toast error display).
+- Verified 21/21 Laravel PHPUnit tests (181 assertions) and 54/54 frontend Vitest tests + `tsc --noEmit`.
+
+### Past-Booking & Opening-Hours Enforcement (`fix-past-bookings`)
 
 - Enforced past-time (`in_the_past`, with Admin-configurable `booking_past_grace_minutes` defaulting to 15 min) and full-duration clinic opening-hours (`outside_opening_hours`, never overridable) centrally in `DentistAvailabilityService` in `Africa/Kampala` regardless of server UTC timezone.
 - Added `X-Clinic-Now` response header (exposed via CORS) and `frontend/src/lib/clinic-clock.ts` so the frontend tracks authoritative server Kampala time even if the user's device clock is wrong.

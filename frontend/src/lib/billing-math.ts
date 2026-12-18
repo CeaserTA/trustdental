@@ -1,4 +1,5 @@
 import type { InvoiceStatus } from "@/api/types";
+import { getClinicNowMs, getClinicNowParts } from "@/lib/clinic-clock";
 import { can, type Role } from "@/lib/permissions";
 
 export interface LineItemMathInput {
@@ -84,4 +85,38 @@ export function requiresDiscountApproval(
 ): boolean {
   if (discountAmount <= approvalLimit) return false;
   return !can(role, "billing.approve_discount");
+}
+
+/**
+ * Compute default invoice due date (YYYY-MM-DD) as today in Africa/Kampala
+ * plus `dueDays` (0..90), using the server-synced clinic clock.
+ */
+export function defaultInvoiceDueDate(
+  dueDays = 14,
+  nowMs: number = getClinicNowMs()
+): string {
+  const clampedDays = Math.max(0, Math.min(90, Math.round(dueDays)));
+  const todayIso = getClinicNowParts(nowMs).date;
+  const baseUtc = new Date(`${todayIso}T12:00:00Z`);
+  baseUtc.setUTCDate(baseUtc.getUTCDate() + clampedDays);
+  const y = baseUtc.getUTCFullYear();
+  const m = String(baseUtc.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(baseUtc.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Derive visit_id for an invoice from selected completed treatment plan items.
+ * Returns the visit_id only when at least one plan item is selected and EVERY
+ * selected plan item has the same non-null visit_id; otherwise returns null.
+ */
+export function deriveInvoiceVisitId(
+  lines: Array<{ treatment_plan_item_id: number | null; visit_id?: number | null }>
+): number | null {
+  const planLines = lines.filter((l) => l.treatment_plan_item_id !== null);
+  if (planLines.length === 0) return null;
+  const firstVisitId = planLines[0].visit_id ?? null;
+  if (firstVisitId === null) return null;
+  const allMatch = planLines.every((l) => (l.visit_id ?? null) === firstVisitId);
+  return allMatch ? firstVisitId : null;
 }

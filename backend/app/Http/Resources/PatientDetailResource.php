@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\Role;
+use App\Support\ClinicTime;
 use Illuminate\Http\Request;
 
 class PatientDetailResource extends PatientResource
@@ -14,7 +15,7 @@ class PatientDetailResource extends PatientResource
 
         $upcoming = $this->appointments()
             ->with(['patient', 'dentist'])
-            ->where('starts_at', '>=', now()->startOfDay())
+            ->where('starts_at', '>=', ClinicTime::today()['start_kampala']->toDateTimeString())
             ->whereNotIn('status', ['cancelled', 'no_show'])
             ->orderBy('starts_at')
             ->limit(10)

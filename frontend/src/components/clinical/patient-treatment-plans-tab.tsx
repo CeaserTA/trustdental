@@ -126,6 +126,13 @@ export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }:
         description: "Attached to patient's latest visit and flagged as ready for billing.",
       });
     },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not complete procedure",
+        description: getPlainErrorMessage(err),
+      });
+    },
   });
 
   const cancelItemMutation = useMutation({
@@ -133,6 +140,13 @@ export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }:
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clinical", "plans", patientId] });
       toast({ variant: "info", title: "Plan item cancelled" });
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not cancel procedure",
+        description: getPlainErrorMessage(err),
+      });
     },
   });
 
