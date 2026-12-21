@@ -68,18 +68,63 @@ export interface DentalHistory {
   updated_at: string;
 }
 
+export type VisitStatus =
+  | "waiting_for_doctor"
+  | "with_doctor"
+  | "ready_for_billing"
+  | "awaiting_payment"
+  | "awaiting_medicine"
+  | "completed"
+  | "left_without_being_seen"
+  | "cancelled";
+
+export type VisitSource = "appointment" | "walk_in";
+
 export interface VisitSummary {
   id: number;
   patient_id: number;
+  patient_name?: string;
+  patient_number?: string;
   appointment_id: number | null;
   dentist_id: number;
   dentist_name: string;
+  status: VisitStatus;
+  source: VisitSource;
   visited_at: string;
-  chief_complaint: string;
-  diagnosis: string;
-  treatment_notes: string;
+  checked_in_at: string | null;
+  started_at: string | null;
+  sent_to_billing_at: string | null;
+  completed_at: string | null;
+  left_at: string | null;
+  status_reason: string | null;
+  checked_in_by: number | null;
+  waiting_minutes: number | null;
+  chief_complaint: string | null;
+  diagnosis: string | null;
+  treatment_notes: string | null;
   teeth_treated: string | null;
   follow_up_date: string | null;
+}
+
+export interface VisitQueueResponse {
+  data: VisitSummary[];
+  meta: {
+    date: string;
+    clinic_now: string;
+    counts: Partial<Record<VisitStatus, number>>;
+    on_duty_dentists: Array<{
+      id: number;
+      name: string;
+      waiting_count: number;
+      minutes_remaining?: number | null;
+      boundary_at?: string | null;
+      boundary_label?: "shift" | "lunch" | "closing" | null;
+      walk_in_allowed?: boolean;
+      walk_in_blocked_reason?: string | null;
+    }>;
+    walk_in_cutoff_minutes?: number;
+    clinic_status_message?: string | null;
+  };
 }
 
 export interface ServiceItem {
@@ -265,6 +310,7 @@ export interface PatientDetail extends Patient {
   medical_history?: MedicalHistory | null;
   dental_history?: DentalHistory | null;
   recent_visits?: VisitSummary[];
+  active_visit?: VisitSummary | null;
   upcoming_appointments: Appointment[];
   latest_invoice?: {
     id: number;
@@ -294,6 +340,9 @@ export interface Appointment {
   starts_at: string;
   ends_at: string;
   status: AppointmentStatus;
+  is_walk_in?: boolean;
+  visit_id?: number | null;
+  visit_status?: VisitStatus | null;
   reason: string;
   notes: string | null;
   created_by: number;
@@ -447,6 +496,7 @@ export interface ClinicSettings {
   invoice_footer: string;
   allow_receptionist_override?: boolean;
   booking_past_grace_minutes?: number;
+  walk_in_cutoff_minutes?: number;
   lunch_break_enabled?: boolean;
   lunch_break_start?: string;
   lunch_break_end?: string;
@@ -508,6 +558,9 @@ export interface AffectedAppointment {
   starts_at: string;
   ends_at: string;
   status: AppointmentStatus;
+  is_walk_in?: boolean;
+  visit_id?: number | null;
+  visit_status?: VisitStatus | null;
   reason: string;
   conflict_code: string | null;
   conflict_message: string | null;

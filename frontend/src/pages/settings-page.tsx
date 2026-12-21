@@ -393,6 +393,25 @@ export function SettingsPage() {
                     }
                   />
                 </FormField>
+                <FormField
+                  label="Walk-in cutoff before boundary (minutes)"
+                  htmlFor="st-walk-in-cutoff"
+                  hint="Stop accepting walk-ins when fewer than this many minutes remain before shift end, lunch, or closing (0–60, default 0)."
+                >
+                  <Input
+                    id="st-walk-in-cutoff"
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={draft.walk_in_cutoff_minutes ?? 0}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        walk_in_cutoff_minutes: Math.max(0, Math.min(60, Number(e.target.value) || 0)),
+                      })
+                    }
+                  />
+                </FormField>
                 <FormField label="Invoice footer text" htmlFor="st-footer" className="md:col-span-2">
                   <Textarea
                     id="st-footer"

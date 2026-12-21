@@ -1,20 +1,20 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
   CalendarClock,
   Check,
-  CheckCircle2,
+  ExternalLink,
   Play,
   UserCheck,
   UserX,
 } from "lucide-react";
-import { appointmentsApi, type Appointment, type AppointmentStatus } from "@/api";
+import { appointmentsApi, clinicalApi, type Appointment, type AppointmentStatus } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { APPOINTMENT_STATUS_LABELS } from "@/lib/appointment-utils";
-import { formatDate, formatTime } from "@/lib/formatters";
+import { formatDate, formatTime, getClinicTodayIso } from "@/lib/formatters";
 import { can } from "@/lib/permissions";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,7 @@ export function AppointmentDetailModal({
   onReschedule,
 }: AppointmentDetailModalProps) {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [confirmCancelOpen, setConfirmCancelOpen] = React.useState(false);
@@ -69,7 +70,45 @@ export function AppointmentDetailModal({
     },
   });
 
+  const checkInMutation = useMutation({
+    mutationFn: (id: number) => appointmentsApi.checkIn(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      queryClient.invalidateQueries({ queryKey: ["patients"] });
+      toast({ variant: "success", title: "Patient checked in" });
+      onClose();
+    },
+    onError: (err) => {
+      toast({ variant: "error", title: "Could not check in", description: getPlainErrorMessage(err) });
+    },
+  });
+
+  const startVisitMutation = useMutation({
+    mutationFn: (visitId: number) => clinicalApi.startVisit(visitId),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
+      onClose();
+      navigate(`/patients/${res.data.patient_id}/visits/${res.data.id}`);
+    },
+    onError: (err) => {
+      toast({ variant: "error", title: "Could not start visit", description: getPlainErrorMessage(err) });
+    },
+  });
+
   if (!appointment) return null;
+
+  const canCheckInRole = user?.role === "admin" || user?.role === "receptionist";
+  const isToday = appointment.starts_at.slice(0, 10) === getClinicTodayIso();
+  const canStartVisit =
+    Boolean(appointment.visit_id) &&
+    appointment.visit_status === "waiting_for_doctor" &&
+    (user?.role === "admin" || (user?.role === "dentist" && appointment.dentist_id === user.id));
+  const canOpenVisit =
+    Boolean(appointment.visit_id) &&
+    appointment.visit_status === "with_doctor" &&
+    (user?.role === "admin" || (user?.role === "dentist" && appointment.dentist_id === user.id));
 
   const canModify =
     can(user?.role, "appointments.edit_all") ||
@@ -149,69 +188,64 @@ export function AppointmentDetailModal({
                     </Button>
                   ) : null}
 
-                  {appointment.status === "scheduled" || appointment.status === "confirmed" ? (
+                  {canCheckInRole && isToday && (appointment.status === "scheduled" || appointment.status === "confirmed") ? (
                     <Button
                       variant="primary"
                       size="sm"
-                      disabled={statusMutation.isPending}
-                      onClick={() =>
-                        statusMutation.mutate({ id: appointment.id, status: "checked_in" })
-                      }
+                      disabled={checkInMutation.isPending}
+                      onClick={() => checkInMutation.mutate(appointment.id)}
                     >
                       <UserCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                       <span>Check in</span>
                     </Button>
                   ) : null}
 
-                  {appointment.status === "checked_in" ? (
+                  {canStartVisit && appointment.visit_id ? (
                     <Button
                       variant="primary"
                       size="sm"
-                      disabled={statusMutation.isPending}
-                      onClick={() =>
-                        statusMutation.mutate({ id: appointment.id, status: "in_progress" })
-                      }
+                      disabled={startVisitMutation.isPending}
+                      onClick={() => startVisitMutation.mutate(appointment.visit_id!)}
                     >
                       <Play className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                       <span>Start visit</span>
                     </Button>
                   ) : null}
 
-                  {appointment.status === "checked_in" || appointment.status === "in_progress" ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={statusMutation.isPending}
-                      onClick={() =>
-                        statusMutation.mutate({ id: appointment.id, status: "completed" })
-                      }
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-status-paid-text" strokeWidth={1.75} aria-hidden="true" />
-                      <span>Complete</span>
+                  {canOpenVisit && appointment.visit_id ? (
+                    <Button variant="primary" size="sm" asChild>
+                      <Link to={`/patients/${appointment.patient_id}/visits/${appointment.visit_id}`} onClick={onClose}>
+                        <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Open visit</span>
+                      </Link>
                     </Button>
                   ) : null}
 
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={statusMutation.isPending}
-                    onClick={() =>
-                      statusMutation.mutate({ id: appointment.id, status: "no_show" })
-                    }
-                  >
-                    <UserX className="h-3.5 w-3.5 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
-                    <span>No-show</span>
-                  </Button>
+                  {appointment.status === "scheduled" || appointment.status === "confirmed" ? (
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={statusMutation.isPending}
+                        onClick={() =>
+                          statusMutation.mutate({ id: appointment.id, status: "no_show" })
+                        }
+                      >
+                        <UserX className="h-3.5 w-3.5 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
+                        <span>No-show</span>
+                      </Button>
 
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={statusMutation.isPending}
-                    onClick={() => setConfirmCancelOpen(true)}
-                  >
-                    <Ban className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Cancel</span>
-                  </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={statusMutation.isPending}
+                        onClick={() => setConfirmCancelOpen(true)}
+                      >
+                        <Ban className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Cancel</span>
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
               </div>
             ) : null}

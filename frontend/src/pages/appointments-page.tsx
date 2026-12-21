@@ -6,12 +6,10 @@ import {
   Calendar as CalendarIcon,
   CalendarClock,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   List,
-  Play,
   Plus,
 } from "lucide-react";
 import { appointmentsApi, schedulesApi, settingsApi, type Appointment, type AppointmentStatus } from "@/api";
@@ -23,13 +21,12 @@ import {
   parseAppointmentDate,
   toIsoDate,
 } from "@/lib/appointment-utils";
-import { formatDate, formatTime, formatClinicDayLabel, getClinicTodayIso } from "@/lib/formatters";
+import { formatDate, formatTime, getClinicTodayIso } from "@/lib/formatters";
 import { isCalendarHourPast } from "@/lib/clinic-clock";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { SearchInput } from "@/components/ui/search-input";
 import {
   Select,
@@ -46,6 +43,7 @@ import {
 } from "@/components/appointments/appointment-detail-modal";
 import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
 import { SchedulesTab } from "@/components/appointments/schedules-tab";
+import { VisitQueueTab } from "@/components/appointments/visit-queue-tab";
 
 type ViewMode = "week" | "day" | "list" | "queue" | "schedules";
 
@@ -275,21 +273,21 @@ export function AppointmentsPage() {
 
   const overlayDentists = overlayQuery.data?.data ?? [];
 
-  const quickStatusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: AppointmentStatus }) =>
-      appointmentsApi.updateStatus(id, status),
+  const checkInMutation = useMutation({
+    mutationFn: (id: number) => appointmentsApi.checkIn(id),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
       toast({
         variant: "success",
-        title: `${res.data.patient_name} — ${APPOINTMENT_STATUS_LABELS[res.data.status]}`,
-        description: `${formatTime(res.data.starts_at)} · ${res.data.dentist_name}`,
+        title: `${res.data.patient_name ?? "Patient"} checked in`,
+        description: `${res.data.dentist_name} · Added to waiting queue`,
       });
     },
     onError: (err) => {
       toast({
         variant: "error",
-        title: "Could not update status",
+        title: "Could not check in",
         description: getPlainErrorMessage(err),
       });
     },
@@ -380,17 +378,18 @@ export function AppointmentsPage() {
       render: (row) => {
         const canEdit = canModifyAppt(row);
         const canCheckIn =
-          canEdit && (row.status === "scheduled" || row.status === "confirmed");
+          canEdit &&
+          row.starts_at.slice(0, 10) === CLINIC_TODAY &&
+          (user?.role === "admin" || user?.role === "receptionist") &&
+          (row.status === "scheduled" || row.status === "confirmed");
         return (
           <div className="inline-flex items-center justify-end gap-xs">
             {canCheckIn ? (
               <Button
                 variant="primary"
                 size="sm"
-                disabled={quickStatusMutation.isPending}
-                onClick={() =>
-                  quickStatusMutation.mutate({ id: row.id, status: "checked_in" })
-                }
+                disabled={checkInMutation.isPending}
+                onClick={() => checkInMutation.mutate(row.id)}
               >
                 <Check className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 <span>Check in</span>
@@ -408,12 +407,6 @@ export function AppointmentsPage() {
       },
     },
   ];
-
-  // Queue items: exclude cancelled/no_show for today's active queue
-  const queueItems = React.useMemo(
-    () => appointments.filter((a) => a.status !== "cancelled" && a.status !== "no_show"),
-    [appointments]
-  );
 
   return (
     <div className="flex flex-col gap-lg">
@@ -957,123 +950,8 @@ export function AppointmentsPage() {
         />
       ) : null}
 
-      {/* DENTIST'S TODAY'S QUEUE VIEW */}
-      {view === "queue" ? (
-        <section className="flex flex-col gap-md">
-          <div className="flex items-center justify-between">
-            <h2 className="font-title text-section-title text-text-primary">
-              Today&apos;s patient queue
-            </h2>
-            <span className="font-body text-body-md text-text-secondary">
-              {formatClinicDayLabel(CLINIC_TODAY)} · {queueItems.length} patient{queueItems.length === 1 ? "" : "s"}
-            </span>
-          </div>
-
-          {queueItems.length === 0 ? (
-            <EmptyState
-              title="No patients in today's queue"
-              description="There are no active appointments scheduled for today under the selected dentist."
-            />
-          ) : (
-            <div className="flex flex-col gap-sm">
-              {queueItems.map((appt, idx) => {
-                const canEdit = canModifyAppt(appt);
-                return (
-                  <article
-                    key={appt.id}
-                    className="flex flex-col justify-between gap-md rounded border border-border bg-surface p-lg sm:flex-row sm:items-center"
-                  >
-                    <div className="flex items-start gap-lg min-w-0">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-border bg-surface-subtle font-body text-body-semibold tabular-nums text-text-primary">
-                        #{idx + 1}
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-xs">
-                        <div className="flex flex-wrap items-center gap-sm">
-                          <span className="font-body text-body-semibold tabular-nums text-text-primary">
-                            {formatTime(appt.starts_at)}
-                          </span>
-                          <Link
-                            to={`/patients/${appt.patient_id}`}
-                            className="font-body text-body-semibold text-primary hover:underline"
-                          >
-                            {appt.patient_name}
-                          </Link>
-                          <span className="font-caption text-caption tabular-nums text-text-secondary">
-                            {appt.patient_number}
-                          </span>
-                          <Badge variant={appointmentStatusVariant(appt.status)}>
-                            {APPOINTMENT_STATUS_LABELS[appt.status]}
-                          </Badge>
-                        </div>
-                        <p className="font-body text-body-md text-text-primary">{appt.reason}</p>
-                        <p className="font-caption text-caption text-text-secondary">
-                          {appt.dentist_name}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-xs shrink-0">
-                      {canEdit && (appt.status === "scheduled" || appt.status === "confirmed") ? (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={quickStatusMutation.isPending}
-                          onClick={() =>
-                            quickStatusMutation.mutate({ id: appt.id, status: "checked_in" })
-                          }
-                        >
-                          <Check className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Check in</span>
-                        </Button>
-                      ) : null}
-
-                      {canEdit && appt.status === "checked_in" ? (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={quickStatusMutation.isPending}
-                          onClick={() =>
-                            quickStatusMutation.mutate({ id: appt.id, status: "in_progress" })
-                          }
-                        >
-                          <Play className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Start visit</span>
-                        </Button>
-                      ) : null}
-
-                      {canEdit && appt.status === "in_progress" ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={quickStatusMutation.isPending}
-                          onClick={() =>
-                            quickStatusMutation.mutate({ id: appt.id, status: "completed" })
-                          }
-                        >
-                          <CheckCircle2
-                            className="h-3.5 w-3.5 text-status-paid-text"
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                          <span>Complete</span>
-                        </Button>
-                      ) : null}
-
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setSelectedAppointment(appt)}
-                      >
-                        Details
-                      </Button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      ) : null}
+      {/* LIVE VISIT QUEUE VIEW */}
+      {view === "queue" ? <VisitQueueTab /> : null}
 
       {/* SCHEDULES TAB */}
       {view === "schedules" && canViewSchedules ? (

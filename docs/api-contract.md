@@ -425,3 +425,33 @@ All schedule times are evaluated in the clinic timezone (`Africa/Kampala`, UTC+0
   - `appointment_outcomes`: Follows `range` (`this_month`/`last_month`/`3m` → Monday-starting weekly points; `12m` → monthly points; zero-filled). Counts `completed`, `cancelled`, `no_show` by `starts_at` (excludes `scheduled`, `confirmed`, `checked_in`, `in_progress`). Returns `series`, `totals`, and `no_show_rate` (1 decimal, `null` when denominator is 0).
   - `revenue_by_service`: Follows `range`. Top 6 services by billed amount (`invoice_items.line_total` less proportional invoice discount for non-void, non-draft invoices by `issued_at`), integer UGX.
   - `insurance_mix`: Current patients snapshot reusing `PatientSummaryService::insuranceMix(4)` (`total_patients`, `insured_count`, `self_pay_count`, `insured_pct`, `insurers` [top 4 + Other + Self-pay]).
+
+---
+
+## Visit Spine & Walk-In Queue (`feat-visit-spine`)
+
+Visit statuses: `waiting_for_doctor`, `with_doctor`, `ready_for_billing`, `awaiting_payment`, `awaiting_medicine`, `completed`, `left_without_being_seen`, `cancelled`.
+
+`VisitStateMachine` enforces all allowed transitions and syncs linked appointment statuses (`checked_in`, `in_progress`, `completed`, `cancelled`, or restored to `scheduled`/`confirmed`). Direct `PATCH /appointments/:id/status` rejects `checked_in`, `in_progress`, and `completed` with `409 Conflict`.
+
+### Changed Endpoints
+- `PATCH /appointments/:id/status` — only allows `scheduled`, `confirmed`, `cancelled`, `no_show` (`409` for visit-owned statuses or when current status is `completed`).
+- `POST /patients/:id/visits` — returns `409` for Dentist/Receptionist (`"Visits start from check-in."`) and `403` for Accountant. Admin-only historical backfill requires `reason` (min 3 chars).
+- `PUT /visits/:id` — clinical fields editable only while `status === 'with_doctor'` (assigned Dentist or Admin). Outside `with_doctor`, returns `409` for Dentist and `403` for Receptionist; Admin may edit with required `edit_reason` (audited as `visit_clinical_admin_edit`).
+- `GET /settings` & `PUT /settings` — adds `walk_in_cutoff_minutes` (integer `0–60`, default `0`, Admin editable).
+- `GET /schedules/on-duty-today` & dashboards `dentists_on_duty_today` — `status === 'on_duty_now'` uses the shared point-in-time `DentistAvailabilityService::checkOnDutyAt()` rule (inside clinic opening hours & shift, outside lunch & time off; half-open `[start, end)`).
+
+### New Endpoints
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `POST` | `/appointments/:id/check-in` | Admin, Receptionist | Checks in a `scheduled`/`confirmed` appointment for today (`Africa/Kampala`). Creates one `waiting_for_doctor` visit (`201`), idempotent (`200`) for active visits, `409` if visit is `left_without_being_seen` or appointment is cancelled/no-show, `422` if not today. |
+| `GET` | `/visits/queue` | Admin, Receptionist, Dentist (`403` Accountant) | Query: `date` (`today` or `YYYY-MM-DD`), `status`. Dentist receives own `waiting_for_doctor` (ordered by `checked_in_at ASC`) then `with_doctor`. Admin/Receptionist receive all day visits, `meta.counts`, `meta.walk_in_cutoff_minutes`, `meta.clinic_status_message`, and `meta.on_duty_dentists[]` (`id`, `name`, `waiting_count`, `minutes_remaining`, `boundary_at`, `boundary_label`, `walk_in_allowed`, `walk_in_blocked_reason`). |
+| `POST` | `/visits/walk-in` | Admin, Receptionist | Body: `patient_id`, `dentist_id`, `reason?`, `override_shift?`, `override_reason?`. Point-in-time on-duty check (overlaps allowed; lunch/after closing/off-shift/time off blocked with `422`). Rejects with `422` (`code: 'walk_in_cutoff'`) when remaining minutes `< walk_in_cutoff_minutes`. Appointment `starts_at = now` (Kampala wall time), `ends_at = min(now + default_appointment_minutes, shift_end, lunch_start if later today, clinic_close)`. |
+| `POST` | `/visits/:id/start` | Assigned Dentist, Admin | Transitions `waiting_for_doctor` → `with_doctor` (`started_at` set, linked appointment → `in_progress`). |
+| `POST` | `/visits/:id/send-to-billing` | Assigned Dentist, Admin | Transitions `with_doctor` → `ready_for_billing` (`sent_to_billing_at` set, linked appointment → `completed`, notes locked). |
+| `POST` | `/visits/:id/leave` | Admin, Receptionist | Body: `reason` (required, min 2 chars). Transitions `waiting_for_doctor` → `left_without_being_seen` (`left_at` set, linked appointment → `cancelled` with note). |
+| `POST` | `/visits/:id/undo-check-in` | Admin, Receptionist | Body: `reason` (required, min 2 chars). Transitions `waiting_for_doctor` → `cancelled` (restores linked appointment to `previous_appointment_status`). |
+| `POST` | `/visits/:id/reassign` | Admin, Receptionist | Body: `dentist_id`. Only while `waiting_for_doctor` (`409` otherwise). Validates target dentist with point-in-time `checkOnDutyAt()` (`422` if off duty). Audited as `visit_reassigned`. |
+
+### End-of-Day Command
+- `php artisan clinic:close-unseen-visits [--force]` (scheduled every 15 min in `Africa/Kampala`): closes `waiting_for_doctor` visits 30 minutes after clinic closing time as `left_without_being_seen` (`reason = "Not seen by closing time"`). Never closes `with_doctor` visits; logs an Admin warning instead.

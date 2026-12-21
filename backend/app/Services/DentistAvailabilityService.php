@@ -63,6 +63,29 @@ class DentistAvailabilityService
         return max(0, min(60, (int) (Setting::getAllAsClinicArray()['booking_past_grace_minutes'] ?? 15)));
     }
 
+    public function walkInCutoffMinutes(): int
+    {
+        return max(0, min(60, (int) (Setting::getAllAsClinicArray()['walk_in_cutoff_minutes'] ?? 0)));
+    }
+
+    public function walkInCutoffMessage(int $cutoff, string $boundaryLabel, CarbonImmutable $boundaryAt, int $minutesRemaining): string
+    {
+        $label = match ($boundaryLabel) {
+            'lunch' => 'lunch break',
+            'shift' => "the dentist's shift ends",
+            default => 'clinic closing time',
+        };
+        $remainingText = $minutesRemaining === 1 ? '1 minute remains' : "{$minutesRemaining} minutes remain";
+
+        return sprintf(
+            'Walk-ins stop %d minutes before %s (%s). Only %s.',
+            $cutoff,
+            $label,
+            $boundaryAt->format('H:i'),
+            $remainingText
+        );
+    }
+
     public function isCodeOverridable(?string $code): bool
     {
         return in_array($code, ['in_the_past', 'outside_shift', 'on_time_off', 'during_lunch_break'], true);
@@ -462,6 +485,188 @@ class DentistAvailabilityService
     }
 
     /**
+     * Point-in-time check: is dentist D on duty at a single instant (half-open intervals [start, end))?
+     * Must be inside clinic opening hours and a dentist shift, and outside lunch and time off.
+     * Also returns the earliest upcoming boundary (closing, lunch start, or current shift end)
+     * and the capped walk-in end time.
+     *
+     * @return array{
+     *   on_duty: bool,
+     *   code: 'outside_opening_hours'|'on_time_off'|'during_lunch_break'|'outside_shift'|null,
+     *   message: string|null,
+     *   shifts: array<int, array{start: string, end: string}>,
+     *   current_shift: array{start: string, end: string, start_at: CarbonImmutable, end_at: CarbonImmutable}|null,
+     *   boundary_at: CarbonImmutable|null,
+     *   boundary_label: 'shift'|'lunch'|'closing'|null,
+     *   minutes_remaining: int|null,
+     *   capped_end_at: CarbonImmutable|null,
+     *   walk_in_allowed: bool,
+     *   walk_in_blocked_reason: string|null,
+     *   time_off: DentistTimeOff|null
+     * }
+     */
+    public function checkOnDutyAt(User $dentist, CarbonImmutable $instant): array
+    {
+        $t = $instant->setTimezone(self::ZONE);
+        $date = $t->toDateString();
+        $dayName = self::DAY_NAMES[$t->dayOfWeek];
+        $shifts = $this->shiftsForDentistOnDate($dentist, $date);
+        $shiftSummary = array_map(fn ($s) => ['start' => $s['start'], 'end' => $s['end']], $shifts);
+
+        $emptyResult = [
+            'on_duty' => false,
+            'shifts' => $shiftSummary,
+            'current_shift' => null,
+            'boundary_at' => null,
+            'boundary_label' => null,
+            'minutes_remaining' => null,
+            'capped_end_at' => null,
+            'walk_in_allowed' => false,
+            'walk_in_blocked_reason' => null,
+            'time_off' => null,
+        ];
+
+        // 1. Clinic opening hours (half-open [open_at, close_at); never overridable)
+        $clinicHours = $this->clinicHoursForDate($date);
+        if (! $clinicHours) {
+            return [
+                ...$emptyResult,
+                'code' => 'outside_opening_hours',
+                'message' => sprintf('The clinic is closed on %s (%s).', $dayName, $t->format('j M Y')),
+            ];
+        }
+
+        if ($t->lt($clinicHours['open_at']) || $t->gte($clinicHours['close_at'])) {
+            return [
+                ...$emptyResult,
+                'code' => 'outside_opening_hours',
+                'message' => sprintf(
+                    'The clinic is open %s to %s on %s. It is currently %s.',
+                    $clinicHours['opens'],
+                    $clinicHours['closes'],
+                    $dayName,
+                    $t->format('H:i')
+                ),
+            ];
+        }
+
+        // 2. Time off overrides shifts and takes priority over lunch break in duty status
+        $timeOff = $this->timeOffForInterval($dentist->id, $t, $t->addSecond())
+            ->first(function (DentistTimeOff $off) use ($t) {
+                $s = self::fromDbWallTime($off->starts_at);
+                $e = self::fromDbWallTime($off->ends_at);
+                return $s->lte($t) && $e->gt($t);
+            });
+        if ($timeOff) {
+            $offStart = self::fromDbWallTime($timeOff->starts_at);
+            $offEnd = self::fromDbWallTime($timeOff->ends_at);
+            $typeLabel = match ($timeOff->type) {
+                'sick' => 'sick leave',
+                'leave' => 'leave',
+                default => 'time off',
+            };
+            $rangeText = $offStart->toDateString() === $offEnd->toDateString()
+                ? sprintf('on %s from %s to %s', $offStart->format('D, j M Y'), $offStart->format('H:i'), $offEnd->format('H:i'))
+                : sprintf('from %s to %s', $offStart->format('j M Y H:i'), $offEnd->format('j M Y H:i'));
+
+            return [
+                ...$emptyResult,
+                'code' => 'on_time_off',
+                'message' => sprintf('%s is on %s %s.', $dentist->name, $typeLabel, $rangeText),
+                'time_off' => $timeOff,
+            ];
+        }
+
+        // 3. Clinic lunch break (half-open [start_at, end_at))
+        $lunch = $this->lunchBreakForDate($date);
+        if ($lunch && $t->gte($lunch['start_at']) && $t->lt($lunch['end_at'])) {
+            return [
+                ...$emptyResult,
+                'code' => 'during_lunch_break',
+                'message' => sprintf(
+                    'The clinic is closed for lunch from %s to %s. Please try again after %s.',
+                    $lunch['start'],
+                    $lunch['end'],
+                    $lunch['end']
+                ),
+            ];
+        }
+
+        // 4. Dentist shift coverage (half-open [shift.start_at, shift.end_at))
+        if (empty($shifts)) {
+            return [
+                ...$emptyResult,
+                'code' => 'outside_shift',
+                'message' => sprintf('%s is not scheduled to work on %s.', $dentist->name, $dayName),
+                'shifts' => [],
+            ];
+        }
+
+        $currentShift = null;
+        foreach ($shifts as $shift) {
+            if ($shift['start_at']->lte($t) && $shift['end_at']->gt($t)) {
+                $currentShift = $shift;
+                break;
+            }
+        }
+
+        if ($currentShift === null) {
+            $ranges = array_map(fn ($s) => "{$s['start']} to {$s['end']}", $shifts);
+            $shiftPhrase = count($ranges) === 1
+                ? "Their shift on {$dayName} is {$ranges[0]}."
+                : "Their shifts on {$dayName} are " . implode(' and ', $ranges) . '.';
+
+            return [
+                ...$emptyResult,
+                'code' => 'outside_shift',
+                'message' => sprintf('%s is not on shift right now. %s', $dentist->name, $shiftPhrase),
+            ];
+        }
+
+        // 5. Earliest upcoming boundary: closing, lunch (if later today), or current shift end
+        $candidates = [
+            ['label' => 'closing', 'at' => $clinicHours['close_at']],
+        ];
+        if ($lunch && $lunch['start_at']->gt($t)) {
+            $candidates[] = ['label' => 'lunch', 'at' => $lunch['start_at']];
+        }
+        $candidates[] = ['label' => 'shift', 'at' => $currentShift['end_at']];
+
+        $boundary = $candidates[0];
+        foreach (array_slice($candidates, 1) as $candidate) {
+            if ($candidate['at']->lt($boundary['at'])) {
+                $boundary = $candidate;
+            }
+        }
+
+        $settings = Setting::getAllAsClinicArray();
+        $defaultMinutes = max(15, (int) ($settings['default_appointment_minutes'] ?? 30));
+        $cutoffMinutes = max(0, min(60, (int) ($settings['walk_in_cutoff_minutes'] ?? 0)));
+        $minutesRemaining = max(0, (int) $t->diffInMinutes($boundary['at']));
+        $defaultEnd = $t->addMinutes($defaultMinutes);
+        $cappedEnd = $defaultEnd->lt($boundary['at']) ? $defaultEnd : $boundary['at'];
+        $walkInAllowed = $minutesRemaining >= $cutoffMinutes;
+        $walkInBlockedReason = $walkInAllowed
+            ? null
+            : $this->walkInCutoffMessage($cutoffMinutes, $boundary['label'], $boundary['at'], $minutesRemaining);
+
+        return [
+            'on_duty' => true,
+            'code' => null,
+            'message' => null,
+            'shifts' => $shiftSummary,
+            'current_shift' => $currentShift,
+            'boundary_at' => $boundary['at'],
+            'boundary_label' => $boundary['label'],
+            'minutes_remaining' => $minutesRemaining,
+            'capped_end_at' => $cappedEnd,
+            'walk_in_allowed' => $walkInAllowed,
+            'walk_in_blocked_reason' => $walkInBlockedReason,
+            'time_off' => null,
+        ];
+    }
+
+    /**
      * List active dentists who are on duty (within a shift, not on time off, clinic open)
      * during [startsAt, endsAt]. Optionally checks appointment overlap.
      *
@@ -721,29 +926,40 @@ class DentistAvailabilityService
      */
     public function dentistsOnDutyToday(?CarbonImmutable $now = null): array
     {
-        $now = ($now ?? CarbonImmutable::now(self::ZONE))->setTimezone(self::ZONE);
+        $now = ($now ?? CarbonImmutable::now(self::ZONE))->setTimezone(self::ZONE)->seconds(0);
         $today = $now->toDateString();
         $dayStart = $now->startOfDay();
         $dayEnd = $now->endOfDay();
 
         $clinicHours = $this->clinicHoursForDate($today);
-        $lunch = $this->lunchBreakForDate($today);
-        $inLunchNow = $lunch !== null && $now->gte($lunch['start_at']) && $now->lt($lunch['end_at']);
         $dentists = User::query()
             ->where('role', Role::Dentist->value)
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        return $dentists->map(function (User $dentist) use ($now, $today, $dayStart, $dayEnd, $clinicHours, $inLunchNow) {
+        return $dentists->map(function (User $dentist) use ($now, $today, $dayStart, $dayEnd, $clinicHours) {
             $shifts = $clinicHours ? $this->shiftsForDentistOnDate($dentist, $today) : [];
             $shiftPairs = array_map(fn ($s) => ['start' => $s['start'], 'end' => $s['end']], $shifts);
             $shiftsLabel = empty($shiftPairs)
                 ? 'Off'
                 : implode(', ', array_map(fn ($s) => "{$s['start']}–{$s['end']}", $shiftPairs));
 
+            $duty = $this->checkOnDutyAt($dentist, $now);
+            if ($duty['on_duty']) {
+                return [
+                    'dentist_id' => $dentist->id,
+                    'dentist_name' => $dentist->name,
+                    'schedule_mode' => $dentist->schedule_mode ?? 'weekly',
+                    'shifts' => $shiftPairs,
+                    'shifts_label' => $shiftsLabel,
+                    'status' => 'on_duty_now',
+                    'time_off_note' => null,
+                ];
+            }
+
             $timeOffs = $this->timeOffForInterval($dentist->id, $dayStart, $dayEnd);
-            $activeTimeOffNow = $timeOffs->first(function (DentistTimeOff $off) use ($now) {
+            $activeTimeOffNow = $duty['time_off'] ?? $timeOffs->first(function (DentistTimeOff $off) use ($now) {
                 $s = self::fromDbWallTime($off->starts_at);
                 $e = self::fromDbWallTime($off->ends_at);
                 return $s->lte($now) && $e->gt($now);
@@ -771,35 +987,35 @@ class DentistAvailabilityService
                 ];
             }
 
-            if (empty($shifts)) {
-                return [
-                    'dentist_id' => $dentist->id,
-                    'dentist_name' => $dentist->name,
-                    'schedule_mode' => $dentist->schedule_mode ?? 'weekly',
-                    'shifts' => [],
-                    'shifts_label' => 'Off',
-                    'status' => 'off',
-                    'time_off_note' => null,
-                ];
-            }
-
-            $onDutyNow = collect($shifts)->contains(
-                fn ($shift) => $shift['start_at']->lte($now) && $shift['end_at']->gt($now)
-            );
-            if ($onDutyNow) {
+            if (empty($shifts) || ! $clinicHours) {
                 return [
                     'dentist_id' => $dentist->id,
                     'dentist_name' => $dentist->name,
                     'schedule_mode' => $dentist->schedule_mode ?? 'weekly',
                     'shifts' => $shiftPairs,
                     'shifts_label' => $shiftsLabel,
-                    'status' => $inLunchNow ? 'lunch_break' : 'on_duty_now',
+                    'status' => 'off',
                     'time_off_note' => null,
                 ];
             }
 
-            $laterToday = collect($shifts)->contains(
-                fn ($shift) => $shift['start_at']->gt($now)
+            $inShiftNow = collect($shifts)->contains(
+                fn ($shift) => $shift['start_at']->lte($now) && $shift['end_at']->gt($now)
+            );
+            if ($duty['code'] === 'during_lunch_break' && $inShiftNow) {
+                return [
+                    'dentist_id' => $dentist->id,
+                    'dentist_name' => $dentist->name,
+                    'schedule_mode' => $dentist->schedule_mode ?? 'weekly',
+                    'shifts' => $shiftPairs,
+                    'shifts_label' => $shiftsLabel,
+                    'status' => 'lunch_break',
+                    'time_off_note' => null,
+                ];
+            }
+
+            $laterToday = $now->lt($clinicHours['close_at']) && collect($shifts)->contains(
+                fn ($shift) => $shift['start_at']->gt($now) && $shift['start_at']->lt($clinicHours['close_at'])
             );
 
             return [

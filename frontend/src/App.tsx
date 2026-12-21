@@ -128,6 +128,14 @@ export function App() {
                   }
                 />
                 <Route
+                  path="/patients/:id/visits/:visitId"
+                  element={
+                    <RequirePermission action="clinical.records.view">
+                      <RecordVisitPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
                   path="/appointments"
                   element={
                     <RequirePermission action="appointments.view">

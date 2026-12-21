@@ -22,7 +22,6 @@ import {
   reportsApi,
   schedulesApi,
   usersApi,
-  type AppointmentStatus,
   type DentistDutyStatus,
 } from "@/api";
 import { useAuth } from "@/context/auth-context";
@@ -125,14 +124,14 @@ export function DashboardPage() {
   });
 
   const checkInMutation = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: AppointmentStatus }) =>
-      appointmentsApi.updateStatus(id, status),
+    mutationFn: (id: number) => appointmentsApi.checkIn(id),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["visits"] });
       toast({
         variant: "success",
-        title: `${res.data.patient_name} checked in`,
-        description: `${formatTime(res.data.starts_at)} · ${res.data.dentist_name}`,
+        title: `${res.data.patient_name ?? "Patient"} checked in`,
+        description: `${res.data.dentist_name} · Added to waiting queue`,
       });
     },
   });
@@ -546,9 +545,7 @@ export function DashboardPage() {
                                 size="sm"
                                 className="whitespace-nowrap"
                                 disabled={checkInMutation.isPending}
-                                onClick={() =>
-                                  checkInMutation.mutate({ id: appt.id, status: "checked_in" })
-                                }
+                                onClick={() => checkInMutation.mutate(appt.id)}
                               >
                                 <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                 <span>Check in</span>

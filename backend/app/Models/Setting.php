@@ -26,6 +26,7 @@ class Setting extends Model
             'invoice_footer' => $rows['invoice_footer'] ?? 'Thank you for trusting Trust Dental Clinic. Payment due within 14 days.',
             'allow_receptionist_override' => filter_var($rows['allow_receptionist_override'] ?? '0', FILTER_VALIDATE_BOOLEAN),
             'booking_past_grace_minutes' => max(0, min(60, (int) ($rows['booking_past_grace_minutes'] ?? 15))),
+            'walk_in_cutoff_minutes' => max(0, min(60, (int) ($rows['walk_in_cutoff_minutes'] ?? 0))),
             'lunch_break_enabled' => filter_var($rows['lunch_break_enabled'] ?? '1', FILTER_VALIDATE_BOOLEAN),
             'lunch_break_start' => $rows['lunch_break_start'] ?? '13:00',
             'lunch_break_end' => $rows['lunch_break_end'] ?? '14:00',

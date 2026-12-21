@@ -4,6 +4,7 @@ import type {
   AppointmentStatus,
   PaginatedResponse,
   SingleResponse,
+  VisitSummary,
 } from "@/api/types";
 
 export interface AppointmentListParams {
@@ -74,6 +75,12 @@ export const appointmentsApi = {
       method: "PATCH",
       module: "appointments",
       body: { status, notes },
+    });
+  },
+  checkIn(appointmentId: number) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/appointments/${appointmentId}/check-in`, {
+      method: "POST",
+      module: "appointments",
     });
   },
 };

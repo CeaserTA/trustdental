@@ -159,10 +159,15 @@ class PatientsAndAppointmentsTest extends TestCase
             'status' => 'checked_in',
         ])->assertForbidden();
 
-        // Dentist1 CAN update their own appointment status
+        // Dentist1 cannot set in_progress directly any more: use the visit actions
         $this->actingAs($dentist1)->patchJson("/api/v1/appointments/{$apptId}/status", [
             'status' => 'in_progress',
-        ])->assertOk()->assertJsonPath('data.status', 'in_progress');
+        ])->assertStatus(409);
+
+        // Dentist1 CAN update their own appointment status (confirm)
+        $this->actingAs($dentist1)->patchJson("/api/v1/appointments/{$apptId}/status", [
+            'status' => 'confirmed',
+        ])->assertOk()->assertJsonPath('data.status', 'confirmed');
 
         // Cancelled appointment no longer blocks the slot
         $this->actingAs($receptionist)->patchJson("/api/v1/appointments/{$apptId}/status", [

@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  Stethoscope,
   Trash2,
 } from "lucide-react";
 import { appointmentsApi, patientsApi, type Appointment, type EmergencyContact } from "@/api";
@@ -225,11 +226,11 @@ export function PatientDetailPage() {
                   </Link>
                 </Button>
               ) : null}
-              {canCreateVisit ? (
+              {canCreateVisit && patient.active_visit ? (
                 <Button variant="primary" asChild>
-                  <Link to={`/patients/${patient.id}/visits/new`}>
-                    <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>New visit</span>
+                  <Link to={`/patients/${patient.id}/visits/${patient.active_visit.id}`}>
+                    <Stethoscope className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Open current visit</span>
                   </Link>
                 </Button>
               ) : null}

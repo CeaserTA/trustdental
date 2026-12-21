@@ -7,6 +7,7 @@ import type {
   TreatmentPlan,
   TreatmentPlanItem,
   TreatmentPlanStatus,
+  VisitSummary,
 } from "@/api/types";
 import { findDentistConflict, findNextFreeSlot } from "@/lib/appointment-utils";
 import {
@@ -1253,17 +1254,27 @@ export const handlers = [
     }
 
     const body = (await request.json()) as { status?: AppointmentStatus; notes?: string };
+    const visitOwned: AppointmentStatus[] = ["checked_in", "in_progress", "completed"];
+    if (body.status && visitOwned.includes(body.status)) {
+      return HttpResponse.json(
+        { message: "Use the visit actions to check in, start, or complete an appointment." },
+        { status: 409 }
+      );
+    }
     const allowed: AppointmentStatus[] = [
       "scheduled",
       "confirmed",
-      "checked_in",
-      "in_progress",
-      "completed",
       "cancelled",
       "no_show",
     ];
     if (!body.status || !allowed.includes(body.status)) {
       return HttpResponse.json({ message: "Invalid appointment status." }, { status: 422 });
+    }
+    if (appt.status === "completed") {
+      return HttpResponse.json(
+        { message: "Cannot change appointment status because its current status is 'completed'." },
+        { status: 409 }
+      );
     }
 
     appt.status = body.status;
@@ -1272,6 +1283,70 @@ export const handlers = [
     }
     saveMockDb(db);
     return HttpResponse.json({ data: appt });
+  }),
+
+  http.post("/api/v1/appointments/:id/check-in", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+
+    const db = loadMockDb();
+    const id = Number(params.id);
+    const appt = db.appointments.find((a) => a.id === id);
+    if (!appt) {
+      return HttpResponse.json({ message: "Appointment not found." }, { status: 404 });
+    }
+    const existing = (db.visits ?? []).find((v) => v.appointment_id === id && v.status !== "cancelled");
+    if (existing) {
+      if (existing.status === "left_without_being_seen") {
+        return HttpResponse.json(
+          { message: "This appointment was closed because the patient left without being seen." },
+          { status: 409 }
+        );
+      }
+      return HttpResponse.json({ data: existing }, { status: 200 });
+    }
+    if (appt.status !== "scheduled" && appt.status !== "confirmed") {
+      return HttpResponse.json(
+        { message: `Cannot check in appointment because its current status is '${appt.status}'.` },
+        { status: 409 }
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextId = Math.max(300, ...(db.visits ?? []).map((v) => v.id)) + 1;
+    const visit: VisitSummary = {
+      id: nextId,
+      patient_id: appt.patient_id,
+      patient_name: appt.patient_name,
+      patient_number: appt.patient_number,
+      appointment_id: appt.id,
+      dentist_id: appt.dentist_id,
+      dentist_name: appt.dentist_name,
+      status: "waiting_for_doctor",
+      source: "appointment",
+      visited_at: nowIso,
+      checked_in_at: nowIso,
+      started_at: null,
+      sent_to_billing_at: null,
+      completed_at: null,
+      left_at: null,
+      status_reason: null,
+      checked_in_by: user.id,
+      waiting_minutes: 0,
+      chief_complaint: appt.reason,
+      diagnosis: null,
+      treatment_notes: null,
+      teeth_treated: null,
+      follow_up_date: null,
+    };
+    db.visits = db.visits ?? [];
+    db.visits.unshift(visit);
+    appt.status = "checked_in";
+    appt.visit_id = visit.id;
+    appt.visit_status = visit.status;
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit }, { status: 201 });
   }),
 
   /* ------------------------------------------------------------------------ */
@@ -1302,8 +1377,9 @@ export const handlers = [
   http.post("/api/v1/patients/:id/visits", async ({ params, request }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
-    if (!can(user.role, "clinical.records.edit")) {
-      return forbidden("Only Dentists and Admins can record clinical visits.");
+    if (user.role === "accountant") return forbidden();
+    if (user.role !== "admin") {
+      return HttpResponse.json({ message: "Visits start from check-in." }, { status: 409 });
     }
     const patientId = Number(params.id);
     const body = (await request.json()) as {
@@ -1314,8 +1390,15 @@ export const handlers = [
       treatment_notes?: string;
       teeth_treated?: string | null;
       follow_up_date?: string | null;
+      reason?: string;
     };
 
+    if (!body.reason || body.reason.trim().length < 3) {
+      return HttpResponse.json(
+        { message: "A reason is required to record a historical visit." },
+        { status: 422 }
+      );
+    }
     if (!body.chief_complaint?.trim() || !body.diagnosis?.trim() || !body.treatment_notes?.trim()) {
       return HttpResponse.json(
         { message: "Chief complaint, diagnosis, and treatment notes are required." },
@@ -1325,13 +1408,24 @@ export const handlers = [
 
     const db = loadMockDb();
     const nextId = Math.max(300, ...(db.visits ?? []).map((v) => v.id)) + 1;
-    const created = {
+    const visitedAt = body.visited_at || new Date().toISOString();
+    const created: VisitSummary = {
       id: nextId,
       patient_id: patientId,
       appointment_id: body.appointment_id ?? null,
       dentist_id: user.id,
       dentist_name: user.name,
-      visited_at: body.visited_at || new Date().toISOString(),
+      status: "completed",
+      source: body.appointment_id ? "appointment" : "walk_in",
+      visited_at: visitedAt,
+      checked_in_at: visitedAt,
+      started_at: visitedAt,
+      sent_to_billing_at: null,
+      completed_at: visitedAt,
+      left_at: null,
+      status_reason: body.reason.trim(),
+      checked_in_by: user.id,
+      waiting_minutes: 0,
       chief_complaint: body.chief_complaint.trim(),
       diagnosis: body.diagnosis.trim(),
       treatment_notes: body.treatment_notes.trim(),
@@ -1345,12 +1439,286 @@ export const handlers = [
     if (patient) {
       patient.last_visit_at = created.visited_at;
     }
-    if (created.appointment_id) {
-      const appt = db.appointments.find((a) => a.id === created.appointment_id);
-      if (appt) appt.status = "completed";
-    }
     saveMockDb(db);
     return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.get("/api/v1/visits/queue", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role === "accountant") return forbidden();
+
+    const db = loadMockDb();
+    const url = new URL(request.url);
+    const dateParam = url.searchParams.get("date");
+    const statusFilter = url.searchParams.get("status");
+    const toKampalaDate = (iso: string | null | undefined) => {
+      if (!iso) return null;
+      const ms = Date.parse(iso);
+      return Number.isNaN(ms) ? iso.slice(0, 10) : new Date(ms + 3 * 3600_000).toISOString().slice(0, 10);
+    };
+    const todayKampala = toKampalaDate(new Date().toISOString())!;
+    const targetDate = !dateParam || dateParam === "today" ? todayKampala : dateParam;
+    const allVisits = (db.visits ?? []).filter(
+      (v) => toKampalaDate(v.checked_in_at ?? v.visited_at) === targetDate
+    );
+    const counts: Record<string, number> = {
+      waiting_for_doctor: 0,
+      with_doctor: 0,
+      ready_for_billing: 0,
+      awaiting_payment: 0,
+      awaiting_medicine: 0,
+      completed: 0,
+      left_without_being_seen: 0,
+      cancelled: 0,
+    };
+    for (const v of allVisits) {
+      counts[v.status] = (counts[v.status] ?? 0) + 1;
+    }
+
+    if (user.role === "dentist") {
+      const mine = allVisits
+        .filter(
+          (v) =>
+            v.dentist_id === user.id &&
+            (v.status === "waiting_for_doctor" || v.status === "with_doctor")
+        )
+        .sort((a, b) => (a.status === b.status ? 0 : a.status === "waiting_for_doctor" ? -1 : 1));
+      return HttpResponse.json({
+        data: mine,
+        meta: {
+          date: targetDate,
+          clinic_now: new Date().toISOString(),
+          counts: {
+            waiting_for_doctor: mine.filter((v) => v.status === "waiting_for_doctor").length,
+            with_doctor: mine.filter((v) => v.status === "with_doctor").length,
+          },
+          walk_in_cutoff_minutes: db.settings.walk_in_cutoff_minutes ?? 0,
+          on_duty_dentists: [],
+        },
+      });
+    }
+
+    const filtered =
+      statusFilter && statusFilter !== "all"
+        ? allVisits.filter((v) => v.status === statusFilter)
+        : allVisits;
+    const dentists = db.users
+      .filter((u) => u.role === "dentist" && u.is_active)
+      .map((d) => ({
+        id: d.id,
+        name: d.name,
+        waiting_count: allVisits.filter((v) => v.dentist_id === d.id && v.status === "waiting_for_doctor").length,
+        minutes_remaining: 60,
+        boundary_at: null,
+        boundary_label: null,
+        walk_in_allowed: true,
+        walk_in_blocked_reason: null,
+      }));
+
+    return HttpResponse.json({
+      data: filtered,
+      meta: {
+        date: targetDate,
+        clinic_now: new Date().toISOString(),
+        counts,
+        walk_in_cutoff_minutes: db.settings.walk_in_cutoff_minutes ?? 0,
+        on_duty_dentists: dentists,
+        clinic_status_message: null,
+      },
+    });
+  }),
+
+  http.post("/api/v1/visits/walk-in", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+
+    const body = (await request.json()) as {
+      patient_id?: number;
+      dentist_id?: number;
+      reason?: string | null;
+    };
+    const db = loadMockDb();
+    const patient = db.patients.find((p) => p.id === Number(body.patient_id));
+    const dentist = db.users.find((u) => u.id === Number(body.dentist_id) && u.role === "dentist" && u.is_active);
+    if (!patient || !dentist) {
+      return HttpResponse.json({ message: "Choose a valid patient and active dentist." }, { status: 422 });
+    }
+    const nowIso = new Date().toISOString();
+    const nextApptId = Math.max(200, ...db.appointments.map((a) => a.id)) + 1;
+    const nextVisitId = Math.max(300, ...(db.visits ?? []).map((v) => v.id)) + 1;
+    const reasonText = body.reason?.trim() || "Walk-in visit";
+    const visit: VisitSummary = {
+      id: nextVisitId,
+      patient_id: patient.id,
+      patient_name: patient.full_name,
+      patient_number: patient.patient_number,
+      appointment_id: nextApptId,
+      dentist_id: dentist.id,
+      dentist_name: dentist.name,
+      status: "waiting_for_doctor",
+      source: "walk_in",
+      visited_at: nowIso,
+      checked_in_at: nowIso,
+      started_at: null,
+      sent_to_billing_at: null,
+      completed_at: null,
+      left_at: null,
+      status_reason: null,
+      checked_in_by: user.id,
+      waiting_minutes: 0,
+      chief_complaint: reasonText,
+      diagnosis: null,
+      treatment_notes: null,
+      teeth_treated: null,
+      follow_up_date: null,
+    };
+    db.visits = db.visits ?? [];
+    db.visits.unshift(visit);
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit }, { status: 201 });
+  }),
+
+  http.get("/api/v1/visits/:id", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role === "accountant") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (user.role === "dentist" && visit.dentist_id !== user.id) return forbidden();
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.put("/api/v1/visits/:id", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "clinical.records.edit")) return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (user.role === "dentist" && visit.dentist_id !== user.id) return forbidden();
+    const body = (await request.json()) as Partial<VisitSummary> & { edit_reason?: string };
+    const isLocked = visit.status !== "with_doctor";
+    if (isLocked && user.role !== "admin") {
+      return HttpResponse.json(
+        { message: `Clinical notes are locked because this visit's status is '${visit.status}'.` },
+        { status: 409 }
+      );
+    }
+    if (isLocked && user.role === "admin" && (!body.edit_reason || body.edit_reason.trim().length < 3)) {
+      return HttpResponse.json({ message: "A reason is required to edit a locked visit." }, { status: 422 });
+    }
+    Object.assign(visit, {
+      chief_complaint: body.chief_complaint ?? visit.chief_complaint,
+      diagnosis: body.diagnosis ?? visit.diagnosis,
+      treatment_notes: body.treatment_notes ?? visit.treatment_notes,
+      teeth_treated: body.teeth_treated !== undefined ? body.teeth_treated : visit.teeth_treated,
+      follow_up_date: body.follow_up_date !== undefined ? body.follow_up_date : visit.follow_up_date,
+    });
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/start", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "waiting_for_doctor") {
+      return HttpResponse.json(
+        { message: `Cannot move visit to 'with_doctor' because its current status is '${visit.status}'.` },
+        { status: 409 }
+      );
+    }
+    if (user.role !== "admin" && !(user.role === "dentist" && visit.dentist_id === user.id)) return forbidden();
+    visit.status = "with_doctor";
+    visit.started_at = new Date().toISOString();
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/send-to-billing", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "with_doctor") {
+      return HttpResponse.json(
+        { message: `Cannot move visit to 'ready_for_billing' because its current status is '${visit.status}'.` },
+        { status: 409 }
+      );
+    }
+    if (user.role !== "admin" && !(user.role === "dentist" && visit.dentist_id === user.id)) return forbidden();
+    visit.status = "ready_for_billing";
+    visit.sent_to_billing_at = new Date().toISOString();
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/leave", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason || body.reason.trim().length < 2) {
+      return HttpResponse.json({ message: "A reason is required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "waiting_for_doctor") {
+      return HttpResponse.json({ message: `Cannot mark visit as left from '${visit.status}'.` }, { status: 409 });
+    }
+    visit.status = "left_without_being_seen";
+    visit.left_at = new Date().toISOString();
+    visit.status_reason = body.reason.trim();
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/undo-check-in", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason || body.reason.trim().length < 2) {
+      return HttpResponse.json({ message: "A reason is required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "waiting_for_doctor") {
+      return HttpResponse.json({ message: `Cannot undo check-in from '${visit.status}'.` }, { status: 409 });
+    }
+    visit.status = "cancelled";
+    visit.status_reason = body.reason.trim();
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/reassign", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { dentist_id?: number };
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "waiting_for_doctor") {
+      return HttpResponse.json({ message: `Cannot reassign from '${visit.status}'.` }, { status: 409 });
+    }
+    const dentist = db.users.find((u) => u.id === Number(body.dentist_id) && u.role === "dentist" && u.is_active);
+    if (!dentist) {
+      return HttpResponse.json({ message: "Selected user is not an active dentist." }, { status: 422 });
+    }
+    visit.dentist_id = dentist.id;
+    visit.dentist_name = dentist.name;
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
   }),
 
   http.get("/api/v1/patients/:id/treatment-plans", ({ params }) => {

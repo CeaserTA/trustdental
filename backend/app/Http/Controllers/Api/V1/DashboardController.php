@@ -51,7 +51,7 @@ class DashboardController extends Controller
         $upcomingStart = $clock['start_kampala']->toDateTimeString();
         $upcomingEnd = $clock['start_kampala']->addDays(2)->endOfDay()->toDateTimeString();
 
-        $upcoming = Appointment::with(['patient', 'dentist'])
+        $upcoming = Appointment::with(['patient', 'dentist', 'visit'])
             ->where('starts_at', '>=', $upcomingStart)
             ->where('starts_at', '<=', $upcomingEnd)
             ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
@@ -92,14 +92,14 @@ class DashboardController extends Controller
         $today = $clock['date'];
         $dentistId = $request->user()->id;
 
-        $queue = Appointment::with(['patient', 'dentist'])
+        $queue = Appointment::with(['patient', 'dentist', 'visit'])
             ->where('dentist_id', $dentistId)
             ->whereDate('starts_at', $today)
             ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
             ->orderBy('starts_at')
             ->get();
 
-        $upcoming = Appointment::with(['patient', 'dentist'])
+        $upcoming = Appointment::with(['patient', 'dentist', 'visit'])
             ->where('dentist_id', $dentistId)
             ->where('starts_at', '>=', $clock['start_kampala']->toDateTimeString())
             ->where('starts_at', '<=', $clock['start_kampala']->addDays(2)->endOfDay()->toDateTimeString())
@@ -129,13 +129,13 @@ class DashboardController extends Controller
         $clock = ClinicTime::today();
         $today = $clock['date'];
 
-        $todaysAppts = Appointment::with(['patient', 'dentist'])
+        $todaysAppts = Appointment::with(['patient', 'dentist', 'visit'])
             ->whereDate('starts_at', $today)
             ->whereNotIn('status', Appointment::INACTIVE_STATUSES)
             ->orderBy('starts_at')
             ->get();
 
-        $upcoming = Appointment::with(['patient', 'dentist'])
+        $upcoming = Appointment::with(['patient', 'dentist', 'visit'])
             ->where('starts_at', '>=', $clock['start_kampala']->toDateTimeString())
             ->where('starts_at', '<=', $clock['start_kampala']->addDays(2)->endOfDay()->toDateTimeString())
             ->whereNotIn('status', Appointment::INACTIVE_STATUSES)

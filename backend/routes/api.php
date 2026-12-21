@@ -114,6 +114,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/appointments/{appointment}', [AppointmentController::class, 'show']);
         Route::put('/appointments/{appointment}', [AppointmentController::class, 'update']);
         Route::patch('/appointments/{appointment}/status', [AppointmentController::class, 'updateStatus']);
+        Route::post('/appointments/{appointment}/check-in', [AppointmentController::class, 'checkIn']);
 
         // Shift Templates & Dentist Schedules
         Route::get('/shift-templates', [ShiftTemplateController::class, 'index']);
@@ -139,6 +140,13 @@ Route::prefix('v1')->group(function () {
         });
 
         // Clinical records: Visits, Treatment Plans, Patient Files (Accountant gets 403)
+        Route::get('/visits/queue', [VisitController::class, 'queue']);
+        Route::post('/visits/walk-in', [VisitController::class, 'walkIn']);
+        Route::post('/visits/{visit}/start', [VisitController::class, 'start']);
+        Route::post('/visits/{visit}/send-to-billing', [VisitController::class, 'sendToBilling']);
+        Route::post('/visits/{visit}/leave', [VisitController::class, 'leave']);
+        Route::post('/visits/{visit}/undo-check-in', [VisitController::class, 'undoCheckIn']);
+        Route::post('/visits/{visit}/reassign', [VisitController::class, 'reassign']);
         Route::get('/patients/{patient}/visits', [VisitController::class, 'index']);
         Route::post('/patients/{patient}/visits', [VisitController::class, 'store']);
         Route::get('/visits/{visit}', [VisitController::class, 'show']);

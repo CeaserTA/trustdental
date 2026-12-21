@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, Lock, Plus, Stethoscope } from "lucide-react";
+import { Calendar, ExternalLink, Lock, Plus, Stethoscope } from "lucide-react";
 import { clinicalApi } from "@/api";
+import { useAuth } from "@/context/auth-context";
 import { formatDate, formatDateTime } from "@/lib/formatters";
+import { VISIT_STATUS_LABELS, visitStatusVariant } from "@/lib/visit-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +16,8 @@ interface PatientVisitsTabProps {
 }
 
 export function PatientVisitsTab({ patientId, canEdit }: PatientVisitsTabProps) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const recordVisitPath = `/patients/${patientId}/visits/new`;
   const visitsQuery = useQuery({
     queryKey: ["clinical", "visits", patientId],
@@ -34,11 +38,11 @@ export function PatientVisitsTab({ patientId, canEdit }: PatientVisitsTabProps) 
             </p>
           ) : null}
         </div>
-        {canEdit ? (
-          <Button variant="primary" asChild>
+        {isAdmin ? (
+          <Button variant="secondary" asChild>
             <Link to={recordVisitPath}>
               <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Record visit</span>
+              <span>Record historical visit</span>
             </Link>
           </Button>
         ) : null}
@@ -48,17 +52,7 @@ export function PatientVisitsTab({ patientId, canEdit }: PatientVisitsTabProps) 
         <EmptyState
           icon={<Stethoscope className="h-5 w-5" strokeWidth={1.75} />}
           title="No clinical visits recorded"
-          description="Record a visit from a checked-in appointment or manually to track complaints, diagnoses, and treatment notes."
-          action={
-            canEdit ? (
-              <Button variant="primary" asChild>
-                <Link to={recordVisitPath}>
-                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>Record visit</span>
-                </Link>
-              </Button>
-            ) : undefined
-          }
+          description="Visits are created automatically when a patient is checked in at reception."
         />
       ) : (
         <div className="flex flex-col gap-md">
@@ -66,9 +60,9 @@ export function PatientVisitsTab({ patientId, canEdit }: PatientVisitsTabProps) 
             <Card key={visit.id}>
               <CardHeader>
                 <div className="flex flex-col gap-xs">
-                  <CardTitle>{visit.chief_complaint}</CardTitle>
+                  <CardTitle>{visit.chief_complaint || "Clinical visit"}</CardTitle>
                   <span className="font-caption text-caption tabular-nums text-text-secondary">
-                    {formatDateTime(visit.visited_at)} · {visit.dentist_name}
+                    {formatDateTime(visit.checked_in_at ?? visit.visited_at)} · {visit.dentist_name}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-xs">
@@ -77,13 +71,23 @@ export function PatientVisitsTab({ patientId, canEdit }: PatientVisitsTabProps) 
                       Teeth: {visit.teeth_treated}
                     </Badge>
                   ) : null}
-                  <Badge variant="paid">Completed</Badge>
+                  <Badge variant={visitStatusVariant(visit.status)}>
+                    {VISIT_STATUS_LABELS[visit.status]}
+                  </Badge>
+                  {(visit.status === "with_doctor" || isAdmin) ? (
+                    <Button variant="secondary" size="sm" asChild>
+                      <Link to={`/patients/${patientId}/visits/${visit.id}`}>
+                        <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Open</span>
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
               </CardHeader>
               <CardContent className="grid grid-cols-1 gap-md md:grid-cols-2">
                 <div>
                   <p className="font-caption text-caption text-text-secondary">Diagnosis</p>
-                  <p className="font-body text-body-medium text-text-primary">{visit.diagnosis}</p>
+                  <p className="font-body text-body-medium text-text-primary">{visit.diagnosis || "—"}</p>
                 </div>
                 {visit.follow_up_date ? (
                   <div>
@@ -96,7 +100,7 @@ export function PatientVisitsTab({ patientId, canEdit }: PatientVisitsTabProps) 
                 ) : null}
                 <div className="md:col-span-2">
                   <p className="font-caption text-caption text-text-secondary">Treatment notes</p>
-                  <p className="font-body text-body-md text-text-primary">{visit.treatment_notes}</p>
+                  <p className="font-body text-body-md text-text-primary">{visit.treatment_notes || "—"}</p>
                 </div>
               </CardContent>
             </Card>

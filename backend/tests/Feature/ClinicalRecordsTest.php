@@ -47,15 +47,29 @@ class ClinicalRecordsTest extends TestCase
             'default_price' => 150000,
         ]);
 
-        $visitRes = $this->actingAs($dentist)->postJson("/api/v1/patients/{$this->patient->id}/visits", [
+        // Manual visit creation is blocked for Dentist: visits start from check-in.
+        $this->actingAs($dentist)->postJson("/api/v1/patients/{$this->patient->id}/visits", [
             'visited_at' => now()->toIso8601String(),
+            'chief_complaint' => 'x', 'diagnosis' => 'y', 'treatment_notes' => 'z',
+        ])->assertStatus(409);
+
+        $visit = \App\Models\Visit::create([
+            'patient_id' => $this->patient->id,
+            'dentist_id' => $dentist->id,
+            'status' => 'with_doctor',
+            'source' => 'walk_in',
+            'visited_at' => now(),
+            'checked_in_at' => now(),
+            'started_at' => now(),
             'chief_complaint' => 'Toothache on lower molar',
+        ]);
+        $visitRes = $this->actingAs($dentist)->putJson("/api/v1/visits/{$visit->id}", [
             'diagnosis' => 'Deep caries Tooth 36',
             'treatment_notes' => 'Excavated caries and placed composite filling.',
             'teeth_treated' => '36',
         ]);
-        $visitRes->assertCreated();
-        $visitId = $visitRes->json('data.id');
+        $visitRes->assertOk();
+        $visitId = $visit->id;
 
         $planRes = $this->actingAs($dentist)->postJson("/api/v1/patients/{$this->patient->id}/treatment-plans", [
             'title' => 'Restorative Plan',

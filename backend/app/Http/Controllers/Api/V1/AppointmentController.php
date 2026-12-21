@@ -5,14 +5,19 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AppointmentResource;
+use App\Http\Resources\VisitResource;
 use App\Models\Appointment;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Models\Visit;
 use App\Services\AppointmentService;
 use App\Services\DentistAvailabilityService;
+use App\Services\VisitStateMachine;
+use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AppointmentController extends Controller
@@ -20,13 +25,14 @@ class AppointmentController extends Controller
     public function __construct(
         private readonly AppointmentService $appointments,
         private readonly DentistAvailabilityService $availability,
+        private readonly VisitStateMachine $visitStateMachine,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Appointment::class);
 
-        $query = Appointment::query()->with(['patient', 'dentist']);
+        $query = Appointment::query()->with(['patient', 'dentist', 'visit']);
 
         if ($date = $request->query('date')) {
             $query->whereDate('starts_at', $date);
@@ -164,7 +170,7 @@ class AppointmentController extends Controller
         $this->authorize('view', $appointment);
 
         return response()->json([
-            'data' => new AppointmentResource($appointment->load(['patient', 'dentist'])),
+            'data' => new AppointmentResource($appointment->load(['patient', 'dentist', 'visit'])),
         ]);
     }
 
@@ -262,7 +268,7 @@ class AppointmentController extends Controller
             }
 
             return response()->json([
-                'data' => new AppointmentResource($current->load(['patient', 'dentist'])),
+                'data' => new AppointmentResource($current->load(['patient', 'dentist', 'visit'])),
             ]);
         });
     }
@@ -279,6 +285,9 @@ class AppointmentController extends Controller
         return $this->appointments->withScheduleLock([$appointment->dentist_id], function () use ($appointment, $data) {
             $current = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
             abort_if($current->dentist_id !== $appointment->dentist_id, 409, 'The appointment changed. Reload it and try again.');
+
+            $this->visitStateMachine->assertDirectAppointmentTransition($current->status, $data['status']);
+
             if (in_array($current->status, Appointment::INACTIVE_STATUSES, true) && ! in_array($data['status'], Appointment::INACTIVE_STATUSES, true)) {
                 if ($conflict = $this->appointments->findOverlap($current->dentist_id, $current->starts_at, $current->ends_at, $current->id, lock: true)) {
                     return $this->conflictResponse($conflict, $current->dentist_id, $current->starts_at, (int) $current->starts_at->diffInMinutes($current->ends_at), $current->id);
@@ -291,8 +300,93 @@ class AppointmentController extends Controller
             $current->save();
 
             return response()->json([
-                'data' => new AppointmentResource($current->load(['patient', 'dentist'])),
+                'data' => new AppointmentResource($current->load(['patient', 'dentist', 'visit'])),
             ]);
+        });
+    }
+
+    /**
+     * Check in a scheduled or confirmed appointment for today (Africa/Kampala).
+     * Creates a Visit (idempotent: if a non-cancelled visit already exists, returns it).
+     */
+    public function checkIn(Request $request, Appointment $appointment): JsonResponse
+    {
+        abort_unless(
+            in_array($request->user()->role, [Role::Admin, Role::Receptionist], true),
+            403
+        );
+
+        $todayKampala = ClinicTime::today()['date'];
+        $apptDate = $appointment->starts_at->toDateString();
+        if ($apptDate !== $todayKampala) {
+            return response()->json([
+                'message' => 'Only appointments scheduled for today can be checked in.',
+            ], 422);
+        }
+
+        return DB::transaction(function () use ($request, $appointment) {
+            $current = Appointment::whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+
+            $existingVisit = Visit::query()
+                ->where('appointment_id', $current->id)
+                ->where('status', '!=', Visit::STATUS_CANCELLED)
+                ->first();
+
+            if ($existingVisit) {
+                if ($existingVisit->status === Visit::STATUS_LEFT_WITHOUT_BEING_SEEN) {
+                    return response()->json([
+                        'message' => 'This appointment was closed because the patient left without being seen.',
+                    ], 409);
+                }
+
+                if ($current->status !== 'checked_in' && $existingVisit->status === Visit::STATUS_WAITING_FOR_DOCTOR) {
+                    $current->update(['status' => 'checked_in']);
+                }
+
+                return response()->json([
+                    'data' => new VisitResource($existingVisit->load(['patient', 'dentist', 'appointment'])),
+                ], 200);
+            }
+
+            if (! in_array($current->status, ['scheduled', 'confirmed'], true)) {
+                return response()->json([
+                    'message' => "Cannot check in appointment because its current status is '{$current->status}'.",
+                ], 409);
+            }
+
+            $previousStatus = $current->status;
+            $nowUtc = now();
+
+            $visit = Visit::create([
+                'patient_id' => $current->patient_id,
+                'appointment_id' => $current->id,
+                'dentist_id' => $current->dentist_id,
+                'status' => Visit::STATUS_WAITING_FOR_DOCTOR,
+                'source' => Visit::SOURCE_APPOINTMENT,
+                'previous_appointment_status' => $previousStatus,
+                'visited_at' => $nowUtc,
+                'checked_in_at' => $nowUtc,
+                'checked_in_by' => $request->user()->id,
+                'chief_complaint' => $current->reason,
+            ]);
+
+            $current->update(['status' => 'checked_in']);
+
+            AuditLog::record(
+                action: 'visit_status_changed',
+                auditableType: 'Visit',
+                auditableId: $visit->id,
+                oldValues: ['status' => null],
+                newValues: [
+                    'status' => Visit::STATUS_WAITING_FOR_DOCTOR,
+                    'user_id' => $request->user()->id,
+                    'reason' => null,
+                ],
+            );
+
+            return response()->json([
+                'data' => new VisitResource($visit->load(['patient', 'dentist', 'appointment'])),
+            ], 201);
         });
     }
 

@@ -19,3 +19,6 @@ Schedule::command('clinic:backup --keep=14')->dailyAt('02:00');
 // Automated SMS appointment & payment reminders (duplicate-safe)
 Schedule::command('clinic:send-sms-reminders')->hourly()->withoutOverlapping();
 Schedule::command('clinic:booking-retention')->dailyAt('02:30')->timezone('Africa/Kampala')->withoutOverlapping();
+
+// End-of-day clean-up: closes waiting_for_doctor visits 30 min after clinic closing time (never touches with_doctor)
+Schedule::command('clinic:close-unseen-visits')->everyFifteenMinutes()->timezone('Africa/Kampala')->withoutOverlapping();

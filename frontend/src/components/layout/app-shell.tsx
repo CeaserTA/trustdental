@@ -100,6 +100,8 @@ export function AppShell() {
     pageTitle = `Website · ${websiteSection[1]}`;
   } else if (matchPath("/patients/:id/visits/new", location.pathname)) {
     pageTitle = "Record clinical visit";
+  } else if (matchPath("/patients/:id/visits/:visitId", location.pathname)) {
+    pageTitle = "Clinical visit";
   } else if (matchPath("/patients/:id", location.pathname) && !ROUTE_TITLES[location.pathname]) {
     pageTitle = "Patient record";
   } else if (location.pathname.startsWith("/billing/invoices/")) {

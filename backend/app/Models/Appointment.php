@@ -6,6 +6,7 @@ use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Appointment extends Model
@@ -33,6 +34,7 @@ class Appointment extends Model
         'starts_at',
         'ends_at',
         'status',
+        'is_walk_in',
         'reason',
         'notes',
         'created_by',
@@ -45,6 +47,7 @@ class Appointment extends Model
         return [
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'is_walk_in' => 'boolean',
         ];
     }
 
@@ -66,5 +69,13 @@ class Appointment extends Model
     public function overriddenBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'overridden_by');
+    }
+
+    public function visit(): HasOne
+    {
+        return $this->hasOne(Visit::class)->ofMany(
+            ['id' => 'max'],
+            fn ($query) => $query->where('status', '!=', Visit::STATUS_CANCELLED),
+        );
     }
 }

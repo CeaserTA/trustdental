@@ -7,6 +7,7 @@ import type {
   TreatmentPlan,
   TreatmentPlanItem,
   TreatmentPlanStatus,
+  VisitQueueResponse,
   VisitSummary,
 } from "@/api/types";
 
@@ -18,6 +19,24 @@ export interface CreateVisitPayload {
   treatment_notes: string;
   teeth_treated?: string | null;
   follow_up_date?: string | null;
+  reason?: string;
+}
+
+export interface UpdateVisitPayload {
+  chief_complaint?: string | null;
+  diagnosis?: string | null;
+  treatment_notes?: string | null;
+  teeth_treated?: string | null;
+  follow_up_date?: string | null;
+  edit_reason?: string;
+}
+
+export interface WalkInPayload {
+  patient_id: number;
+  dentist_id: number;
+  reason?: string | null;
+  override_shift?: boolean;
+  override_reason?: string | null;
 }
 
 export interface CreateTreatmentPlanPayload {
@@ -68,6 +87,66 @@ export const clinicalApi = {
       method: "POST",
       module: "clinical",
       body: payload,
+    });
+  },
+  getVisit(visitId: number) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}`, {
+      method: "GET",
+      module: "clinical",
+    });
+  },
+  updateVisit(visitId: number, payload: UpdateVisitPayload) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}`, {
+      method: "PUT",
+      module: "clinical",
+      body: payload,
+    });
+  },
+  getVisitQueue(params: { date?: string; status?: string } = {}) {
+    return apiRequest<VisitQueueResponse>("/visits/queue", {
+      method: "GET",
+      module: "clinical",
+      query: { ...params },
+    });
+  },
+  createWalkIn(payload: WalkInPayload) {
+    return apiRequest<SingleResponse<VisitSummary>>("/visits/walk-in", {
+      method: "POST",
+      module: "clinical",
+      body: payload,
+    });
+  },
+  startVisit(visitId: number) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/start`, {
+      method: "POST",
+      module: "clinical",
+    });
+  },
+  sendVisitToBilling(visitId: number) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/send-to-billing`, {
+      method: "POST",
+      module: "clinical",
+    });
+  },
+  leaveVisit(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/leave`, {
+      method: "POST",
+      module: "clinical",
+      body: { reason },
+    });
+  },
+  undoCheckIn(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/undo-check-in`, {
+      method: "POST",
+      module: "clinical",
+      body: { reason },
+    });
+  },
+  reassignVisit(visitId: number, dentistId: number) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/reassign`, {
+      method: "POST",
+      module: "clinical",
+      body: { dentist_id: dentistId },
     });
   },
   listTreatmentPlans(patientId: number) {

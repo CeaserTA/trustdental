@@ -332,9 +332,9 @@ class PastBookingValidationTest extends TestCase
 
         // Editing status on an already-past appointment -> ALLOWED
         $this->patchJson("/api/v1/appointments/{$past->id}/status", [
-            'status' => 'completed',
+            'status' => 'no_show',
         ])->assertOk()
-            ->assertJsonPath('data.status', 'completed');
+            ->assertJsonPath('data.status', 'no_show');
     }
 
     public function test_booking_request_confirm_for_past_time_asks_for_new_time(): void
