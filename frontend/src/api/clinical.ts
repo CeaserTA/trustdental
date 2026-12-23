@@ -2,14 +2,19 @@ import { apiRequest } from "@/api/client";
 import type {
   FileCategory,
   PatientFile,
+  PrescriptionItemLine,
+  PrescriptionRecord,
   ServiceItem,
+  ServiceItemType,
   SingleResponse,
   TreatmentPlan,
   TreatmentPlanItem,
   TreatmentPlanStatus,
   VisitNeedingReviewItem,
   VisitQueueResponse,
+  VisitServiceLine,
   VisitSummary,
+  VisitWorkspaceSummary,
   WaiverRequestItem,
 } from "@/api/types";
 
@@ -72,10 +77,11 @@ export interface UploadFilePayload {
 }
 
 export const clinicalApi = {
-  listServices() {
+  listServices(params?: { item_type?: ServiceItemType; for_workspace?: boolean; is_active?: boolean }) {
     return apiRequest<{ data: ServiceItem[] }>("/services", {
       method: "GET",
       module: "clinical",
+      query: params ? { ...params } : undefined,
     });
   },
   listVisits(patientId: number) {
@@ -124,11 +130,133 @@ export const clinicalApi = {
       module: "clinical",
     });
   },
-  sendVisitToBilling(visitId: number) {
-    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/send-to-billing`, {
+  sendVisitToBilling(visitId: number, payload?: { confirm_empty?: boolean }) {
+    return apiRequest<SingleResponse<VisitSummary> & { summary?: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/send-to-billing`,
+      {
+        method: "POST",
+        module: "clinical",
+        body: payload ?? {},
+      }
+    );
+  },
+  listVisitServices(visitId: number) {
+    return apiRequest<{ data: VisitServiceLine[]; summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/services`,
+      { method: "GET", module: "clinical" }
+    );
+  },
+  addVisitService(
+    visitId: number,
+    payload: { service_id: number; quantity?: number; tooth_number?: string | null; edit_reason?: string }
+  ) {
+    return apiRequest<{ data: VisitServiceLine; summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/services`,
+      { method: "POST", module: "clinical", body: payload }
+    );
+  },
+  addVisitServiceFromPlanItem(
+    visitId: number,
+    payload: { treatment_plan_item_id: number; edit_reason?: string }
+  ) {
+    return apiRequest<{ data: VisitServiceLine; summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/services/from-plan-item`,
+      { method: "POST", module: "clinical", body: payload }
+    );
+  },
+  updateVisitService(
+    visitId: number,
+    visitServiceId: number,
+    payload: { quantity?: number; tooth_number?: string | null; edit_reason?: string }
+  ) {
+    return apiRequest<{ data: VisitServiceLine; summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/services/${visitServiceId}`,
+      { method: "PUT", module: "clinical", body: payload }
+    );
+  },
+  deleteVisitService(visitId: number, visitServiceId: number, editReason?: string) {
+    return apiRequest<{ summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/services/${visitServiceId}`,
+      {
+        method: "DELETE",
+        module: "clinical",
+        query: editReason ? { edit_reason: editReason } : undefined,
+      }
+    );
+  },
+  getPrescription(visitId: number) {
+    return apiRequest<{ data: PrescriptionRecord | null; summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/prescription`,
+      { method: "GET", module: "clinical" }
+    );
+  },
+  updatePrescriptionNotes(visitId: number, notes: string | null, editReason?: string) {
+    return apiRequest<{ data: PrescriptionRecord; summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/prescription`,
+      {
+        method: "PUT",
+        module: "clinical",
+        body: { notes, ...(editReason ? { edit_reason: editReason } : {}) },
+      }
+    );
+  },
+  addPrescriptionItem(
+    visitId: number,
+    payload: {
+      service_id?: number | null;
+      medicine_name?: string | null;
+      strength?: string | null;
+      unit?: string | null;
+      dose: string;
+      frequency: string;
+      duration_days?: number | null;
+      quantity: number;
+      instructions?: string | null;
+      supplied_by_clinic?: boolean;
+      acknowledge_allergy?: boolean;
+      edit_reason?: string;
+    }
+  ) {
+    return apiRequest<{
+      data: PrescriptionItemLine;
+      prescription: PrescriptionRecord;
+      allergy_warning: boolean;
+      allergy_warning_message: string | null;
+      out_of_stock_warning: boolean;
+      summary: VisitWorkspaceSummary;
+    }>(`/visits/${visitId}/prescription/items`, {
       method: "POST",
       module: "clinical",
+      body: payload,
     });
+  },
+  updatePrescriptionItem(
+    visitId: number,
+    itemId: number,
+    payload: {
+      dose?: string;
+      frequency?: string;
+      duration_days?: number | null;
+      quantity?: number;
+      instructions?: string | null;
+      supplied_by_clinic?: boolean;
+      edit_reason?: string;
+    }
+  ) {
+    return apiRequest<{ data: PrescriptionItemLine; summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/prescription/items/${itemId}`,
+      { method: "PUT", module: "clinical", body: payload }
+    );
+  },
+  deletePrescriptionItem(visitId: number, itemId: number, editReason?: string) {
+    return apiRequest<{ summary: VisitWorkspaceSummary }>(
+      `/visits/${visitId}/prescription/items/${itemId}`,
+      {
+        method: "DELETE",
+        module: "clinical",
+        query: editReason ? { edit_reason: editReason } : undefined,
+      }
+    );
   },
   leaveVisit(visitId: number, reason: string) {
     return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/leave`, {

@@ -172,7 +172,9 @@ class VisitSpineTest extends TestCase
 
         $this->putJson("/api/v1/visits/{$visit->id}", ['diagnosis' => 'Caries', 'treatment_notes' => 'Filled'])->assertOk();
 
-        $this->postJson("/api/v1/visits/{$visit->id}/send-to-billing")->assertOk()->assertJsonPath('data.status', 'ready_for_billing');
+        $this->postJson("/api/v1/visits/{$visit->id}/send-to-billing", ['confirm_empty' => true])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'ready_for_billing');
         $this->assertSame('completed', $appt->fresh()->status);
 
         // Locked for dentist and receptionist, editable by admin with reason only.

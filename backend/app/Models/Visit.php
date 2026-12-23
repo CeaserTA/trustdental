@@ -165,4 +165,14 @@ class Visit extends Model
             ->where('status', WaiverRequest::STATUS_PENDING)
             ->latestOfMany();
     }
+
+    public function visitServices(): HasMany
+    {
+        return $this->hasMany(VisitService::class)->orderBy('id');
+    }
+
+    public function prescription(): HasOne
+    {
+        return $this->hasOne(Prescription::class);
+    }
 }

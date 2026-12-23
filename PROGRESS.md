@@ -213,5 +213,19 @@
   - Four cards: `Revenue vs expenses` (last 6 months grouped columns, compact UGX axis, full UGX tooltips, red deficit takeaway), `Appointments by outcome` (stacked columns, Monday weeks / 12m months, 1-decimal no-show rate), `Revenue by service` (top 6 billed horizontal bars with proportional discount), and `Insurance mix` (donut with centered `N insured` + aligned counts), with info tooltips, per-user `localStorage` range persistence, accessible hidden data tables, skeletons, quiet empty/Retry states, and `prefers-reduced-motion`.
 - **Verification:** Backend `DashboardAnalyticsTest` + `DashboardsAndHardeningTest` + `PatientsSummaryTest` **13 passed (137 assertions)**; Frontend `tsc -b --noEmit`, `vitest run` **49 passed (10 files)**, `vite build`, and live Chrome screenshots at `1440px` and `820px` verified against `admin-dashboard-analytics.png`.
 
+## Doctor Workspace (`feat-doctor-workspace`, 2026-12-23)
+- **Branch:** `feat-doctor-workspace` (branched from `feat-consultation-gate`, awaiting review/approval before merge).
+- **Backend (Laravel 12 + MariaDB):**
+  - Migration `2026_12_23_000200_add_doctor_workspace_tables.php`: extended `services` (`item_type`, `strength`, `unit`, `out_of_stock`; backfilled `CONS-01` -> `'consultation'`, 6 existing clinical services -> `'service'`), created `visit_services` (soft deletes, unique `treatment_plan_item_id`, `billed_invoice_id`), `prescriptions` (unique `visit_id`, `printed_at` UTC), and `prescription_items` (catalog or free-text, `supplied_by_clinic`, `billed_invoice_id`, plus handover placeholder columns `handed_over_at`/`handed_over_by`).
+  - Updated `BillingSeeder` (idempotent `firstOrCreate`) to seed 10 dental medicines (`MED-01`..`MED-10`) without overwriting existing rows.
+  - Added `App\Rules\FdiTooth`, `VisitService` (`isBilled()`), `Prescription`, `PrescriptionItem`, `DoctorWorkspaceService`, `DoctorWorkspaceController`, and A5 Blade template `resources/views/pdf/prescription.blade.php`.
+  - Excluded non-service items (`medicine`, `consultation`) from public website payloads, availability, and website service publishing (`Service::saving` forces `show_on_website = false`).
+  - Added `PATCH /api/v1/services/{service}/out-of-stock` (Admin, Accountant, Receptionist), `?item_type=` & `?for_workspace=1` filtering, diagnosis + empty-visit confirmation rules on `POST /api/v1/visits/{visit}/send-to-billing`, and idempotent `TreatmentPlanController` sync (`completeItem` / `cancelItem`).
+- **Frontend (React + TypeScript):**
+  - Rebuilt `/patients/:id/visits/:visitId` (`RecordVisitPage`) into the single-screen 7-section Doctor Workspace (patient banner with allergies & consultation badge, complaint & diagnosis, performed services + catalog/plan dialogs, treatment plan summary + plan-next-steps dialog, prescription table + catalog/free-text medicine dialog with out-of-stock & soft allergy confirmation + A5 Print prescription link, clinical notes/teeth/follow-up, sticky footer with live UGX totals & unsaved-changes guard, plus role/lock views for Dentist, Admin `Edit with reason`, Receptionist read-only, and Accountant denied).
+  - Updated Billing **Services & medicines** price list tab with `All` / `Services` / `Medicines` filter, type/strength/unit fields, and `Out of stock` amber badge + quick toggle switch.
+  - Updated Patient **Visits** tab to display performed services, prescription items, and a `Print Rx` button.
+- **Verification:** Backend `php artisan test` **103 passed (1,316 assertions)**; Frontend `tsc -b --noEmit` (0 errors), `vitest run` **74 passed (14 files)**, `vite build` succeeded cleanly.
+
 ## Next
 - Monitor GitHub Actions deployment to Verpex (`app.trustdental.dsmpride.com` and `trustdental.dsmpride.com`) after pushing `main`.

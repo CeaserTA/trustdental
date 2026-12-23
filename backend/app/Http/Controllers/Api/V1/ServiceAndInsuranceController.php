@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\InsuranceProvider;
 use App\Models\Patient;
 use App\Models\PatientInsurance;
 use App\Models\Service;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ServiceAndInsuranceController extends Controller
 {
@@ -25,12 +27,19 @@ class ServiceAndInsuranceController extends Controller
         if ($category = $request->query('category')) {
             $query->where('category', $category);
         }
+        if ($itemType = $request->query('item_type')) {
+            if (in_array($itemType, Service::ITEM_TYPES, true)) {
+                $query->where('item_type', $itemType);
+            }
+        }
         if ($request->has('is_active')) {
             $query->where('is_active', filter_var($request->query('is_active'), FILTER_VALIDATE_BOOLEAN));
         }
 
         $services = $query->orderBy('name')->get();
-        if (! $request->user()->role->canViewBilling()) {
+        $includePrices = filter_var($request->query('for_workspace'), FILTER_VALIDATE_BOOLEAN)
+            || in_array($request->query('item_type'), [Service::TYPE_SERVICE, Service::TYPE_MEDICINE], true);
+        if (! $request->user()->role->canViewBilling() && ! $includePrices) {
             $services->makeHidden('default_price');
         }
 
@@ -45,10 +54,15 @@ class ServiceAndInsuranceController extends Controller
             'code' => ['required', 'string', 'max:32', 'unique:services,code'],
             'name' => ['required', 'string', 'max:200'],
             'category' => ['required', 'string', 'max:80'],
+            'item_type' => ['sometimes', Rule::in(Service::ITEM_TYPES)],
+            'strength' => ['nullable', 'string', 'max:80'],
+            'unit' => ['nullable', 'string', 'max:40'],
             'default_price' => ['required', 'integer', 'min:0'],
             'is_active' => ['boolean'],
+            'out_of_stock' => ['boolean'],
         ]);
 
+        $data['item_type'] = $data['item_type'] ?? Service::TYPE_SERVICE;
         $service = Service::create($data);
 
         return response()->json(['data' => $service], 201);
@@ -62,11 +76,42 @@ class ServiceAndInsuranceController extends Controller
             'code' => ['sometimes', 'required', 'string', 'max:32', "unique:services,code,{$service->id}"],
             'name' => ['sometimes', 'required', 'string', 'max:200'],
             'category' => ['sometimes', 'required', 'string', 'max:80'],
+            'item_type' => ['sometimes', Rule::in(Service::ITEM_TYPES)],
+            'strength' => ['nullable', 'string', 'max:80'],
+            'unit' => ['nullable', 'string', 'max:40'],
             'default_price' => ['sometimes', 'required', 'integer', 'min:0'],
             'is_active' => ['boolean'],
+            'out_of_stock' => ['boolean'],
         ]);
 
         $service->update($data);
+
+        return response()->json(['data' => $service->fresh()]);
+    }
+
+    public function toggleOutOfStock(Request $request, Service $service): JsonResponse
+    {
+        abort_unless(
+            in_array($request->user()->role, [Role::Admin, Role::Accountant, Role::Receptionist], true),
+            403
+        );
+
+        $data = $request->validate([
+            'out_of_stock' => ['sometimes', 'boolean'],
+        ]);
+
+        $before = (bool) $service->out_of_stock;
+        $next = array_key_exists('out_of_stock', $data) ? (bool) $data['out_of_stock'] : ! $before;
+
+        $service->update(['out_of_stock' => $next]);
+
+        AuditLog::record(
+            action: 'service_stock_toggled',
+            auditableType: 'Service',
+            auditableId: $service->id,
+            oldValues: ['out_of_stock' => $before],
+            newValues: ['out_of_stock' => $next, 'user_id' => $request->user()->id],
+        );
 
         return response()->json(['data' => $service->fresh()]);
     }

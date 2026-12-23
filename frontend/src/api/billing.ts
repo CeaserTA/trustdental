@@ -97,6 +97,20 @@ export const billingApi = {
       body: payload,
     });
   },
+  updateService(id: number, payload: Partial<Omit<ServiceItem, "id">>) {
+    return apiRequest<SingleResponse<ServiceItem>>(`/services/${id}`, {
+      method: "PUT",
+      module: "billing",
+      body: payload,
+    });
+  },
+  toggleServiceOutOfStock(id: number, outOfStock?: boolean) {
+    return apiRequest<SingleResponse<ServiceItem>>(`/services/${id}/out-of-stock`, {
+      method: "PATCH",
+      module: "billing",
+      body: outOfStock !== undefined ? { out_of_stock: outOfStock } : {},
+    });
+  },
   listInsuranceProviders() {
     return apiRequest<{ data: InsuranceProvider[] }>("/insurance-providers", {
       method: "GET",

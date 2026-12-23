@@ -570,15 +570,25 @@ export function createInitialSeed(): MockDatabase {
   ];
 
   const services: ServiceItem[] = [
-    { id: 1, code: "CONS-01", name: "Dental consultation & exam", category: "Consultation", default_price: 50000, is_active: true },
-    { id: 2, code: "DIAG-01", name: "Periapical X-ray", category: "Diagnostics", default_price: 35000, is_active: true },
-    { id: 3, code: "PREV-01", name: "Routine scaling & polishing", category: "Preventive", default_price: 120000, is_active: true },
-    { id: 4, code: "REST-01", name: "Composite filling (single surface)", category: "Restorative", default_price: 150000, is_active: true },
-    { id: 5, code: "ENDO-01", name: "Root canal therapy — Molar", category: "Endodontics", default_price: 450000, is_active: true },
-    { id: 6, code: "ENDO-02", name: "Temporary dressing & medication", category: "Endodontics", default_price: 40000, is_active: true },
-    { id: 7, code: "PROS-01", name: "Porcelain-fused-to-metal crown", category: "Prosthodontics", default_price: 650000, is_active: true },
-    { id: 8, code: "SURG-01", name: "Simple tooth extraction", category: "Oral Surgery", default_price: 100000, is_active: true },
-    { id: 9, code: "ORTH-01", name: "Orthodontic wire adjustment", category: "Orthodontics", default_price: 120000, is_active: true },
+    { id: 1, code: "CONS-01", name: "Dental consultation & exam", category: "Consultation", item_type: "consultation", strength: null, unit: null, out_of_stock: false, default_price: 50000, is_active: true },
+    { id: 2, code: "DIAG-01", name: "Periapical X-ray", category: "Diagnostics", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 35000, is_active: true },
+    { id: 3, code: "PREV-01", name: "Routine scaling & polishing", category: "Preventive", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 120000, is_active: true },
+    { id: 4, code: "REST-01", name: "Composite filling (single surface)", category: "Restorative", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 150000, is_active: true },
+    { id: 5, code: "ENDO-01", name: "Root canal therapy — Molar", category: "Endodontics", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 450000, is_active: true },
+    { id: 6, code: "ENDO-02", name: "Temporary dressing & medication", category: "Endodontics", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 40000, is_active: true },
+    { id: 7, code: "PROS-01", name: "Porcelain-fused-to-metal crown", category: "Prosthodontics", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 650000, is_active: true },
+    { id: 8, code: "SURG-01", name: "Simple tooth extraction", category: "Oral Surgery", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 100000, is_active: true },
+    { id: 9, code: "ORTH-01", name: "Orthodontic wire adjustment", category: "Orthodontics", item_type: "service", strength: null, unit: null, out_of_stock: false, default_price: 120000, is_active: true },
+    { id: 10, code: "MED-01", name: "Amoxicillin", category: "Medicines", item_type: "medicine", strength: "500mg", unit: "capsule", out_of_stock: false, default_price: 1500, is_active: true },
+    { id: 11, code: "MED-02", name: "Paracetamol", category: "Medicines", item_type: "medicine", strength: "500mg", unit: "tablet", out_of_stock: false, default_price: 500, is_active: true },
+    { id: 12, code: "MED-03", name: "Ibuprofen", category: "Medicines", item_type: "medicine", strength: "400mg", unit: "tablet", out_of_stock: false, default_price: 1000, is_active: true },
+    { id: 13, code: "MED-04", name: "Metronidazole", category: "Medicines", item_type: "medicine", strength: "400mg", unit: "tablet", out_of_stock: false, default_price: 1000, is_active: true },
+    { id: 14, code: "MED-05", name: "Diclofenac", category: "Medicines", item_type: "medicine", strength: "50mg", unit: "tablet", out_of_stock: false, default_price: 1000, is_active: true },
+    { id: 15, code: "MED-06", name: "Chlorhexidine mouthwash", category: "Medicines", item_type: "medicine", strength: "0.2%", unit: "bottle", out_of_stock: false, default_price: 25000, is_active: true },
+    { id: 16, code: "MED-07", name: "Amoxicillin-Clavulanate", category: "Medicines", item_type: "medicine", strength: "625mg", unit: "tablet", out_of_stock: false, default_price: 3500, is_active: true },
+    { id: 17, code: "MED-08", name: "Clindamycin", category: "Medicines", item_type: "medicine", strength: "300mg", unit: "capsule", out_of_stock: false, default_price: 3000, is_active: true },
+    { id: 18, code: "MED-09", name: "Azithromycin", category: "Medicines", item_type: "medicine", strength: "500mg", unit: "tablet", out_of_stock: false, default_price: 5000, is_active: true },
+    { id: 19, code: "MED-10", name: "Benzocaine oral gel", category: "Medicines", item_type: "medicine", strength: "20%", unit: "tube", out_of_stock: false, default_price: 18000, is_active: true },
   ];
 
   const treatmentPlans: TreatmentPlan[] = [

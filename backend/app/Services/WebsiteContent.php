@@ -57,11 +57,15 @@ class WebsiteContent
     {
         $profiles = DentistProfile::all()->keyBy('user_id');
         return [
-            'services' => Service::orderBy('website_order')->orderBy('id')->get()->map(fn (Service $row) => [
-                'id' => $row->id, 'name' => $row->name, 'is_active' => $row->is_active,
-                'public_name' => $row->public_name ?? $row->name, 'public_description' => $row->public_description ?? '',
-                'icon' => $row->icon, 'show_on_website' => (bool) $row->show_on_website, 'website_order' => (int) $row->website_order,
-            ])->all(),
+            'services' => Service::where('item_type', Service::TYPE_SERVICE)
+                ->orderBy('website_order')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Service $row) => [
+                    'id' => $row->id, 'name' => $row->name, 'is_active' => $row->is_active,
+                    'public_name' => $row->public_name ?? $row->name, 'public_description' => $row->public_description ?? '',
+                    'icon' => $row->icon, 'show_on_website' => (bool) $row->show_on_website, 'website_order' => (int) $row->website_order,
+                ])->all(),
             'dentists' => User::where('role', Role::Dentist->value)->orderBy('id')->get()->map(function (User $user) use ($profiles) {
                 $profile = $profiles->get($user->id);
                 return [

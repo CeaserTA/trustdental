@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DentistScheduleController;
+use App\Http\Controllers\Api\V1\DoctorWorkspaceController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\PatientController;
@@ -158,6 +159,19 @@ Route::prefix('v1')->group(function () {
         Route::get('/visits/{visit}', [VisitController::class, 'show']);
         Route::put('/visits/{visit}', [VisitController::class, 'update']);
 
+        // Doctor Workspace: performed services, prescriptions & A5 prescription PDF
+        Route::get('/visits/{visit}/services', [DoctorWorkspaceController::class, 'listServices']);
+        Route::post('/visits/{visit}/services', [DoctorWorkspaceController::class, 'addService']);
+        Route::post('/visits/{visit}/services/from-plan-item', [DoctorWorkspaceController::class, 'addFromPlanItem']);
+        Route::put('/visits/{visit}/services/{visitService}', [DoctorWorkspaceController::class, 'updateService']);
+        Route::delete('/visits/{visit}/services/{visitService}', [DoctorWorkspaceController::class, 'deleteService']);
+        Route::get('/visits/{visit}/prescription', [DoctorWorkspaceController::class, 'showPrescription']);
+        Route::put('/visits/{visit}/prescription', [DoctorWorkspaceController::class, 'updatePrescription']);
+        Route::post('/visits/{visit}/prescription/items', [DoctorWorkspaceController::class, 'addPrescriptionItem']);
+        Route::put('/visits/{visit}/prescription/items/{item}', [DoctorWorkspaceController::class, 'updatePrescriptionItem']);
+        Route::delete('/visits/{visit}/prescription/items/{item}', [DoctorWorkspaceController::class, 'deletePrescriptionItem']);
+        Route::get('/prescriptions/{prescription}/pdf', [DoctorWorkspaceController::class, 'prescriptionPdf']);
+
         // Emergency consultation waiver requests (Admin only)
         Route::get('/waiver-requests', [WaiverRequestController::class, 'index']);
         Route::post('/waiver-requests/{waiverRequest}/approve', [WaiverRequestController::class, 'approve']);
@@ -179,6 +193,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/services', [ServiceAndInsuranceController::class, 'listServices']);
         Route::post('/services', [ServiceAndInsuranceController::class, 'storeService']);
         Route::put('/services/{service}', [ServiceAndInsuranceController::class, 'updateService']);
+        Route::patch('/services/{service}/out-of-stock', [ServiceAndInsuranceController::class, 'toggleOutOfStock']);
         Route::get('/insurance-providers', [ServiceAndInsuranceController::class, 'listProviders']);
         Route::post('/insurance-providers', [ServiceAndInsuranceController::class, 'storeProvider']);
         Route::put('/insurance-providers/{provider}', [ServiceAndInsuranceController::class, 'updateProvider']);

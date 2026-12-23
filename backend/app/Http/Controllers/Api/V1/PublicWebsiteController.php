@@ -190,7 +190,11 @@ class PublicWebsiteController
 
     private function visibleService(int $id): bool
     {
-        return Service::whereKey($id)->where('is_active', true)->where('show_on_website', true)->exists();
+        return Service::whereKey($id)
+            ->where('item_type', Service::TYPE_SERVICE)
+            ->where('is_active', true)
+            ->where('show_on_website', true)
+            ->exists();
     }
 
     private function recent(string $key, int $window): array

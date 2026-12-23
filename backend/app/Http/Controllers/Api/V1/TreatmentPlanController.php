@@ -13,6 +13,7 @@ use App\Models\Service;
 use App\Models\TreatmentPlan;
 use App\Models\TreatmentPlanItem;
 use App\Models\Visit;
+use App\Services\DoctorWorkspaceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,8 @@ use Illuminate\Validation\Rule;
 
 class TreatmentPlanController extends Controller
 {
+    public function __construct(private readonly DoctorWorkspaceService $workspace) {}
+
     public function index(Request $request, Patient $patient): JsonResponse
     {
         $this->authorize('viewAny', TreatmentPlan::class);
@@ -159,44 +162,49 @@ class TreatmentPlanController extends Controller
         $historicalReason = trim((string) ($data['historical_reason'] ?? $data['reason'] ?? ''));
 
         if ($activeVisit) {
-            $item->update([
-                'status' => 'completed',
-                'completed_at' => now(),
-                'visit_id' => $activeVisit->id,
-            ]);
+            DB::transaction(function () use ($item, $activeVisit, $user) {
+                $item->update([
+                    'status' => 'completed',
+                    'completed_at' => now(),
+                    'visit_id' => $activeVisit->id,
+                ]);
+                $this->workspace->syncFromPlanItem($activeVisit, $item->fresh(), $user);
+                $this->syncPlanStatus($item->treatmentPlan);
+            });
         } elseif ($user->role === Role::Admin && $historicalReason !== '') {
-            $item->update([
-                'status' => 'completed',
-                'completed_at' => now(),
-                'visit_id' => $data['visit_id'] ?? $item->visit_id,
-            ]);
+            DB::transaction(function () use ($item, $data, $patientId, $historicalReason, $user) {
+                $item->update([
+                    'status' => 'completed',
+                    'completed_at' => now(),
+                    'visit_id' => $data['visit_id'] ?? $item->visit_id,
+                ]);
 
-            AuditLog::record(
-                action: 'treatment_plan_item_historical_completed',
-                auditableType: 'TreatmentPlanItem',
-                auditableId: $item->id,
-                newValues: [
-                    'treatment_plan_id' => $item->treatment_plan_id,
-                    'patient_id' => $patientId,
-                    'visit_id' => $item->visit_id,
-                    'reason' => $historicalReason,
-                    'user_id' => $user->id,
-                ]
-            );
+                AuditLog::record(
+                    action: 'treatment_plan_item_historical_completed',
+                    auditableType: 'TreatmentPlanItem',
+                    auditableId: $item->id,
+                    newValues: [
+                        'treatment_plan_id' => $item->treatment_plan_id,
+                        'patient_id' => $patientId,
+                        'visit_id' => $item->visit_id,
+                        'reason' => $historicalReason,
+                        'user_id' => $user->id,
+                    ]
+                );
+                $this->syncPlanStatus($item->treatmentPlan);
+            });
         } else {
             return response()->json([
                 'message' => 'Start the visit first.',
             ], 409);
         }
 
-        $this->syncPlanStatus($item->treatmentPlan);
-
         return response()->json([
             'data' => new TreatmentPlanItemResource($item->fresh()),
         ]);
     }
 
-    public function cancelItem(TreatmentPlanItem $item): JsonResponse
+    public function cancelItem(Request $request, TreatmentPlanItem $item): JsonResponse
     {
         $this->authorize('update', $item->treatmentPlan);
 
@@ -209,8 +217,11 @@ class TreatmentPlanController extends Controller
             ], 409);
         }
 
-        $item->update(['status' => 'cancelled']);
-        $this->syncPlanStatus($item->treatmentPlan);
+        DB::transaction(function () use ($item, $request) {
+            $this->workspace->removeForCancelledPlanItem($item, $request->user());
+            $item->update(['status' => 'cancelled']);
+            $this->syncPlanStatus($item->treatmentPlan);
+        });
 
         return response()->json([
             'data' => new TreatmentPlanItemResource($item->fresh()),

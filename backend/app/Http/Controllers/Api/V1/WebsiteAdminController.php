@@ -73,6 +73,12 @@ class WebsiteAdminController
 
     public function service(Request $request, Service $service)
     {
+        if (($service->item_type ?? Service::TYPE_SERVICE) !== Service::TYPE_SERVICE) {
+            return response()->json([
+                'message' => 'Only clinical services can be published on the public website.',
+            ], 422);
+        }
+
         return $this->write(function () use ($request, $service) {
             $values = $request->validate($this->visibilityRules() + [
                 'public_name' => 'required|string|max:200',

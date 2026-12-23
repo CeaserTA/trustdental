@@ -17,6 +17,7 @@ use App\Models\WaiverRequest;
 use App\Services\AppointmentService;
 use App\Services\ConsultationGateService;
 use App\Services\DentistAvailabilityService;
+use App\Services\DoctorWorkspaceService;
 use App\Services\VisitStateMachine;
 use App\Support\ClinicTime;
 use Carbon\Carbon;
@@ -30,6 +31,7 @@ class VisitController extends Controller
         private readonly VisitStateMachine $stateMachine,
         private readonly DentistAvailabilityService $availability,
         private readonly ConsultationGateService $consultationGate,
+        private readonly DoctorWorkspaceService $workspace,
     ) {}
 
     public function index(Request $request, Patient $patient): JsonResponse
@@ -37,7 +39,16 @@ class VisitController extends Controller
         $this->authorize('viewAny', Visit::class);
 
         $query = $patient->visits()
-            ->with(['patient', 'dentist', 'appointment', 'consultationInvoice', 'consultationClearedBy', 'pendingWaiverRequest.requestedBy'])
+            ->with([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+                'visitServices.treatmentPlanItem',
+                'prescription.items',
+            ])
             ->orderByDesc('visited_at');
 
         if ($request->user()->role === Role::Dentist) {
@@ -123,7 +134,16 @@ class VisitController extends Controller
         }
 
         return response()->json([
-            'data' => new VisitResource($visit->load(['patient', 'dentist', 'appointment', 'consultationInvoice', 'consultationClearedBy', 'pendingWaiverRequest.requestedBy'])),
+            'data' => new VisitResource($visit->load([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+                'visitServices.treatmentPlanItem',
+                'prescription.items',
+            ])),
         ]);
     }
 
@@ -186,7 +206,16 @@ class VisitController extends Controller
         }
 
         return response()->json([
-            'data' => new VisitResource($visit->fresh()->load(['patient', 'dentist', 'appointment'])),
+            'data' => new VisitResource($visit->fresh()->load([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+                'visitServices.treatmentPlanItem',
+                'prescription.items',
+            ])),
         ]);
     }
 
@@ -520,9 +549,43 @@ class VisitController extends Controller
 
     public function sendToBilling(Request $request, Visit $visit): JsonResponse
     {
-        $updated = $this->stateMachine->transition($visit, Visit::STATUS_READY_FOR_BILLING, $request->user());
+        $user = $request->user();
+        if (! in_array($user->role, [Role::Admin, Role::Dentist], true)
+            || ($user->role === Role::Dentist && $visit->dentist_id !== $user->id)) {
+            abort(403, 'Only the assigned dentist or Admin can send a visit to billing.');
+        }
 
-        return response()->json(['data' => new VisitResource($updated)]);
+        if ($visit->status !== Visit::STATUS_WITH_DOCTOR) {
+            return response()->json([
+                'message' => "Cannot move visit to 'ready_for_billing' because its current status is '{$visit->status}'.",
+            ], 409);
+        }
+
+        if (trim((string) $visit->diagnosis) === '') {
+            return response()->json([
+                'message' => 'Please record a diagnosis before sending to billing.',
+                'errors' => ['diagnosis' => ['Please record a diagnosis before sending to billing.']],
+            ], 422);
+        }
+
+        $visit->load(['visitServices.treatmentPlanItem', 'prescription.items']);
+        $summary = $this->workspace->summarize($visit);
+
+        if ($summary['services_count'] === 0 && $summary['medicines_count'] === 0 && ! $request->boolean('confirm_empty')) {
+            return response()->json([
+                'code' => 'confirm_empty_required',
+                'message' => 'No services or medicines were recorded. Send anyway?',
+                'summary' => $summary,
+            ], 422);
+        }
+
+        $updated = $this->stateMachine->transition($visit, Visit::STATUS_READY_FOR_BILLING, $user);
+        $updated->load(['visitServices.treatmentPlanItem', 'prescription.items']);
+
+        return response()->json([
+            'data' => new VisitResource($updated),
+            'summary' => $this->workspace->summarize($updated),
+        ]);
     }
 
     public function leave(Request $request, Visit $visit): JsonResponse

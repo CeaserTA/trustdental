@@ -2,8 +2,9 @@ import * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { billingApi, clinicalApi, type InsuranceProvider, type Invoice, type ServiceItem } from "@/api";
+import { billingApi, clinicalApi, type InsuranceProvider, type Invoice, type ServiceItem, type ServiceItemType } from "@/api";
 import { useAuth } from "@/context/auth-context";
+import { getPlainErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatUGX } from "@/lib/formatters";
 import { can } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
@@ -43,12 +44,18 @@ export function BillingPage() {
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [createOpen, setCreateOpen] = React.useState(false);
 
-  // Add service modal
+  // Add / edit service modal
+  const [serviceTypeFilter, setServiceTypeFilter] = React.useState<"all" | ServiceItemType>("all");
   const [svcModalOpen, setSvcModalOpen] = React.useState(false);
+  const [editingService, setEditingService] = React.useState<ServiceItem | null>(null);
   const [svcCode, setSvcCode] = React.useState("");
   const [svcName, setSvcName] = React.useState("");
   const [svcCategory, setSvcCategory] = React.useState("Restorative");
+  const [svcItemType, setSvcItemType] = React.useState<ServiceItemType>("service");
+  const [svcStrength, setSvcStrength] = React.useState("");
+  const [svcUnit, setSvcUnit] = React.useState("");
   const [svcPrice, setSvcPrice] = React.useState(100000);
+  const [svcOutOfStock, setSvcOutOfStock] = React.useState(false);
 
   // Add insurer modal
   const [insModalOpen, setInsModalOpen] = React.useState(false);
@@ -59,6 +66,8 @@ export function BillingPage() {
 
   const canCreateInvoice = can(user?.role, "billing.create_invoice");
   const canManageCatalog = can(user?.role, "billing.manage_catalog");
+  const canToggleStock =
+    user?.role === "admin" || user?.role === "accountant" || user?.role === "receptionist";
 
   const invoicesQuery = useQuery({
     queryKey: ["invoices", { search, statusFilter, outstanding: tab === "outstanding" }],
@@ -84,21 +93,62 @@ export function BillingPage() {
     enabled: tab === "insurance",
   });
 
-  const addServiceMutation = useMutation({
-    mutationFn: () =>
-      billingApi.createService({
-        code: svcCode,
-        name: svcName,
-        category: svcCategory,
+  const saveServiceMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
+        code: svcCode.trim(),
+        name: svcName.trim(),
+        category: svcCategory.trim(),
+        item_type: svcItemType,
+        strength: svcItemType === "medicine" ? svcStrength.trim() || null : null,
+        unit: svcItemType === "medicine" ? svcUnit.trim() || null : null,
         default_price: svcPrice,
         is_active: true,
-      }),
+        out_of_stock: svcItemType === "medicine" ? svcOutOfStock : false,
+      };
+      return editingService
+        ? billingApi.updateService(editingService.id, payload)
+        : billingApi.createService(payload);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
-      toast({ variant: "success", title: "Service added to price list" });
+      toast({
+        variant: "success",
+        title: editingService ? "Catalog item updated" : "Item added to price list",
+      });
       setSvcModalOpen(false);
+      setEditingService(null);
       setSvcCode("");
       setSvcName("");
+      setSvcStrength("");
+      setSvcUnit("");
+      setSvcOutOfStock(false);
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not save item",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
+  const toggleOutOfStockMutation = useMutation({
+    mutationFn: ({ id, outOfStock }: { id: number; outOfStock: boolean }) =>
+      billingApi.toggleServiceOutOfStock(id, outOfStock),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["services"] });
+      toast({
+        variant: "info",
+        title: vars.outOfStock ? "Marked out of stock" : "Marked in stock",
+      });
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not update stock status",
+        description: getPlainErrorMessage(err),
+      });
     },
   });
 
@@ -241,8 +291,33 @@ export function BillingPage() {
     },
     {
       key: "name",
-      header: "Service",
-      render: (row) => <span className="font-body text-body-medium text-text-primary">{row.name}</span>,
+      header: "Item",
+      render: (row) => (
+        <div className="flex flex-col">
+          <div className="flex flex-wrap items-center gap-xs">
+            <span className="font-body text-body-medium text-text-primary">{row.name}</span>
+            {row.out_of_stock ? <Badge variant="pending">Out of stock</Badge> : null}
+          </div>
+          {row.strength || row.unit ? (
+            <span className="font-caption text-caption text-text-secondary">
+              {[row.strength, row.unit].filter(Boolean).join(" · ")}
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "item_type",
+      header: "Type",
+      className: "whitespace-nowrap",
+      render: (row) => {
+        const type = row.item_type ?? "service";
+        return (
+          <Badge variant={type === "medicine" ? "scheduled" : type === "consultation" ? "pending" : "neutral"}>
+            {type === "medicine" ? "Medicine" : type === "consultation" ? "Consultation" : "Service"}
+          </Badge>
+        );
+      },
     },
     {
       key: "category",
@@ -260,7 +335,66 @@ export function BillingPage() {
         </span>
       ),
     },
+    {
+      key: "stock",
+      header: "Stock",
+      className: "whitespace-nowrap",
+      render: (row) =>
+        (row.item_type ?? "service") === "medicine" ? (
+          <label className="inline-flex cursor-pointer items-center gap-xs font-body text-body-md text-text-primary">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={`Out of stock for ${row.name}`}
+              checked={Boolean(row.out_of_stock)}
+              disabled={!canToggleStock || toggleOutOfStockMutation.isPending}
+              onChange={(e) =>
+                toggleOutOfStockMutation.mutate({ id: row.id, outOfStock: e.target.checked })
+              }
+            />
+            <span>{row.out_of_stock ? "Out of stock" : "In stock"}</span>
+          </label>
+        ) : (
+          <span className="font-caption text-caption text-text-muted">—</span>
+        ),
+    },
+    ...(canManageCatalog
+      ? [
+          {
+            key: "action",
+            header: "Action",
+            align: "right" as const,
+            className: "whitespace-nowrap",
+            render: (row: ServiceItem) => (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setEditingService(row);
+                  setSvcCode(row.code);
+                  setSvcName(row.name);
+                  setSvcCategory(row.category);
+                  setSvcItemType(row.item_type ?? "service");
+                  setSvcStrength(row.strength ?? "");
+                  setSvcUnit(row.unit ?? "");
+                  setSvcPrice(row.default_price ?? 0);
+                  setSvcOutOfStock(Boolean(row.out_of_stock));
+                  setSvcModalOpen(true);
+                }}
+              >
+                Edit
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
+
+  const filteredServices = React.useMemo(() => {
+    const all = servicesQuery.data?.data ?? [];
+    if (serviceTypeFilter === "all") return all;
+    return all.filter((s) => (s.item_type ?? "service") === serviceTypeFilter);
+  }, [servicesQuery.data, serviceTypeFilter]);
 
   const providerColumns: TableColumn<InsuranceProvider>[] = [
     {
@@ -384,20 +518,56 @@ export function BillingPage() {
 
       {tab === "services" ? (
         <div className="flex flex-col gap-md">
-          <div className="flex items-center justify-between">
-            <h2 className="font-title text-section-title text-text-primary">
-              Clinic services price list (UGX)
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-md">
+            <div className="flex flex-wrap items-center gap-md">
+              <h2 className="font-title text-section-title text-text-primary">
+                Clinic services &amp; medicines price list (UGX)
+              </h2>
+              <div className="flex items-center gap-xs" role="group" aria-label="Filter price list by item type">
+                {(
+                  [
+                    { value: "all", label: "All" },
+                    { value: "service", label: "Services" },
+                    { value: "medicine", label: "Medicines" },
+                  ] as const
+                ).map((opt) => (
+                  <Button
+                    key={opt.value}
+                    type="button"
+                    size="sm"
+                    variant={serviceTypeFilter === opt.value ? "primary" : "secondary"}
+                    aria-pressed={serviceTypeFilter === opt.value}
+                    onClick={() => setServiceTypeFilter(opt.value)}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
             {canManageCatalog ? (
-              <Button variant="primary" onClick={() => setSvcModalOpen(true)}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setEditingService(null);
+                  setSvcCode("");
+                  setSvcName("");
+                  setSvcCategory("Restorative");
+                  setSvcItemType("service");
+                  setSvcStrength("");
+                  setSvcUnit("");
+                  setSvcPrice(100000);
+                  setSvcOutOfStock(false);
+                  setSvcModalOpen(true);
+                }}
+              >
                 <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Add service</span>
+                <span>Add item</span>
               </Button>
             ) : null}
           </div>
           <DataTable
             columns={serviceColumns}
-            data={servicesQuery.data?.data ?? []}
+            data={filteredServices}
             rowKey={(r) => r.id}
             dense
           />
@@ -432,28 +602,82 @@ export function BillingPage() {
         onCreated={(inv) => navigate(`/billing/invoices/${inv.id}`)}
       />
 
-      {/* Add Service Modal */}
-      <Modal open={svcModalOpen} onOpenChange={setSvcModalOpen}>
-        <ModalContent title="Add clinic service" description="Add a procedure to the clinic UGX price list.">
+      {/* Add / Edit Service or Medicine Modal */}
+      <Modal
+        open={svcModalOpen}
+        onOpenChange={(open) => {
+          setSvcModalOpen(open);
+          if (!open) setEditingService(null);
+        }}
+      >
+        <ModalContent
+          title={editingService ? "Edit price list item" : "Add price list item"}
+          description="Manage clinical services and clinic-supplied medicines (UGX)."
+        >
           <div className="flex flex-col gap-md">
             <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
-              <FormField label="Service code" htmlFor="as-code" required>
-                <Input id="as-code" value={svcCode} onChange={(e) => setSvcCode(e.target.value)} placeholder="e.g. REST-02" />
+              <FormField label="Item type" htmlFor="as-type" required>
+                <Select
+                  value={svcItemType}
+                  onValueChange={(v) => setSvcItemType(v as ServiceItemType)}
+                >
+                  <SelectTrigger id="as-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="service">Clinical service</SelectItem>
+                    <SelectItem value="medicine">Medicine</SelectItem>
+                    {editingService?.item_type === "consultation" ? (
+                      <SelectItem value="consultation">Consultation</SelectItem>
+                    ) : null}
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <FormField label="Code" htmlFor="as-code" required>
+                <Input id="as-code" value={svcCode} onChange={(e) => setSvcCode(e.target.value)} placeholder="e.g. REST-02 or MED-11" />
+              </FormField>
+            </div>
+            <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
+              <FormField label="Name" htmlFor="as-name" required>
+                <Input id="as-name" value={svcName} onChange={(e) => setSvcName(e.target.value)} placeholder="e.g. Amoxicillin or Glass ionomer filling" />
               </FormField>
               <FormField label="Category" htmlFor="as-cat" required>
                 <Input id="as-cat" value={svcCategory} onChange={(e) => setSvcCategory(e.target.value)} />
               </FormField>
             </div>
-            <FormField label="Service name" htmlFor="as-name" required>
-              <Input id="as-name" value={svcName} onChange={(e) => setSvcName(e.target.value)} placeholder="e.g. Glass ionomer filling" />
-            </FormField>
+            {svcItemType === "medicine" ? (
+              <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
+                <FormField label="Strength" htmlFor="as-strength">
+                  <Input id="as-strength" value={svcStrength} onChange={(e) => setSvcStrength(e.target.value)} placeholder="e.g. 500mg or 0.2%" />
+                </FormField>
+                <FormField label="Unit" htmlFor="as-unit">
+                  <Input id="as-unit" value={svcUnit} onChange={(e) => setSvcUnit(e.target.value)} placeholder="e.g. tablet, capsule, bottle" />
+                </FormField>
+              </div>
+            ) : null}
             <FormField label="Default price (UGX)" htmlFor="as-price" required>
               <MoneyInput id="as-price" value={svcPrice} onChange={setSvcPrice} />
             </FormField>
+            {svcItemType === "medicine" ? (
+              <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
+                <input
+                  type="checkbox"
+                  checked={svcOutOfStock}
+                  onChange={(e) => setSvcOutOfStock(e.target.checked)}
+                />
+                <span>Currently out of stock</span>
+              </label>
+            ) : null}
           </div>
           <ModalFooter>
             <Button variant="secondary" onClick={() => setSvcModalOpen(false)}>Cancel</Button>
-            <Button variant="primary" disabled={!svcCode.trim() || !svcName.trim()} onClick={() => addServiceMutation.mutate()}>Save service</Button>
+            <Button
+              variant="primary"
+              disabled={!svcCode.trim() || !svcName.trim() || saveServiceMutation.isPending}
+              onClick={() => saveServiceMutation.mutate()}
+            >
+              {saveServiceMutation.isPending ? "Saving..." : "Save item"}
+            </Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Models\PrescriptionItem;
 use App\Models\Visit;
+use App\Models\VisitService;
 use App\Support\ClinicTime;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -27,6 +29,18 @@ class VisitResource extends JsonResource
         $pendingWaiver = $this->relationLoaded('pendingWaiverRequest')
             ? $this->pendingWaiverRequest
             : $this->pendingWaiverRequest()->with('requestedBy')->first();
+
+        $servicesLoaded = $this->relationLoaded('visitServices');
+        $visitServices = $servicesLoaded ? $this->visitServices : collect();
+        $prescriptionLoaded = $this->relationLoaded('prescription');
+        $prescription = $prescriptionLoaded ? $this->prescription : null;
+        $prescriptionItems = $prescription
+            ? ($prescription->relationLoaded('items') ? $prescription->items : $prescription->items()->get())
+            : collect();
+
+        $servicesTotal = (int) $visitServices->sum(fn (VisitService $s) => $s->lineTotal());
+        $clinicMedicines = $prescriptionItems->filter(fn (PrescriptionItem $i) => (bool) $i->supplied_by_clinic);
+        $medicinesTotal = (int) $clinicMedicines->sum(fn (PrescriptionItem $i) => $i->lineTotal());
 
         return [
             'id' => $this->id,
@@ -73,6 +87,53 @@ class VisitResource extends JsonResource
                 'requested_by_name' => $pendingWaiver->requestedBy?->name ?? '',
                 'created_at' => $fmt($pendingWaiver->created_at),
             ] : null,
+            // Doctor workspace lines & summary (present when loaded on detail/list views)
+            'services' => $servicesLoaded ? $visitServices->map(fn (VisitService $vs) => [
+                'id' => $vs->id,
+                'visit_id' => $vs->visit_id,
+                'service_id' => $vs->service_id,
+                'description' => $vs->description,
+                'tooth_number' => $vs->tooth_number,
+                'quantity' => (int) $vs->quantity,
+                'unit_price' => (int) $vs->unit_price,
+                'line_total' => $vs->lineTotal(),
+                'treatment_plan_item_id' => $vs->treatment_plan_item_id,
+                'billed_invoice_id' => $vs->billed_invoice_id,
+                'is_billed' => $vs->isBilled(),
+            ])->values()->all() : [],
+            'prescription' => $prescription ? [
+                'id' => $prescription->id,
+                'visit_id' => $prescription->visit_id,
+                'patient_id' => $prescription->patient_id,
+                'dentist_id' => $prescription->dentist_id,
+                'notes' => $prescription->notes,
+                'printed_at' => $fmt($prescription->printed_at),
+                'items' => $prescriptionItems->map(fn (PrescriptionItem $item) => [
+                    'id' => $item->id,
+                    'prescription_id' => $item->prescription_id,
+                    'service_id' => $item->service_id,
+                    'medicine_name' => $item->medicine_name,
+                    'strength' => $item->strength,
+                    'unit' => $item->unit,
+                    'dose' => $item->dose,
+                    'frequency' => $item->frequency,
+                    'duration_days' => $item->duration_days,
+                    'quantity' => (int) $item->quantity,
+                    'instructions' => $item->instructions,
+                    'supplied_by_clinic' => (bool) $item->supplied_by_clinic,
+                    'unit_price' => (int) $item->unit_price,
+                    'line_total' => $item->lineTotal(),
+                    'billed_invoice_id' => $item->billed_invoice_id,
+                ])->values()->all(),
+            ] : null,
+            'workspace_summary' => [
+                'services_count' => $visitServices->count(),
+                'services_total' => $servicesTotal,
+                'medicines_count' => $prescriptionItems->count(),
+                'clinic_medicines_count' => $clinicMedicines->count(),
+                'medicines_total' => $medicinesTotal,
+                'estimated_total' => $servicesTotal + $medicinesTotal,
+            ],
         ];
     }
 }

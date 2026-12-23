@@ -1352,12 +1352,19 @@ export const handlers = [
   /* ------------------------------------------------------------------------ */
   /* Clinical Records (Visits, Treatment Plans, Files, Services)              */
   /* ------------------------------------------------------------------------ */
-  http.get("/api/v1/services", () => {
+  http.get("/api/v1/services", ({ request }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     const db = loadMockDb();
-    const services = db.services ?? [];
-    const data = can(user.role, "billing.view")
+    const url = new URL(request.url);
+    const itemType = url.searchParams.get("item_type");
+    const forWorkspace = url.searchParams.get("for_workspace") === "1" || url.searchParams.get("for_workspace") === "true";
+    let services = db.services ?? [];
+    if (itemType) {
+      services = services.filter((s) => (s.item_type ?? "service") === itemType);
+    }
+    const includePrice = can(user.role, "billing.view") || (user.role === "dentist" && (forWorkspace || Boolean(itemType)));
+    const data = includePrice
       ? services
       : services.map(({ default_price: _price, ...service }) => service);
     return HttpResponse.json({ data });
@@ -1651,7 +1658,7 @@ export const handlers = [
     return HttpResponse.json({ data: visit });
   }),
 
-  http.post("/api/v1/visits/:id/send-to-billing", ({ params }) => {
+  http.post("/api/v1/visits/:id/send-to-billing", async ({ params, request }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     const db = loadMockDb();
@@ -1664,10 +1671,187 @@ export const handlers = [
       );
     }
     if (user.role !== "admin" && !(user.role === "dentist" && visit.dentist_id === user.id)) return forbidden();
+    let body: { confirm_empty?: boolean } = {};
+    try {
+      body = (await request.json()) as { confirm_empty?: boolean };
+    } catch {
+      body = {};
+    }
+    if (!visit.diagnosis?.trim()) {
+      return HttpResponse.json(
+        { message: "Please record a diagnosis before sending to billing." },
+        { status: 422 }
+      );
+    }
+    const services = visit.services ?? [];
+    const rxItems = visit.prescription?.items ?? [];
+    if (services.length === 0 && rxItems.length === 0 && !body.confirm_empty) {
+      return HttpResponse.json(
+        {
+          code: "confirm_empty_required",
+          message: "No services or medicines were recorded. Send anyway?",
+        },
+        { status: 422 }
+      );
+    }
     visit.status = "ready_for_billing";
     visit.sent_to_billing_at = new Date().toISOString();
     saveMockDb(db);
-    return HttpResponse.json({ data: visit });
+    const servicesTotal = services.reduce((sum, s) => sum + s.line_total, 0);
+    const clinicMedTotal = rxItems.filter((i) => i.supplied_by_clinic).reduce((sum, i) => sum + i.line_total, 0);
+    return HttpResponse.json({
+      data: visit,
+      summary: {
+        services_count: services.length,
+        services_total: servicesTotal,
+        medicines_count: rxItems.length,
+        clinic_medicines_count: rxItems.filter((i) => i.supplied_by_clinic).length,
+        medicines_total: clinicMedTotal,
+        estimated_total: servicesTotal + clinicMedTotal,
+      },
+    });
+  }),
+
+  http.get("/api/v1/visits/:id/services", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role === "accountant") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    return HttpResponse.json({ data: visit.services ?? [] });
+  }),
+
+  http.post("/api/v1/visits/:id/services", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "dentist") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    const body = (await request.json()) as { service_id?: number; tooth_number?: string | null; quantity?: number };
+    const svc = (db.services ?? []).find((s) => s.id === Number(body.service_id));
+    if (!svc || (svc.item_type ?? "service") !== "service") {
+      return HttpResponse.json({ message: "Only active clinical services can be recorded here." }, { status: 422 });
+    }
+    const qty = Math.max(1, Number(body.quantity ?? 1));
+    const unitPrice = svc.default_price ?? 0;
+    const item = {
+      id: Date.now(),
+      visit_id: visit.id,
+      service_id: svc.id,
+      description: svc.name,
+      tooth_number: body.tooth_number || null,
+      quantity: qty,
+      unit_price: unitPrice,
+      line_total: qty * unitPrice,
+      treatment_plan_item_id: null,
+      billed_invoice_id: null,
+      is_billed: false,
+    };
+    visit.services = [...(visit.services ?? []), item];
+    saveMockDb(db);
+    return HttpResponse.json({ data: item }, { status: 201 });
+  }),
+
+  http.delete("/api/v1/visits/:id/services/:vsId", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "dentist") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    visit.services = (visit.services ?? []).filter((s) => s.id !== Number(params.vsId));
+    saveMockDb(db);
+    return HttpResponse.json({ message: "Service removed." });
+  }),
+
+  http.put("/api/v1/visits/:id/prescription", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "dentist") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    const body = (await request.json()) as { notes?: string | null };
+    visit.prescription = visit.prescription ?? {
+      id: Date.now(),
+      visit_id: visit.id,
+      patient_id: visit.patient_id,
+      dentist_id: visit.dentist_id,
+      notes: null,
+      printed_at: null,
+      items: [],
+    };
+    visit.prescription.notes = body.notes ?? null;
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit.prescription });
+  }),
+
+  http.post("/api/v1/visits/:id/prescription/items", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "dentist") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    const body = (await request.json()) as {
+      service_id?: number | null;
+      medicine_name?: string;
+      strength?: string | null;
+      unit?: string | null;
+      dose?: string;
+      frequency?: string;
+      duration_days?: number | null;
+      quantity?: number;
+      instructions?: string | null;
+      supplied_by_clinic?: boolean;
+    };
+    const svc = body.service_id ? (db.services ?? []).find((s) => s.id === Number(body.service_id)) : null;
+    const supplied = svc ? Boolean(body.supplied_by_clinic ?? !svc.out_of_stock) : false;
+    const qty = Math.max(1, Number(body.quantity ?? 1));
+    const unitPrice = supplied && svc ? (svc.default_price ?? 0) : 0;
+    visit.prescription = visit.prescription ?? {
+      id: Date.now(),
+      visit_id: visit.id,
+      patient_id: visit.patient_id,
+      dentist_id: visit.dentist_id,
+      notes: null,
+      printed_at: null,
+      items: [],
+    };
+    const item = {
+      id: Date.now() + 1,
+      prescription_id: visit.prescription.id,
+      service_id: svc?.id ?? null,
+      medicine_name: svc ? svc.name : (body.medicine_name ?? "").trim(),
+      strength: svc ? svc.strength ?? null : body.strength ?? null,
+      unit: svc ? svc.unit ?? null : body.unit ?? null,
+      dose: body.dose ?? "",
+      frequency: body.frequency ?? "",
+      duration_days: body.duration_days ?? null,
+      quantity: qty,
+      instructions: body.instructions ?? null,
+      supplied_by_clinic: supplied,
+      unit_price: unitPrice,
+      line_total: unitPrice * qty,
+      billed_invoice_id: null,
+    };
+    visit.prescription.items = [...visit.prescription.items, item];
+    saveMockDb(db);
+    return HttpResponse.json({ data: item, prescription: visit.prescription }, { status: 201 });
+  }),
+
+  http.delete("/api/v1/visits/:id/prescription/items/:itemId", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "dentist") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit || !visit.prescription) return HttpResponse.json({ message: "Not found." }, { status: 404 });
+    visit.prescription.items = visit.prescription.items.filter((i) => i.id !== Number(params.itemId));
+    saveMockDb(db);
+    return HttpResponse.json({ message: "Medicine removed." });
   }),
 
   http.post("/api/v1/visits/:id/leave", async ({ params, request }) => {
@@ -2229,6 +2413,10 @@ export const handlers = [
       code?: string;
       name?: string;
       category?: string;
+      item_type?: "service" | "medicine" | "consultation";
+      strength?: string | null;
+      unit?: string | null;
+      out_of_stock?: boolean;
       default_price?: number;
       is_active?: boolean;
     };
@@ -2242,12 +2430,42 @@ export const handlers = [
       code: body.code.trim().toUpperCase(),
       name: body.name.trim(),
       category: body.category?.trim() || "General",
+      item_type: body.item_type ?? "service",
+      strength: body.strength?.trim() || null,
+      unit: body.unit?.trim() || null,
+      out_of_stock: Boolean(body.out_of_stock ?? false),
       default_price: Math.max(0, Math.round(body.default_price ?? 0)),
       is_active: body.is_active ?? true,
     };
     db.services.push(created);
     saveMockDb(db);
     return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.put("/api/v1/services/:id", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.manage_catalog")) return forbidden();
+    const db = loadMockDb();
+    const svc = (db.services ?? []).find((s) => s.id === Number(params.id));
+    if (!svc) return HttpResponse.json({ message: "Service not found." }, { status: 404 });
+    const body = (await request.json()) as Partial<typeof svc>;
+    Object.assign(svc, body);
+    saveMockDb(db);
+    return HttpResponse.json({ data: svc });
+  }),
+
+  http.patch("/api/v1/services/:id/out-of-stock", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "accountant" && user.role !== "receptionist") return forbidden();
+    const db = loadMockDb();
+    const svc = (db.services ?? []).find((s) => s.id === Number(params.id));
+    if (!svc) return HttpResponse.json({ message: "Service not found." }, { status: 404 });
+    const body = (await request.json()) as { out_of_stock?: boolean };
+    svc.out_of_stock = Boolean(body.out_of_stock);
+    saveMockDb(db);
+    return HttpResponse.json({ data: svc });
   }),
 
   http.get("/api/v1/insurance-providers", () => {

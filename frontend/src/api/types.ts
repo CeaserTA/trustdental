@@ -96,6 +96,57 @@ export interface PendingWaiverSummary {
   created_at: string;
 }
 
+export interface VisitServiceLine {
+  id: number;
+  visit_id: number;
+  service_id: number;
+  description: string;
+  tooth_number: string | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  treatment_plan_item_id: number | null;
+  billed_invoice_id: number | null;
+  is_billed: boolean;
+}
+
+export interface PrescriptionItemLine {
+  id: number;
+  prescription_id: number;
+  service_id: number | null;
+  medicine_name: string;
+  strength: string | null;
+  unit: string | null;
+  dose: string;
+  frequency: string;
+  duration_days: number | null;
+  quantity: number;
+  instructions: string | null;
+  supplied_by_clinic: boolean;
+  unit_price: number;
+  line_total: number;
+  billed_invoice_id: number | null;
+}
+
+export interface PrescriptionRecord {
+  id: number;
+  visit_id: number;
+  patient_id: number;
+  dentist_id: number;
+  notes: string | null;
+  printed_at: string | null;
+  items: PrescriptionItemLine[];
+}
+
+export interface VisitWorkspaceSummary {
+  services_count: number;
+  services_total: number;
+  medicines_count: number;
+  clinic_medicines_count: number;
+  medicines_total: number;
+  estimated_total: number;
+}
+
 export interface VisitSummary {
   id: number;
   patient_id: number;
@@ -134,6 +185,9 @@ export interface VisitSummary {
   needs_admin_review?: boolean;
   review_note?: string | null;
   pending_waiver_request?: PendingWaiverSummary | null;
+  services?: VisitServiceLine[];
+  prescription?: PrescriptionRecord | null;
+  workspace_summary?: VisitWorkspaceSummary;
 }
 
 export interface WaiverRequestItem {
@@ -223,13 +277,19 @@ export interface VisitQueueResponse {
   };
 }
 
+export type ServiceItemType = "service" | "medicine" | "consultation";
+
 export interface ServiceItem {
   id: number;
   code: string;
   name: string;
   category: string;
+  item_type?: ServiceItemType;
+  strength?: string | null;
+  unit?: string | null;
   default_price?: number;
   is_active: boolean;
+  out_of_stock?: boolean;
 }
 
 export type TreatmentPlanStatus =

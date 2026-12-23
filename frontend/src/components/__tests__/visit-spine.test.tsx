@@ -24,6 +24,9 @@ const mocks = vi.hoisted(() => ({
   getVisit: vi.fn(),
   updateVisit: vi.fn(),
   createVisit: vi.fn(),
+  listServices: vi.fn(),
+  listTreatmentPlans: vi.fn(),
+  updatePrescriptionNotes: vi.fn(),
   patientsList: vi.fn(),
   patientsGet: vi.fn(),
   listVisitsNeedingReview: vi.fn(),
@@ -53,6 +56,9 @@ vi.mock("@/api", () => ({
     getVisit: mocks.getVisit,
     updateVisit: mocks.updateVisit,
     createVisit: mocks.createVisit,
+    listServices: mocks.listServices,
+    listTreatmentPlans: mocks.listTreatmentPlans,
+    updatePrescriptionNotes: mocks.updatePrescriptionNotes,
     listVisitsNeedingReview: mocks.listVisitsNeedingReview,
   },
   billingApi: {
@@ -420,6 +426,9 @@ describe("Send to billing confirmation", () => {
         upcoming_appointments: [],
       },
     });
+    mocks.listServices.mockResolvedValue({ data: [] });
+    mocks.listTreatmentPlans.mockResolvedValue({ data: [] });
+    mocks.updatePrescriptionNotes.mockResolvedValue({ data: null });
     const activeVisit = makeVisit({
       id: 88,
       patient_id: 101,
@@ -428,6 +437,29 @@ describe("Send to billing confirmation", () => {
       chief_complaint: "Toothache lower left",
       diagnosis: "Deep caries tooth 36",
       treatment_notes: "Placed composite filling.",
+      services: [
+        {
+          id: 501,
+          visit_id: 88,
+          service_id: 4,
+          description: "Composite filling",
+          tooth_number: "36",
+          quantity: 1,
+          unit_price: 150000,
+          line_total: 150000,
+          treatment_plan_item_id: null,
+          billed_invoice_id: null,
+          is_billed: false,
+        },
+      ],
+      workspace_summary: {
+        services_count: 1,
+        services_total: 150000,
+        medicines_count: 0,
+        clinic_medicines_count: 0,
+        medicines_total: 0,
+        estimated_total: 150000,
+      },
     });
     mocks.getVisit.mockResolvedValue({ data: activeVisit });
     mocks.updateVisit.mockResolvedValue({ data: activeVisit });
@@ -464,7 +496,7 @@ describe("Send to billing confirmation", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Send to billing" }));
 
     await waitFor(() => {
-      expect(mocks.sendVisitToBilling).toHaveBeenCalledWith(88);
+      expect(mocks.sendVisitToBilling).toHaveBeenCalledWith(88, undefined);
     });
     expect(await screen.findByText("Queue page")).toBeInTheDocument();
   });

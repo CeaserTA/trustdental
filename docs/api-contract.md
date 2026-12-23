@@ -491,3 +491,36 @@ Adds status `awaiting_consultation_fee` to `VisitStateMachine` before `waiting_f
 | `GET` | `/visits/needing-review` | Admin (`403` others) | Lists unresolved paid-but-left visits with patient, receipt number, `payment_id`, `amount_paid`, `date`, `review_note`. |
 | `POST` | `/visits/:id/resolve-review` | Admin (`403` others) | Body: `note` (required, min 3 chars). Marks `needs_admin_review = false` and appends resolution note. Audited as `visit_review_resolved`. |
 | `GET` | `/reports/consultation-exceptions` | Admin, Accountant (`403` others) | Query: `from`, `to` (Kampala dates). Lists insurance clearances and Admin waivers with `rows[]` and `totals` (`insurance_count`, `insurance_total`, `waiver_count`, `waiver_total`, `total_count`, `total_amount`). Reconciles with audit log. |
+
+---
+
+## Doctor Workspace (`feat-doctor-workspace`)
+
+Single-screen clinical workspace for `with_doctor` visits: performed clinical services, prescription & clinic-supplied medicines, treatment-plan integration, A5 prescription PDF, and services/medicines price list updates. All new timestamps (`printed_at`, `handed_over_at`) are stored in UTC and formatted in `Africa/Kampala` (`+03:00`).
+
+### Price List & Public Website Rules
+- `services` table adds `item_type` (`'service' | 'medicine' | 'consultation'`, default `'service'`), `strength` (nullable), `unit` (nullable), and `out_of_stock` (boolean, default `false`).
+- `GET /services`: supports `?item_type=service|medicine|consultation` and `?for_workspace=1`. Default `GET /services` continues hiding `default_price` from Dentist for backward compatibility; passing `for_workspace=1` or `item_type` returns `default_price` so the Doctor Workspace pickers can show live UGX totals.
+- `POST /services` & `PUT /services/:id` (Admin, Accountant): accept `item_type`, `strength`, `unit`, `out_of_stock`. Non-service items (`medicine`, `consultation`) are always forced to `show_on_website = false` and excluded from `GET /public/site`, `GET /public/availability`, and `PUT /website/services/:id` (`422`).
+- `PATCH /services/:id/out-of-stock` (Admin, Accountant, Receptionist; `403` Dentist): body `{ out_of_stock: boolean }`. Audited as `service_stock_updated`.
+
+### Changed Visit & Treatment Plan Endpoints
+- `GET /visits/:id` & `GET /patients/:id/visits`: include `services[]` (`VisitServiceLine`), `prescription` (`PrescriptionRecord | null`), and `workspace_summary` (`services_count`, `services_total`, `medicines_count`, `clinic_medicines_count`, `medicines_total`, `estimated_total`).
+- `POST /visits/:id/send-to-billing`: requires non-empty `diagnosis` (`422`); if 0 performed services AND 0 prescription items, requires `{ confirm_empty: true }` (`422` with `code: 'confirm_empty_required'`); returns `data` plus `summary`. After sending, performed services and prescription lines lock; Admin edits require `edit_reason` (min 3 chars, audited).
+- `PATCH /treatment-plan-items/:id/complete`: atomically creates/ensures a linked `visit_services` row on the active `with_doctor` visit (idempotent, copying the price from the service catalog).
+- `PATCH /treatment-plan-items/:id/cancel`: while the linked visit is still `with_doctor`, removes the unbilled linked `visit_services` row (clearing `treatment_plan_item_id` prior to soft-delete so the plan item can be re-completed if needed).
+
+### New Doctor Workspace Endpoints
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/visits/:id/services` | Admin, Receptionist, assigned Dentist (`403` Accountant / other Dentist) | Returns performed clinical services (`data[]`) and `summary`. |
+| `POST` | `/visits/:id/services` | Assigned Dentist, Admin (`403` Receptionist / Accountant) | Body: `service_id` (must be active `item_type = 'service'`), `quantity` (int >= 1), `tooth_number?` (FDI 11–48 / 51–85), `edit_reason?` (Admin only if locked). Price is copied from `services.default_price` and never client-editable. |
+| `POST` | `/visits/:id/services/from-plan-item` | Assigned Dentist, Admin | Body: `treatment_plan_item_id`, `edit_reason?`. Marks the planned treatment item completed on this visit and idempotently records its `visit_services` line. |
+| `PUT` | `/visits/:id/services/:visitServiceId` | Assigned Dentist, Admin | Body: `quantity?`, `tooth_number?` (FDI), `edit_reason?`. Rejects billed lines (`409`). |
+| `DELETE` | `/visits/:id/services/:visitServiceId` | Assigned Dentist, Admin | Query: `edit_reason?`. Soft-deletes an unbilled performed service (nulls `treatment_plan_item_id` first). Rejects billed lines (`409`). |
+| `GET` | `/visits/:id/prescription` | Admin, Receptionist, assigned Dentist (`403` Accountant / other Dentist) | Returns visit prescription (with `items[]`) and `summary`. |
+| `PUT` | `/visits/:id/prescription` | Assigned Dentist, Admin | Body: `notes`, `edit_reason?`. Creates or updates prescription notes. |
+| `POST` | `/visits/:id/prescription/items` | Assigned Dentist, Admin | Body: `service_id?` (active `item_type = 'medicine'`), OR free-text `medicine_name` (forces `supplied_by_clinic = false`, `unit_price = 0`), `strength?`, `unit?`, `dose`, `frequency`, `duration_days?`, `quantity`, `instructions?`, `supplied_by_clinic?` (defaults off when `out_of_stock = true`), `acknowledge_allergy?`, `edit_reason?`. Returns `allergy_warning` + `out_of_stock_warning`; logs `prescription_allergy_acknowledged` when confirmed. |
+| `PUT` | `/visits/:id/prescription/items/:itemId` | Assigned Dentist, Admin | Updates regimen/quantity/supply toggle on unbilled prescription items (free-text stays `supplied_by_clinic = false`, `unit_price = 0`). |
+| `DELETE` | `/visits/:id/prescription/items/:itemId` | Assigned Dentist, Admin | Removes an unbilled prescription item. |
+| `GET` | `/prescriptions/:id/pdf` | Admin, Receptionist, assigned Dentist (`403` Accountant / other Dentist) | Streams A5 `application/pdf` prescription (clinic logo/header, patient name/number/age, date in `Africa/Kampala`, structured table with supply labels, notes, dentist name & signature line). Sets `printed_at` (UTC) and audits `prescription_printed`. |
