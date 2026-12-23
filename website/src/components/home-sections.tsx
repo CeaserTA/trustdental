@@ -241,18 +241,60 @@ export function FaqSection({ faqs, phone }: { faqs: HomeSections['faqs']; phone?
 }
 
 export function FinalCallToAction({ site }: { site: SiteContent }) {
+  const heading = site.cta?.heading?.trim() || 'Ready to schedule your visit?';
+  const body = site.cta?.body?.trim() || 'See your booking options or call us during clinic hours.';
+
   return (
     <section className="bg-surface pb-10 lg:pb-16" aria-labelledby="cta-title">
       <div className="site-container">
-        <div className="blue-panel flex flex-col items-center gap-4 rounded-[2rem] px-6 py-12 text-center lg:rounded-[3rem] lg:py-24">
-          <h2 id="cta-title" className="section-heading max-w-2xl lg:text-5xl lg:tracking-[-1.2px]">{site.cta?.heading?.trim() || 'Ready to schedule your visit?'}</h2>
-          {site.cta?.body?.trim() && <p className="max-w-xl lg:text-lg/7">{site.cta.body}</p>}
-          <div className="mt-2 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row lg:mt-4">
-            <BookLink className="bg-surface text-primary hover:bg-tint lg:px-6" />
+        <div className="blue-panel relative overflow-hidden rounded-[18px] p-[28px] text-left lg:flex lg:min-h-[185px] lg:flex-row lg:items-center lg:justify-between lg:gap-8 lg:px-[44px] lg:py-[40px]">
+          {/* Faint interlocking rings (infinity) watermark behind right-side buttons */}
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            viewBox="0 0 480 260"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="pointer-events-none absolute top-1/2 -right-14 z-0 h-[185px] w-auto -translate-y-1/2 opacity-45 select-none md:-right-6 md:h-[220px] md:opacity-65 lg:-right-2 lg:h-[190%] lg:opacity-100"
+          >
+            {/* Continuous smooth interlocking infinity rings (exact 45-deg tangent arcs) */}
+            <path
+              d="M 179.2 69.2 A 86 86 0 1 0 179.2 190.8 L 300.8 69.2 A 86 86 0 1 1 300.8 190.8 Z"
+              stroke="white"
+              strokeOpacity="0.10"
+              strokeWidth="58"
+              strokeLinejoin="round"
+            />
+            {/* Subtle interlocking over-pass band */}
+            <line
+              x1="179.2"
+              y1="69.2"
+              x2="300.8"
+              y2="190.8"
+              stroke="white"
+              strokeOpacity="0.04"
+              strokeWidth="58"
+            />
+          </svg>
+
+          <div className="relative z-10 max-w-[560px]">
+            <h2
+              id="cta-title"
+              className="text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-on-primary lg:text-[36px]"
+            >
+              {heading}
+            </h2>
+            <p className="mt-2 text-[15px] leading-[1.6] text-white/85">
+              {body}
+            </p>
+          </div>
+
+          <div className="relative z-10 mt-6 flex w-full shrink-0 flex-col gap-[10px] min-[480px]:w-auto min-[480px]:flex-row lg:mt-0">
+            <BookLink className="h-[44px] min-h-[44px] w-full whitespace-nowrap rounded-full bg-surface px-5 py-0 text-[15px] font-semibold leading-none text-primary hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white min-[480px]:w-auto" />
             <CallLink
               phone={site.clinic.phone}
               label={site.clinic.phone || 'Call now'}
-              className="border-on-primary bg-transparent text-on-primary tabular-nums hover:bg-primary-hover lg:px-6 [&>svg]:text-on-primary"
+              className="h-[44px] min-h-[44px] w-full whitespace-nowrap rounded-full border border-white/45 bg-transparent px-5 py-0 text-[15px] font-semibold leading-none text-on-primary tabular-nums hover:border-white/75 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white min-[480px]:w-auto [&>svg]:text-on-primary"
             />
           </div>
         </div>
