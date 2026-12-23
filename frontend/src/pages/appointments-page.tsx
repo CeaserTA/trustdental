@@ -151,7 +151,6 @@ export function AppointmentsPage() {
   };
 
   const canCreate = can(user?.role, "appointments.create");
-  const isAdmin = user?.role === "admin";
 
   const dentistsQuery = useQuery({
     queryKey: ["dentists"],
@@ -746,7 +745,7 @@ export function AppointmentsPage() {
                       const singleDentistOff =
                         dentistFilter !== "all" && statuses.length === 1 && statuses[0] === "off_shift";
                       const isPastCell = isCalendarHourPast(day.iso, hour, pastGraceMinutes);
-                      const canClickCell = canCreate && (!isPastCell || isAdmin);
+                      const canClickCell = canCreate && !isPastCell;
 
                       return (
                         <td
@@ -757,14 +756,11 @@ export function AppointmentsPage() {
                               date: day.iso,
                               startTime: hourStr,
                               dentistId: dentistFilter !== "all" ? Number(dentistFilter) : undefined,
-                              isPastOverride: isPastCell && isAdmin,
                             });
                           }}
                           title={
                             isPastCell
-                              ? isAdmin
-                                ? "Past time slot (Admin override available)"
-                                : "This time has already passed"
+                              ? "This time has already passed"
                               : canCreate
                                 ? `Click to book at ${hourStr}`
                                 : undefined
@@ -773,7 +769,7 @@ export function AppointmentsPage() {
                             "p-xs",
                             idx < 5 && "border-r border-border",
                             isPastCell
-                              ? cn("bg-surface-subtle/80 text-text-muted", isAdmin ? "cursor-pointer" : "cursor-not-allowed")
+                              ? "bg-surface-subtle/80 text-text-muted cursor-not-allowed"
                               : allTimeOff || singleDentistTimeOff
                                 ? "bg-surface-subtle"
                                 : singleDentistOff
@@ -892,7 +888,7 @@ export function AppointmentsPage() {
                       const cellStatus = od ? hourIntervalStatus(od.days[anchorDate], hour) : null;
                       const hourStr = `${String(hour).padStart(2, "0")}:00`;
                       const isPastCell = isCalendarHourPast(anchorDate, hour, pastGraceMinutes);
-                      const canClickCell = canCreate && (!isPastCell || isAdmin);
+                      const canClickCell = canCreate && !isPastCell;
                       return (
                         <td
                           key={dentist.id}
@@ -902,14 +898,11 @@ export function AppointmentsPage() {
                               date: anchorDate,
                               startTime: hourStr,
                               dentistId: dentist.id,
-                              isPastOverride: isPastCell && isAdmin,
                             });
                           }}
                           title={
                             isPastCell
-                              ? isAdmin
-                                ? "Past time slot (Admin override available)"
-                                : "This time has already passed"
+                              ? "This time has already passed"
                               : canCreate
                                 ? `Click to book with ${dentist.name} at ${hourStr}`
                                 : undefined
@@ -918,7 +911,7 @@ export function AppointmentsPage() {
                             "p-xs",
                             idx < visibleDentists.length - 1 && "border-r border-border",
                             isPastCell
-                              ? cn("bg-surface-subtle/80 text-text-muted", isAdmin ? "cursor-pointer" : "cursor-not-allowed")
+                              ? "bg-surface-subtle/80 text-text-muted cursor-not-allowed"
                               : cellStatus === "time_off"
                                 ? "bg-surface-subtle"
                                 : cellStatus === "off_shift"

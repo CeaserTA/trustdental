@@ -49,6 +49,15 @@ class PatientsAndAppointmentsTest extends TestCase
 
         $dup->assertOk()->assertJsonCount(1, 'matches');
 
+        // Search works by full name (both orders), 07xx Ugandan phone, and hyphen-less patient number
+        foreach (['Namukasa Grace', 'Grace Namukasa', '0772123456', '0772 123 456', 'TD000101'] as $q) {
+            $this->actingAs($receptionist)
+                ->getJson('/api/v1/patients?search=' . urlencode($q))
+                ->assertOk()
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.patient_number', 'TD-000101');
+        }
+
         // Invalid Ugandan phone numbers (letters or wrong digit length) are rejected with 422
         foreach (['+256 UYIOOOWOORRRR', '078413620', '07841362045', '1234567890'] as $badPhone) {
             $this->actingAs($receptionist)->postJson('/api/v1/patients', [
@@ -99,6 +108,21 @@ class PatientsAndAppointmentsTest extends TestCase
         $this->actingAs($accountant)->getJson("/api/v1/patients/{$patient->id}/medical-history")
             ->assertForbidden();
         $this->actingAs($accountant)->getJson("/api/v1/patients/{$patient->id}/dental-history")
+            ->assertForbidden();
+
+        // Receptionist also cannot see or edit medical/dental history (doctor/dentist responsibility)
+        $receptionist = User::where('role', Role::Receptionist)->firstOrFail();
+        $recRes = $this->actingAs($receptionist)->getJson("/api/v1/patients/{$patient->id}")
+            ->assertOk();
+        $this->assertArrayNotHasKey('allergies', $recRes->json('data'));
+        $this->assertArrayNotHasKey('medical_history', $recRes->json('data'));
+        $this->assertArrayNotHasKey('dental_history', $recRes->json('data'));
+        $this->actingAs($receptionist)->getJson("/api/v1/patients/{$patient->id}/medical-history")
+            ->assertForbidden();
+        $this->actingAs($receptionist)->putJson("/api/v1/patients/{$patient->id}/medical-history", [
+            'allergies' => 'Latex',
+        ])->assertForbidden();
+        $this->actingAs($receptionist)->getJson("/api/v1/patients/{$patient->id}/dental-history")
             ->assertForbidden();
 
         // Medical history update was audited

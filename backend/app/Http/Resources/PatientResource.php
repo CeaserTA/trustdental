@@ -42,7 +42,8 @@ class PatientResource extends JsonResource
                 ->sum('balance');
         }
 
-        if (! $isAccountant) {
+        $canViewHistory = in_array($request->user()?->role, [Role::Admin, Role::Dentist], true);
+        if ($canViewHistory) {
             $data['allergies'] = $this->relationLoaded('medicalHistory')
                 ? $this->medicalHistory?->allergies
                 : null;

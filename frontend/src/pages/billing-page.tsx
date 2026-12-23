@@ -75,7 +75,7 @@ export function BillingPage() {
     queryFn: () =>
       billingApi.listInvoices({
         search: search.trim() || undefined,
-        status: tab === "outstanding" ? "all" : statusFilter,
+        status: tab === "outstanding" || statusFilter === "all" ? undefined : statusFilter,
         invoice_type: typeFilter === "all" ? undefined : typeFilter,
         outstanding_only: tab === "outstanding",
         per_page: 50,

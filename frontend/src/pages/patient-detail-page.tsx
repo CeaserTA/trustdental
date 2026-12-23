@@ -73,7 +73,8 @@ export function PatientDetailPage() {
   const [selectedAppt, setSelectedAppt] = React.useState<Appointment | null>(null);
 
   const canEditPatient = can(user?.role, "patients.edit");
-  const canViewClinical = can(user?.role, "clinical.history.view");
+  const canViewHistory = can(user?.role, "clinical.history.view");
+  const canViewClinicalRecords = can(user?.role, "clinical.records.view");
   const canEditHistory = can(user?.role, "clinical.history.edit");
   const canCreateAppointment = can(user?.role, "appointments.create");
   const canCreateVisit = can(user?.role, "clinical.records.edit");
@@ -86,7 +87,8 @@ export function PatientDetailPage() {
   const requestedTab = searchParams.get("tab") ?? "overview";
   const visibleTabs = ["overview", "appointments", "messages"];
   if (canViewBilling) visibleTabs.push("billing");
-  if (canViewClinical) visibleTabs.push("medical", "plans", "visits", "files");
+  if (canViewHistory) visibleTabs.push("medical");
+  if (canViewClinicalRecords) visibleTabs.push("plans", "visits", "files");
   const activeTab = visibleTabs.includes(requestedTab) ? requestedTab : "overview";
   const setActiveTab = (tab: string) => {
     const params = new URLSearchParams(searchParams);
@@ -167,7 +169,7 @@ export function PatientDetailPage() {
     patient.gender === "female" ? "Female" : patient.gender === "male" ? "Male" : "Other";
 
   const hasClinicalAlert =
-    canViewClinical && Boolean(patient.allergies || patient.chronic_conditions);
+    canViewHistory && Boolean(patient.allergies || patient.chronic_conditions);
 
   return (
     <div className="flex flex-col gap-lg">
@@ -268,10 +270,10 @@ export function PatientDetailPage() {
             <TabsList className="-mx-xl px-xl">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="appointments">Appointments</TabsTrigger>
-              {canViewClinical ? <TabsTrigger value="medical">Medical History</TabsTrigger> : null}
-              {canViewClinical ? <TabsTrigger value="plans">Treatment Plans</TabsTrigger> : null}
-              {canViewClinical ? <TabsTrigger value="visits">Visits</TabsTrigger> : null}
-              {canViewClinical ? <TabsTrigger value="files">Files</TabsTrigger> : null}
+              {canViewHistory ? <TabsTrigger value="medical">Medical History</TabsTrigger> : null}
+              {canViewClinicalRecords ? <TabsTrigger value="plans">Treatment Plans</TabsTrigger> : null}
+              {canViewClinicalRecords ? <TabsTrigger value="visits">Visits</TabsTrigger> : null}
+              {canViewClinicalRecords ? <TabsTrigger value="files">Files</TabsTrigger> : null}
               {canViewBilling ? <TabsTrigger value="billing">Billing</TabsTrigger> : null}
               <TabsTrigger value="messages">Messages</TabsTrigger>
             </TabsList>
@@ -351,7 +353,7 @@ export function PatientDetailPage() {
                 </Card>
 
                 {/* Emergency contacts card (hidden from Accountant) */}
-                {canViewClinical ? (
+                {canViewClinicalRecords ? (
                   <Card className="flex h-full flex-col">
                     <CardHeader>
                       <CardTitle>Emergency contacts</CardTitle>
@@ -433,7 +435,7 @@ export function PatientDetailPage() {
               </div>
 
               {/* Recent visits list (hidden from Accountant) */}
-              {canViewClinical ? (
+              {canViewClinicalRecords ? (
                 <Card>
                   <CardHeader>
                     <CardTitle>Recent visits</CardTitle>
@@ -646,7 +648,7 @@ export function PatientDetailPage() {
           </div>
         ) : null}
 
-        {activeTab === "medical" && canViewClinical ? (
+        {activeTab === "medical" && canViewHistory ? (
           <PatientHistoryTab
             patientId={patient.id}
             medicalHistory={patient.medical_history}
@@ -656,18 +658,18 @@ export function PatientDetailPage() {
           />
         ) : null}
 
-        {activeTab === "plans" && canViewClinical ? (
+        {activeTab === "plans" && canViewClinicalRecords ? (
           <PatientTreatmentPlansTab patientId={patient.id} canEdit={canCreateVisit} canViewBilling={canViewBilling} />
         ) : null}
 
-        {activeTab === "visits" && canViewClinical ? (
+        {activeTab === "visits" && canViewClinicalRecords ? (
           <PatientVisitsTab
             patientId={patient.id}
             canEdit={canCreateVisit}
           />
         ) : null}
 
-        {activeTab === "files" && canViewClinical ? (
+        {activeTab === "files" && canViewClinicalRecords ? (
           <PatientFilesTab
             patientId={patient.id}
             canUploadClinical={canUploadClinicalFile}
@@ -754,38 +756,38 @@ export function PatientDetailPage() {
           </div>
         </div>
 
-        {canViewClinical ? (
-          <>
-            <div className="mb-lg border-b border-border pb-md">
-              <h2 className="mb-sm font-title text-card-title">Emergency contacts</h2>
-              {patient.emergency_contacts && patient.emergency_contacts.length > 0 ? (
-                <ul className="flex flex-col gap-xs">
-                  {patient.emergency_contacts.map((c) => (
-                    <li key={c.id} className="font-body text-body-md">
-                      {c.name} ({c.relationship}) — <span className="tabular-nums">{c.phone}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="font-body text-body-md text-text-secondary">None recorded.</p>
-              )}
-            </div>
+        {canViewClinicalRecords ? (
+          <div className="mb-lg border-b border-border pb-md">
+            <h2 className="mb-sm font-title text-card-title">Emergency contacts</h2>
+            {patient.emergency_contacts && patient.emergency_contacts.length > 0 ? (
+              <ul className="flex flex-col gap-xs">
+                {patient.emergency_contacts.map((c) => (
+                  <li key={c.id} className="font-body text-body-md">
+                    {c.name} ({c.relationship}) — <span className="tabular-nums">{c.phone}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="font-body text-body-md text-text-secondary">None recorded.</p>
+            )}
+          </div>
+        ) : null}
 
-            <div className="mb-lg">
-              <h2 className="mb-sm font-title text-card-title">Medical &amp; Allergy Summary</h2>
-              <p className="font-body text-body-md">
-                <strong>Allergies:</strong> {patient.medical_history?.allergies || "None reported"}
-              </p>
-              <p className="font-body text-body-md">
-                <strong>Chronic conditions:</strong>{" "}
-                {patient.medical_history?.chronic_conditions || "None reported"}
-              </p>
-              <p className="font-body text-body-md">
-                <strong>Current medications:</strong>{" "}
-                {patient.medical_history?.current_medications || "None reported"}
-              </p>
-            </div>
-          </>
+        {canViewHistory ? (
+          <div className="mb-lg">
+            <h2 className="mb-sm font-title text-card-title">Medical &amp; Allergy Summary</h2>
+            <p className="font-body text-body-md">
+              <strong>Allergies:</strong> {patient.medical_history?.allergies || "None reported"}
+            </p>
+            <p className="font-body text-body-md">
+              <strong>Chronic conditions:</strong>{" "}
+              {patient.medical_history?.chronic_conditions || "None reported"}
+            </p>
+            <p className="font-body text-body-md">
+              <strong>Current medications:</strong>{" "}
+              {patient.medical_history?.current_medications || "None reported"}
+            </p>
+          </div>
         ) : null}
       </section>
 

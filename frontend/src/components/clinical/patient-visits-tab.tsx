@@ -86,7 +86,7 @@ export function PatientVisitsTab({ patientId, canEdit }: PatientVisitsTabProps) 
                         <a
                           href={`${apiBase}/prescriptions/${visit.prescription.id}/pdf`}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener"
                         >
                           <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                           <span>Print Rx</span>

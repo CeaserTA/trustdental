@@ -80,7 +80,6 @@ export function AppointmentForm({
   const [overrideReason, setOverrideReason] = React.useState("");
 
   const clinicToday = getClinicNowParts().date;
-  const isAdmin = user?.role === "admin";
 
   const dentistsQuery = useQuery({
     queryKey: ["dentists"],
@@ -227,7 +226,10 @@ export function AppointmentForm({
     (localSlotInPast ? "This time has already passed. Please choose a later time." : null);
   const canOverrideBlocked = Boolean(
     isShiftBlocked &&
-      (availabilityCheck ? availabilityCheck.can_override : localSlotInPast && isAdmin)
+      !localSlotInPast &&
+      availabilityCheck &&
+      availabilityCheck.code !== "in_the_past" &&
+      availabilityCheck.can_override
   );
 
   const availableTimeSlots = React.useMemo(() => {
@@ -246,9 +248,9 @@ export function AppointmentForm({
   }, [lunchBreak, isEdit, form]);
 
   React.useEffect(() => {
-    setOverrideShift(initialOverride && localSlotInPast && isAdmin);
+    setOverrideShift(false);
     setOverrideReason("");
-  }, [watchedDentistId, watchedDate, watchedTime, watchedDuration, initialOverride, localSlotInPast, isAdmin]);
+  }, [watchedDentistId, watchedDate, watchedTime, watchedDuration, initialOverride]);
 
   const onDutyDentists = onDutyQuery.data?.data ?? [];
   const allDentists = dentistsQuery.data?.data ?? [];
@@ -471,11 +473,7 @@ export function AppointmentForm({
                     checked={overrideShift}
                     onChange={(e) => setOverrideShift(e.target.checked)}
                   />
-                  <span>
-                    {availabilityCheck?.code === "in_the_past" || localSlotInPast
-                      ? "Override past-time restriction"
-                      : "Override shift schedule"}
-                  </span>
+                  <span>Override shift schedule</span>
                 </label>
                 {overrideShift ? (
                   <FormField
@@ -506,7 +504,7 @@ export function AppointmentForm({
           >
             <DatePicker
               id="af-date"
-              min={isAdmin && initialOverride ? undefined : clinicToday}
+              min={clinicToday}
               value={form.watch("date")}
               onChange={(v) => form.setValue("date", v, { shouldValidate: true })}
               error={Boolean(form.formState.errors.date)}
@@ -532,9 +530,8 @@ export function AppointmentForm({
                     Boolean(watchedDate) &&
                     isSlotInPast(watchedDate, slot, pastGraceMinutes) &&
                     !(isEdit && slot === watchedTime);
-                  const disabledSlot = slotPast && !isAdmin;
                   return (
-                    <SelectItem key={slot} value={slot} disabled={disabledSlot}>
+                    <SelectItem key={slot} value={slot} disabled={slotPast}>
                       {slot}
                       {slotPast ? " (passed)" : ""}
                     </SelectItem>

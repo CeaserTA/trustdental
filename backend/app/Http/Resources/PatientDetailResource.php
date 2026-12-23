@@ -27,16 +27,20 @@ class PatientDetailResource extends PatientResource
             $base['latest_invoice'] = null;
         }
 
+        $canViewHistory = in_array($request->user()?->role, [Role::Admin, Role::Dentist], true);
+
         if (! $isAccountant) {
             $base['emergency_contacts'] = EmergencyContactResource::collection(
                 $this->whenLoaded('emergencyContacts', fn () => $this->emergencyContacts, collect())
             )->resolve($request);
-            $base['medical_history'] = $this->medicalHistory
-                ? (new MedicalHistoryResource($this->medicalHistory->loadMissing('updatedBy')))->resolve($request)
-                : null;
-            $base['dental_history'] = $this->dentalHistory
-                ? (new DentalHistoryResource($this->dentalHistory))->resolve($request)
-                : null;
+            if ($canViewHistory) {
+                $base['medical_history'] = $this->medicalHistory
+                    ? (new MedicalHistoryResource($this->medicalHistory->loadMissing('updatedBy')))->resolve($request)
+                    : null;
+                $base['dental_history'] = $this->dentalHistory
+                    ? (new DentalHistoryResource($this->dentalHistory))->resolve($request)
+                    : null;
+            }
             $recentVisitsQuery = $this->visits()
                 ->with(['patient', 'dentist', 'consultationInvoice', 'consultationClearedBy', 'pendingWaiverRequest.requestedBy'])
                 ->orderByDesc('visited_at');

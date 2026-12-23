@@ -17,6 +17,7 @@ import { PatientDetailPage } from "@/pages/patient-detail-page";
 import { PatientRegisterPage } from "@/pages/patient-register-page";
 import { PatientsPage } from "@/pages/patients-page";
 import { RecordVisitPage } from "@/pages/record-visit-page";
+import { AddPrescriptionPage } from "@/pages/add-prescription-page";
 import { VisitBillingPage } from "@/pages/visit-billing-page";
 import { ReportsPage } from "@/pages/reports-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
@@ -125,6 +126,14 @@ export function App() {
                   element={
                     <RequirePermission action="clinical.records.edit">
                       <RecordVisitPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/patients/:id/visits/:visitId/prescription/add"
+                  element={
+                    <RequirePermission action="clinical.records.edit">
+                      <AddPrescriptionPage />
                     </RequirePermission>
                   }
                 />

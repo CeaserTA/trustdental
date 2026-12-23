@@ -88,7 +88,7 @@ class DentistAvailabilityService
 
     public function isCodeOverridable(?string $code): bool
     {
-        return in_array($code, ['in_the_past', 'outside_shift', 'on_time_off', 'during_lunch_break'], true);
+        return in_array($code, ['outside_shift', 'on_time_off', 'during_lunch_break'], true);
     }
 
     public function canUserOverride(User $user): bool

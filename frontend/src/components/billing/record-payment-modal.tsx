@@ -138,8 +138,10 @@ export function RecordPaymentModal({
                 </span>
                 <span className="font-caption text-caption">
                   {recorded.invoice.balance === 0
-                    ? "Consultation fee cleared. The patient is now waiting for the doctor."
-                    : `Remaining balance: ${formatUGX(recorded.invoice.balance)}. Full payment is required to clear the consultation fee.`}
+                    ? recorded.invoice.invoice_type === "consultation"
+                      ? "Consultation fee cleared. The patient is now waiting for the doctor."
+                      : "Invoice paid in full."
+                    : `Remaining balance: ${formatUGX(recorded.invoice.balance)}.`}
                 </span>
               </div>
             </div>
@@ -149,7 +151,7 @@ export function RecordPaymentModal({
                 <a
                   href={`${apiBase}/payments/${recorded.payment.id}/receipt-pdf?format=narrow`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener"
                 >
                   <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   <span>Print receipt</span>

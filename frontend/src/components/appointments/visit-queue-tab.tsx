@@ -896,7 +896,7 @@ export function VisitQueueTab() {
                               <a
                                 href={`${API_BASE}/visits/${visit.id}/statement-pdf?format=a4`}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener"
                               >
                                 <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                 <span>Print statement</span>
@@ -923,7 +923,7 @@ export function VisitQueueTab() {
                               <a
                                 href={`${API_BASE}/visits/${visit.id}/statement-pdf?format=a4`}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener"
                               >
                                 <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                 <span>Print statement</span>
@@ -934,7 +934,7 @@ export function VisitQueueTab() {
                                 <a
                                   href={`${API_BASE}/payments/${visit.latest_receipt_payment_id}/receipt-pdf?format=narrow`}
                                   target="_blank"
-                                  rel="noreferrer"
+                                  rel="noopener"
                                 >
                                   <Receipt className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                   <span>Print receipt</span>

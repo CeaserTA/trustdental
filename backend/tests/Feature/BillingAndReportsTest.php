@@ -86,6 +86,13 @@ class BillingAndReportsTest extends TestCase
 
         $invoiceId = $invRes->json('data.id');
 
+        // Listing invoices with status=all & invoice_type=all must return invoices (not filter where status='all')
+        $this->actingAs($accountant)
+            ->getJson('/api/v1/invoices?status=all&invoice_type=all')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $invoiceId);
+
         // Attempting to bill the same treatment_plan_item_id again => 409 Conflict
         $this->actingAs($accountant)->postJson('/api/v1/invoices', [
             'patient_id' => $this->patient->id,

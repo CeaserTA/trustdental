@@ -122,7 +122,6 @@ const PERMISSION_MATRIX: Record<Role, ReadonlySet<PermissionAction>> = {
     "patients.view_full",
     "patients.create",
     "patients.edit",
-    "clinical.history.view",
     "clinical.records.view",
     "files.view",
     "files.upload_document",

@@ -32,7 +32,6 @@ import { calculateAge, formatDate, formatDateTime, formatUGX } from "@/lib/forma
 import { VISIT_STATUS_LABELS, visitStatusVariant } from "@/lib/visit-utils";
 import {
   AddFromPlanDialog,
-  AddMedicineDialog,
   AddServiceDialog,
   PlanNextStepsDialog,
 } from "@/components/clinical/workspace-dialogs";
@@ -216,7 +215,6 @@ function DoctorWorkspace({
   // Dialog states
   const [addServiceOpen, setAddServiceOpen] = React.useState(false);
   const [addFromPlanOpen, setAddFromPlanOpen] = React.useState(false);
-  const [addMedicineOpen, setAddMedicineOpen] = React.useState(false);
   const [planNextStepsOpen, setPlanNextStepsOpen] = React.useState(false);
   const [removingService, setRemovingService] = React.useState<VisitServiceLine | null>(null);
   const [removingMed, setRemovingMed] = React.useState<PrescriptionItemLine | null>(null);
@@ -373,25 +371,19 @@ function DoctorWorkspace({
     },
   });
 
-  const addMedicineMutation = useMutation({
-    mutationFn: (payload: Parameters<typeof clinicalApi.addPrescriptionItem>[1]) => {
-      const lockReason = isLocked ? requireAdminReasonIfLocked() : undefined;
-      if (isLocked && !lockReason) throw new Error("Admin edit reason is required.");
-      return clinicalApi.addPrescriptionItem(visit.id, { ...payload, edit_reason: lockReason });
-    },
-    onSuccess: (res) => {
-      invalidateAll();
-      setAddMedicineOpen(false);
-      toast({
-        variant: "success",
-        title: "Medicine added to prescription",
-        description: res.allergy_warning
-          ? "Allergy acknowledgement recorded in the audit log."
-          : undefined,
-      });
-    },
-    onError: (err) => setServerError(getPlainErrorMessage(err)),
-  });
+  const handleGoToAddPrescription = async () => {
+    setServerError(null);
+    if (isLocked && isAdmin && adminEditReason.trim().length < 3) {
+      setServerError("Enter an Admin edit reason (at least 3 characters) before adding a prescription item to a locked visit.");
+      return;
+    }
+    if (isDirty) {
+      const ok = await saveVisit(form.getValues(), true);
+      if (!ok) return;
+    }
+    const qs = isLocked && isAdmin ? `?edit_reason=${encodeURIComponent(adminEditReason.trim())}` : "";
+    navigate(`/patients/${patient.id}/visits/${visit.id}/prescription/add${qs}`);
+  };
 
   const deleteMedicineMutation = useMutation({
     mutationFn: (item: PrescriptionItemLine) => {
@@ -800,7 +792,7 @@ function DoctorWorkspace({
                 <a
                   href={`${apiBase}/prescriptions/${prescription.id}/pdf`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener"
                 >
                   <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   <span>Print prescription</span>
@@ -812,10 +804,10 @@ function DoctorWorkspace({
                 type="button"
                 variant="primary"
                 size="sm"
-                onClick={() => setAddMedicineOpen(true)}
+                onClick={handleGoToAddPrescription}
               >
                 <Pill className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                <span>Add medicine</span>
+                <span>Add prescription</span>
               </Button>
             ) : null}
           </div>
@@ -1008,15 +1000,6 @@ function DoctorWorkspace({
         plans={plans}
         isPending={addFromPlanMutation.isPending}
         onSelectPlanItem={(planItemId) => addFromPlanMutation.mutate(planItemId)}
-      />
-
-      <AddMedicineDialog
-        open={addMedicineOpen}
-        onOpenChange={setAddMedicineOpen}
-        medicines={catalogItems}
-        patientAllergies={patient.allergies}
-        isPending={addMedicineMutation.isPending}
-        onSubmit={(payload) => addMedicineMutation.mutate(payload)}
       />
 
       <PlanNextStepsDialog

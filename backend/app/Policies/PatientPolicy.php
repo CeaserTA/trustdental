@@ -40,7 +40,7 @@ class PatientPolicy
 
     public function viewClinical(User $user, Patient $patient): bool
     {
-        return in_array($user->role, [Role::Admin, Role::Dentist, Role::Receptionist], true);
+        return in_array($user->role, [Role::Admin, Role::Dentist], true);
     }
 
     public function updateClinical(User $user, Patient $patient): bool

@@ -246,11 +246,11 @@ class PastBookingValidationTest extends TestCase
             ->assertJsonPath('code', 'outside_opening_hours');
     }
 
-    public function test_admin_override_for_past_time_is_audited_and_receptionist_blocked_by_default(): void
+    public function test_past_time_cannot_be_overridden_even_by_admin(): void
     {
         $this->travelTo(CarbonImmutable::parse('2027-01-14T15:00:00+03:00'));
 
-        // Receptionist cannot override past time by default
+        // Receptionist cannot override past time
         Sanctum::actingAs($this->receptionist);
         $this->postJson('/api/v1/appointments', [
             'patient_id' => $this->patient->id,
@@ -264,29 +264,19 @@ class PastBookingValidationTest extends TestCase
             ->assertJsonPath('code', 'in_the_past')
             ->assertJsonPath('can_override', false);
 
-        // Admin CAN override with a required reason and gets audited
+        // Admin also CANNOT override past time (a past time is a past time)
         Sanctum::actingAs($this->admin);
-        $created = $this->postJson('/api/v1/appointments', [
+        $this->postJson('/api/v1/appointments', [
             'patient_id' => $this->patient->id,
             'dentist_id' => $this->dentist->id,
             'starts_at' => '2027-01-14T10:00:00+03:00',
             'ends_at' => '2027-01-14T10:30:00+03:00',
             'reason' => 'Backfilled walk-in',
             'override_shift' => true,
-            'override_reason' => 'Backfilling morning emergency visit',
-        ])->assertCreated();
-
-        $apptId = $created->json('data.id');
-        $this->assertDatabaseHas('appointments', [
-            'id' => $apptId,
-            'override_reason' => 'Backfilling morning emergency visit',
-            'overridden_by' => $this->admin->id,
-        ]);
-        $this->assertDatabaseHas('audit_logs', [
-            'action' => 'schedule_override',
-            'auditable_type' => 'Appointment',
-            'auditable_id' => $apptId,
-        ]);
+            'override_reason' => 'Trying to override past time',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'in_the_past')
+            ->assertJsonPath('can_override', false);
     }
 
     public function test_reschedule_into_past_blocked_but_editing_status_and_notes_of_past_appointment_works(): void

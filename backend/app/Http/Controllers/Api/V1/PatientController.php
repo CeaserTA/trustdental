@@ -79,11 +79,49 @@ class PatientController extends Controller
         }
 
         if ($search = trim((string) $request->query('search', ''))) {
-            $query->where(function ($q) use ($search) {
+            $compactDigits = preg_replace('/\D+/', '', $search) ?? '';
+            $ugPhoneDigits = null;
+            if (strlen($compactDigits) >= 4) {
+                $ugPhoneDigits = str_starts_with($compactDigits, '0')
+                    ? '256' . substr($compactDigits, 1)
+                    : $compactDigits;
+            }
+            $tokens = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+            $query->where(function ($q) use ($search, $compactDigits, $ugPhoneDigits, $tokens) {
                 $q->where('first_name', 'like', "%{$search}%")
                     ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhereRaw("CONCAT(first_name, ' ', last_name) LIKE ?", ["%{$search}%"])
+                    ->orWhereRaw("CONCAT(last_name, ' ', first_name) LIKE ?", ["%{$search}%"])
                     ->orWhere('phone', 'like', "%{$search}%")
-                    ->orWhere('patient_number', 'like', "%{$search}%");
+                    ->orWhere('patient_number', 'like', "%{$search}%")
+                    ->orWhereRaw("REPLACE(patient_number, '-', '') LIKE ?", ['%' . str_replace('-', '', $search) . '%']);
+
+                if ($compactDigits !== '' && strlen($compactDigits) >= 4) {
+                    $q->orWhereRaw(
+                        "REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') LIKE ?",
+                        ["%{$compactDigits}%"]
+                    );
+                    if ($ugPhoneDigits !== null && $ugPhoneDigits !== $compactDigits) {
+                        $q->orWhereRaw(
+                            "REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', '') LIKE ?",
+                            ["%{$ugPhoneDigits}%"]
+                        );
+                    }
+                }
+
+                if (count($tokens) > 1) {
+                    $q->orWhere(function ($tokenGroup) use ($tokens) {
+                        foreach ($tokens as $token) {
+                            $tokenGroup->where(function ($sub) use ($token) {
+                                $sub->where('first_name', 'like', "%{$token}%")
+                                    ->orWhere('last_name', 'like', "%{$token}%")
+                                    ->orWhere('phone', 'like', "%{$token}%")
+                                    ->orWhere('patient_number', 'like', "%{$token}%");
+                            });
+                        }
+                    });
+                }
             });
         }
 

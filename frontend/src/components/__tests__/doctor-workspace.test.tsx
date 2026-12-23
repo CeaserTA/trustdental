@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { ServiceItem, TreatmentPlan, User, VisitSummary } from "@/api/types";
 import type { Role } from "@/lib/permissions";
 import { ToastProvider } from "@/components/ui/toast";
+import { AddPrescriptionPage } from "@/pages/add-prescription-page";
 import { RecordVisitPage } from "@/pages/record-visit-page";
 
 const authState = {
@@ -248,6 +249,10 @@ function renderWorkspace(initialEntry = "/patients/101/visits/90") {
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route path="/patients/:id/visits/:visitId" element={<RecordVisitPage />} />
+            <Route
+              path="/patients/:id/visits/:visitId/prescription/add"
+              element={<AddPrescriptionPage />}
+            />
             <Route path="/appointments" element={<div>Queue page</div>} />
           </Routes>
         </MemoryRouter>
@@ -345,32 +350,34 @@ describe("Doctor Workspace (RecordVisitPage)", () => {
     });
   });
 
-  it("AddMedicineDialog defaults out-of-stock off and enforces allergy confirmation before submit", async () => {
+  it("AddPrescriptionPage opens as a dedicated page, defaults out-of-stock off, and enforces allergy confirmation before submit", async () => {
     authState.user = makeUser("dentist", 2, "Dr. Ruth");
     mocks.getVisit.mockResolvedValue({ data: makeVisit({ prescription: null }) });
 
     renderWorkspace();
-    fireEvent.click(await screen.findByRole("button", { name: "Add medicine" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add prescription" }));
 
-    const dialog = await screen.findByRole("dialog");
+    // Navigated to dedicated page (no modal dialog)
+    expect(await screen.findByRole("heading", { name: "Add prescription" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     // 1. Out-of-stock medicine (Ibuprofen) shows warning and defaults supplied_by_clinic off
-    fireEvent.click(within(dialog).getByText("Ibuprofen"));
-    expect(within(dialog).getByText(/is marked/)).toBeInTheDocument();
-    const suppliedCheckbox = within(dialog).getByRole("switch", { name: /Supplied by the clinic/i });
+    fireEvent.click(screen.getByText("Ibuprofen"));
+    expect(screen.getByText(/is marked/)).toBeInTheDocument();
+    const suppliedCheckbox = screen.getByRole("switch", { name: /Supplied by the clinic/i });
     expect(suppliedCheckbox).not.toBeChecked();
 
     // 2. Allergy match (Amoxicillin vs patient allergies "Amoxicillin") blocks submit until confirmed
-    fireEvent.click(within(dialog).getByText("Amoxicillin"));
-    expect(within(dialog).getByText(/Allergy warning:/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Amoxicillin"));
+    expect(screen.getByText(/Allergy warning:/i)).toBeInTheDocument();
 
-    fireEvent.change(within(dialog).getByLabelText(/Dose/), { target: { value: "1 capsule" } });
-    fireEvent.change(within(dialog).getByLabelText(/Frequency/), { target: { value: "3 times a day" } });
+    fireEvent.change(screen.getByLabelText(/Dose/), { target: { value: "1 capsule" } });
+    fireEvent.change(screen.getByLabelText(/Frequency/), { target: { value: "3 times a day" } });
 
-    const submitBtn = within(dialog).getByRole("button", { name: "Add medicine" });
+    const submitBtn = screen.getByRole("button", { name: "Save & return to visit" });
     expect(submitBtn).toBeDisabled();
 
-    const allergyCheck = within(dialog).getByRole("checkbox", { name: /I reviewed the allergy alert/i });
+    const allergyCheck = screen.getByRole("checkbox", { name: /I reviewed the allergy alert/i });
     fireEvent.click(allergyCheck);
     expect(submitBtn).not.toBeDisabled();
 
@@ -425,7 +432,7 @@ describe("Doctor Workspace (RecordVisitPage)", () => {
     expect(await screen.findByText(/Read-only view for Receptionist/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Print prescription/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add service" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add medicine" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add prescription" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send to billing" })).not.toBeInTheDocument();
     r2.unmount();
 

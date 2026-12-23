@@ -39,10 +39,10 @@ class InvoiceController extends Controller
         if ($patientId = $request->query('patient_id')) {
             $query->where('patient_id', (int) $patientId);
         }
-        if ($status = $request->query('status')) {
+        if (($status = $request->query('status')) && $status !== 'all') {
             $query->where('status', $status);
         }
-        if ($invoiceType = $request->query('invoice_type')) {
+        if (($invoiceType = $request->query('invoice_type')) && $invoiceType !== 'all') {
             $query->where('invoice_type', $invoiceType);
         }
         if (filter_var($request->query('outstanding_only'), FILTER_VALIDATE_BOOLEAN)) {

@@ -361,7 +361,7 @@ export function VisitBillingPage() {
               <a
                 href={`${API_BASE}/prescriptions/${visit.prescription_id}/pdf`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener"
               >
                 <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 <span>Print prescription</span>
@@ -372,7 +372,7 @@ export function VisitBillingPage() {
             <a
               href={`${API_BASE}/visits/${visit.id}/statement-pdf?format=a4`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener"
             >
               <Receipt className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>Print statement (A4)</span>
@@ -382,7 +382,7 @@ export function VisitBillingPage() {
             <a
               href={`${API_BASE}/visits/${visit.id}/statement-pdf?format=narrow`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener"
             >
               <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>80mm statement</span>
@@ -842,7 +842,7 @@ export function VisitBillingPage() {
                                   <a
                                     href={`${API_BASE}/payments/${p.id}/receipt-pdf?format=narrow`}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener"
                                   >
                                     <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                     <span>Receipt</span>

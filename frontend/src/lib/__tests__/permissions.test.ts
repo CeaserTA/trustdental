@@ -37,7 +37,7 @@ describe("can(role, action) permission matrix", () => {
   it("allows Receptionist front-desk tasks and document upload, but blocks clinical edits and voids", () => {
     expect(can("receptionist", "patients.create")).toBe(true);
     expect(can("receptionist", "appointments.create")).toBe(true);
-    expect(can("receptionist", "clinical.history.view")).toBe(true);
+    expect(can("receptionist", "clinical.history.view")).toBe(false);
     expect(can("receptionist", "clinical.history.edit")).toBe(false);
     expect(can("receptionist", "files.upload_document")).toBe(true);
     expect(can("receptionist", "files.upload_clinical")).toBe(false);
