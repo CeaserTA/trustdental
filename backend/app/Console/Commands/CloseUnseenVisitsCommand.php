@@ -39,8 +39,11 @@ class CloseUnseenVisitsCommand extends Command
         [, $endUtc] = ClinicTime::rangeBoundsUtc($today, $today);
 
         $waitingVisits = Visit::query()
-            ->with(['patient', 'dentist', 'appointment'])
-            ->where('status', Visit::STATUS_WAITING_FOR_DOCTOR)
+            ->with(['patient', 'dentist', 'appointment', 'consultationInvoice'])
+            ->whereIn('status', [
+                Visit::STATUS_AWAITING_CONSULTATION_FEE,
+                Visit::STATUS_WAITING_FOR_DOCTOR,
+            ])
             ->where('checked_in_at', '<=', $endUtc->toDateTimeString())
             ->orderBy('checked_in_at')
             ->get();

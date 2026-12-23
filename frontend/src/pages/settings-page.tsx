@@ -1,8 +1,10 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import {
   appointmentsApi,
+  clinicalApi,
   hasAnyMockedModule,
   schedulesApi,
   settingsApi,
@@ -15,7 +17,7 @@ import {
 } from "@/api";
 import { websiteAdminApi, websiteAdminEnabled } from "@/api/website-admin";
 import { getPlainErrorMessage } from "@/lib/api-errors";
-import { formatDate, formatDateTime, formatTime } from "@/lib/formatters";
+import { formatDate, formatDateTime, formatTime, formatUGX } from "@/lib/formatters";
 import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,13 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SearchInput } from "@/components/ui/search-input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { DataTable, type TableColumn } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -54,6 +63,12 @@ export function SettingsPage() {
     queryKey: ["website", "settings"],
     queryFn: websiteAdminApi.settings,
     enabled: tab === "clinic" && showOpeningHours,
+  });
+
+  const servicesQuery = useQuery({
+    queryKey: ["services"],
+    queryFn: () => clinicalApi.listServices(),
+    enabled: tab === "clinic",
   });
 
   const [draft, setDraft] = React.useState<ClinicSettings | null>(null);
@@ -465,6 +480,68 @@ export function SettingsPage() {
                       </FormField>
                     </div>
                   ) : null}
+                </div>
+                <div className="md:col-span-2 flex flex-col gap-md rounded border border-border bg-surface-subtle p-md">
+                  <label className="inline-flex cursor-pointer items-start gap-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={draft.consultation_fee_required ?? true}
+                      onChange={(e) =>
+                        setDraft({ ...draft, consultation_fee_required: e.target.checked })
+                      }
+                    />
+                    <span className="flex flex-col">
+                      <span className="font-body text-body-medium text-text-primary">
+                        Require consultation fee before doctor visit
+                      </span>
+                      <span className="font-caption text-caption text-text-secondary">
+                        When enabled, checked-in patients wait in Awaiting fee until the consultation
+                        invoice is paid, covered by qualifying insurance, or waived by an Admin.
+                      </span>
+                    </span>
+                  </label>
+                  <div className="grid grid-cols-1 gap-md sm:grid-cols-2 sm:items-end">
+                    <FormField label="Consultation fee service" htmlFor="st-cons-svc">
+                      <Select
+                        value={draft.consultation_service_id ? String(draft.consultation_service_id) : ""}
+                        onValueChange={(v) =>
+                          setDraft({ ...draft, consultation_service_id: v ? Number(v) : null })
+                        }
+                      >
+                        <SelectTrigger id="st-cons-svc">
+                          <SelectValue placeholder="Choose consultation service" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(servicesQuery.data?.data ?? [])
+                            .filter((s) => s.is_active)
+                            .map((s) => (
+                              <SelectItem key={s.id} value={String(s.id)}>
+                                {s.code} · {s.name} ({formatUGX(s.default_price ?? 0)})
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </FormField>
+                    <div className="flex flex-col gap-xs pb-xs">
+                      <span className="font-body text-body-medium tabular-nums text-text-primary">
+                        Current fee:{" "}
+                        {formatUGX(
+                          (servicesQuery.data?.data ?? []).find(
+                            (s) => s.id === draft.consultation_service_id
+                          )?.default_price ??
+                            draft.consultation_fee_amount ??
+                            0
+                        )}
+                      </span>
+                      <Link
+                        to="/billing?tab=services"
+                        className="font-label text-label-sm text-primary hover:underline"
+                      >
+                        Edit service price in Billing
+                      </Link>
+                    </div>
+                  </div>
                 </div>
                 <div className="md:col-span-2">
                   <label className="inline-flex cursor-pointer items-start gap-sm">

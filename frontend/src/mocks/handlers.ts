@@ -1463,6 +1463,7 @@ export const handlers = [
       (v) => toKampalaDate(v.checked_in_at ?? v.visited_at) === targetDate
     );
     const counts: Record<string, number> = {
+      awaiting_consultation_fee: 0,
       waiting_for_doctor: 0,
       with_doctor: 0,
       ready_for_billing: 0,
@@ -1477,24 +1478,34 @@ export const handlers = [
     }
 
     if (user.role === "dentist") {
+      const order: Record<string, number> = {
+        waiting_for_doctor: 0,
+        with_doctor: 1,
+        awaiting_consultation_fee: 2,
+      };
       const mine = allVisits
         .filter(
           (v) =>
             v.dentist_id === user.id &&
-            (v.status === "waiting_for_doctor" || v.status === "with_doctor")
+            (v.status === "awaiting_consultation_fee" ||
+              v.status === "waiting_for_doctor" ||
+              v.status === "with_doctor")
         )
-        .sort((a, b) => (a.status === b.status ? 0 : a.status === "waiting_for_doctor" ? -1 : 1));
+        .sort((a, b) => (order[a.status] ?? 99) - (order[b.status] ?? 99));
       return HttpResponse.json({
         data: mine,
         meta: {
           date: targetDate,
           clinic_now: new Date().toISOString(),
           counts: {
+            awaiting_consultation_fee: mine.filter((v) => v.status === "awaiting_consultation_fee").length,
             waiting_for_doctor: mine.filter((v) => v.status === "waiting_for_doctor").length,
             with_doctor: mine.filter((v) => v.status === "with_doctor").length,
           },
           walk_in_cutoff_minutes: db.settings.walk_in_cutoff_minutes ?? 0,
           on_duty_dentists: [],
+          needs_review_count: 0,
+          pending_waiver_count: 0,
         },
       });
     }
@@ -1670,7 +1681,7 @@ export const handlers = [
     const db = loadMockDb();
     const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
     if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
-    if (visit.status !== "waiting_for_doctor") {
+    if (visit.status !== "waiting_for_doctor" && visit.status !== "awaiting_consultation_fee") {
       return HttpResponse.json({ message: `Cannot mark visit as left from '${visit.status}'.` }, { status: 409 });
     }
     visit.status = "left_without_being_seen";
@@ -1691,7 +1702,7 @@ export const handlers = [
     const db = loadMockDb();
     const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
     if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
-    if (visit.status !== "waiting_for_doctor") {
+    if (visit.status !== "waiting_for_doctor" && visit.status !== "awaiting_consultation_fee") {
       return HttpResponse.json({ message: `Cannot undo check-in from '${visit.status}'.` }, { status: 409 });
     }
     visit.status = "cancelled";
@@ -1708,7 +1719,7 @@ export const handlers = [
     const db = loadMockDb();
     const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
     if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
-    if (visit.status !== "waiting_for_doctor") {
+    if (visit.status !== "waiting_for_doctor" && visit.status !== "awaiting_consultation_fee") {
       return HttpResponse.json({ message: `Cannot reassign from '${visit.status}'.` }, { status: 409 });
     }
     const dentist = db.users.find((u) => u.id === Number(body.dentist_id) && u.role === "dentist" && u.is_active);
@@ -1719,6 +1730,253 @@ export const handlers = [
     visit.dentist_name = dentist.name;
     saveMockDb(db);
     return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/consultation/insurance-clear", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { patient_insurance_id?: number };
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "awaiting_consultation_fee") {
+      return HttpResponse.json({ message: `Visit status is '${visit.status}'.` }, { status: 409 });
+    }
+    const pi = (db.patientInsurances ?? []).find(
+      (i) => i.id === Number(body.patient_insurance_id) && i.patient_id === visit.patient_id && i.is_active
+    );
+    const provider = pi
+      ? (db.insuranceProviders ?? []).find((p) => p.id === pi.insurance_provider_id)
+      : null;
+    if (!pi || !provider || !provider.is_active || provider.covers_consultation === false) {
+      return HttpResponse.json({ message: "Insurance policy does not cover consultation fees." }, { status: 422 });
+    }
+    visit.status = "waiting_for_doctor";
+    visit.consultation_cleared_via = "insurance";
+    visit.consultation_cleared_at = new Date().toISOString();
+    visit.consultation_balance = 0;
+    visit.consultation_invoice_status = "paid";
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/consultation/waive", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason || body.reason.trim().length < 5) {
+      return HttpResponse.json({ message: "Waiver reason must be at least 5 characters." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "awaiting_consultation_fee") {
+      return HttpResponse.json({ message: `Visit status is '${visit.status}'.` }, { status: 409 });
+    }
+    visit.status = "waiting_for_doctor";
+    visit.consultation_cleared_via = "waiver";
+    visit.consultation_cleared_at = new Date().toISOString();
+    visit.status_reason = body.reason.trim();
+    visit.consultation_balance = 0;
+    visit.consultation_invoice_status = "void";
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/consultation/waiver-request", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role === "accountant") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason || body.reason.trim().length < 3) {
+      return HttpResponse.json({ message: "Reason is required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    db.waiverRequests = db.waiverRequests ?? [];
+    if (db.waiverRequests.some((r) => r.visit_id === visit.id && r.status === "pending")) {
+      return HttpResponse.json({ message: "There is already a pending waiver request for this visit." }, { status: 409 });
+    }
+    const nextId = Math.max(0, ...db.waiverRequests.map((r) => r.id)) + 1;
+    const reqItem = {
+      id: nextId,
+      visit_id: visit.id,
+      patient_id: visit.patient_id,
+      patient_name: visit.patient_name ?? "",
+      patient_number: visit.patient_number ?? "",
+      dentist_name: visit.dentist_name,
+      consultation_fee_amount: visit.consultation_fee_amount ?? 50000,
+      consultation_invoice_number: visit.consultation_invoice_number ?? null,
+      requested_by: user.id,
+      requested_by_name: user.name,
+      reason: body.reason.trim(),
+      status: "pending" as const,
+      decided_by: null,
+      decided_by_name: null,
+      decided_at: null,
+      decision_note: null,
+      created_at: new Date().toISOString(),
+    };
+    db.waiverRequests.unshift(reqItem);
+    visit.pending_waiver_request = {
+      id: reqItem.id,
+      reason: reqItem.reason,
+      requested_by: reqItem.requested_by,
+      requested_by_name: reqItem.requested_by_name,
+      created_at: reqItem.created_at,
+    };
+    saveMockDb(db);
+    return HttpResponse.json({ data: reqItem }, { status: 201 });
+  }),
+
+  http.get("/api/v1/waiver-requests", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const db = loadMockDb();
+    const url = new URL(request.url);
+    const status = url.searchParams.get("status");
+    const all = db.waiverRequests ?? [];
+    const list = status ? all.filter((r) => r.status === status) : all;
+    return HttpResponse.json({
+      data: list,
+      meta: {
+        count: list.length,
+        pending_count: all.filter((r) => r.status === "pending").length,
+      },
+    });
+  }),
+
+  http.post("/api/v1/waiver-requests/:id/approve", async ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const db = loadMockDb();
+    const reqItem = (db.waiverRequests ?? []).find((r) => r.id === Number(params.id));
+    if (!reqItem) return HttpResponse.json({ message: "Not found." }, { status: 404 });
+    reqItem.status = "approved";
+    reqItem.decided_by = user.id;
+    reqItem.decided_by_name = user.name;
+    reqItem.decided_at = new Date().toISOString();
+    const visit = (db.visits ?? []).find((v) => v.id === reqItem.visit_id);
+    if (visit) {
+      visit.status = "waiting_for_doctor";
+      visit.consultation_cleared_via = "waiver";
+      visit.consultation_cleared_at = new Date().toISOString();
+      visit.pending_waiver_request = null;
+    }
+    saveMockDb(db);
+    return HttpResponse.json({ data: { waiver_request: reqItem, visit } });
+  }),
+
+  http.post("/api/v1/waiver-requests/:id/reject", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const body = (await request.json()) as { note?: string };
+    if (!body.note?.trim()) {
+      return HttpResponse.json({ message: "Decision note is required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const reqItem = (db.waiverRequests ?? []).find((r) => r.id === Number(params.id));
+    if (!reqItem) return HttpResponse.json({ message: "Not found." }, { status: 404 });
+    reqItem.status = "rejected";
+    reqItem.decided_by = user.id;
+    reqItem.decided_by_name = user.name;
+    reqItem.decided_at = new Date().toISOString();
+    reqItem.decision_note = body.note.trim();
+    const visit = (db.visits ?? []).find((v) => v.id === reqItem.visit_id);
+    if (visit) visit.pending_waiver_request = null;
+    saveMockDb(db);
+    return HttpResponse.json({ data: reqItem });
+  }),
+
+  http.get("/api/v1/visits/needing-review", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const db = loadMockDb();
+    const list = (db.visits ?? [])
+      .filter((v) => v.needs_admin_review)
+      .map((v) => ({
+        visit_id: v.id,
+        patient_id: v.patient_id,
+        patient_name: v.patient_name ?? "",
+        patient_number: v.patient_number ?? "",
+        dentist_name: v.dentist_name,
+        date: v.left_at ?? v.checked_in_at,
+        invoice_id: v.consultation_invoice_id ?? null,
+        invoice_number: v.consultation_invoice_number ?? null,
+        amount_paid: v.consultation_amount_paid ?? 0,
+        payment_id: null,
+        receipt_number: null,
+        review_note: v.review_note ?? null,
+      }));
+    return HttpResponse.json({ data: list, meta: { count: list.length } });
+  }),
+
+  http.post("/api/v1/visits/:id/resolve-review", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const body = (await request.json()) as { note?: string };
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Not found." }, { status: 404 });
+    visit.needs_admin_review = false;
+    visit.review_note = body.note?.trim() ?? visit.review_note;
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.get("/api/v1/reports/consultation-exceptions", ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "accountant") return forbidden();
+    const url = new URL(request.url);
+    const from = url.searchParams.get("from") ?? "";
+    const to = url.searchParams.get("to") ?? "";
+    const db = loadMockDb();
+    const rows = (db.visits ?? [])
+      .filter(
+        (v) =>
+          v.consultation_cleared_via === "insurance" ||
+          v.consultation_cleared_via === "waiver"
+      )
+      .map((v) => ({
+        visit_id: v.id,
+        date: v.consultation_cleared_at ?? v.checked_in_at,
+        patient_id: v.patient_id,
+        patient_name: v.patient_name ?? "",
+        patient_number: v.patient_number ?? "",
+        invoice_id: v.consultation_invoice_id ?? null,
+        invoice_number: v.consultation_invoice_number ?? null,
+        amount: v.consultation_fee_amount ?? 50000,
+        method: v.consultation_cleared_via as "insurance" | "waiver",
+        detail: v.status_reason ?? "Consultation exception",
+        actor_id: user.id,
+        actor_name: v.consultation_cleared_by_name ?? user.name,
+      }));
+    const insRows = rows.filter((r) => r.method === "insurance");
+    const wavRows = rows.filter((r) => r.method === "waiver");
+    return HttpResponse.json({
+      data: {
+        from,
+        to,
+        rows,
+        totals: {
+          insurance_count: insRows.length,
+          insurance_total: insRows.reduce((s, r) => s + r.amount, 0),
+          waiver_count: wavRows.length,
+          waiver_total: wavRows.reduce((s, r) => s + r.amount, 0),
+          total_count: rows.length,
+          total_amount: rows.reduce((s, r) => s + r.amount, 0),
+        },
+      },
+    });
   }),
 
   http.get("/api/v1/patients/:id/treatment-plans", ({ params }) => {
@@ -2022,10 +2280,24 @@ export const handlers = [
       contact: body.contact?.trim() || "",
       notes: body.notes?.trim() || null,
       is_active: body.is_active ?? true,
+      covers_consultation: (body as { covers_consultation?: boolean }).covers_consultation ?? true,
     };
     db.insuranceProviders.push(created);
     saveMockDb(db);
     return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.put("/api/v1/insurance-providers/:id", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.manage_catalog")) return forbidden();
+    const db = loadMockDb();
+    const provider = (db.insuranceProviders ?? []).find((p) => p.id === Number(params.id));
+    if (!provider) return HttpResponse.json({ message: "Provider not found." }, { status: 404 });
+    const body = (await request.json()) as Partial<typeof provider>;
+    Object.assign(provider, body);
+    saveMockDb(db);
+    return HttpResponse.json({ data: provider });
   }),
 
   http.get("/api/v1/patients/:id/insurances", ({ params }) => {

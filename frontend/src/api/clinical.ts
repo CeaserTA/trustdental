@@ -7,8 +7,10 @@ import type {
   TreatmentPlan,
   TreatmentPlanItem,
   TreatmentPlanStatus,
+  VisitNeedingReviewItem,
   VisitQueueResponse,
   VisitSummary,
+  WaiverRequestItem,
 } from "@/api/types";
 
 export interface CreateVisitPayload {
@@ -149,6 +151,75 @@ export const clinicalApi = {
       body: { dentist_id: dentistId },
     });
   },
+  clearConsultationByInsurance(visitId: number, patientInsuranceId: number) {
+    return apiRequest<SingleResponse<VisitSummary>>(
+      `/visits/${visitId}/consultation/insurance-clear`,
+      {
+        method: "POST",
+        module: "clinical",
+        body: { patient_insurance_id: patientInsuranceId },
+      }
+    );
+  },
+  waiveConsultation(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/consultation/waive`, {
+      method: "POST",
+      module: "clinical",
+      body: { reason },
+    });
+  },
+  requestConsultationWaiver(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<WaiverRequestItem>>(
+      `/visits/${visitId}/consultation/waiver-request`,
+      {
+        method: "POST",
+        module: "clinical",
+        body: { reason },
+      }
+    );
+  },
+  listWaiverRequests(params: { status?: "pending" | "approved" | "rejected" } = {}) {
+    return apiRequest<{ data: WaiverRequestItem[]; meta: { count: number; pending_count: number } }>(
+      "/waiver-requests",
+      {
+        method: "GET",
+        module: "clinical",
+        query: { ...params },
+      }
+    );
+  },
+  approveWaiverRequest(id: number, note?: string) {
+    return apiRequest<
+      SingleResponse<{ waiver_request: WaiverRequestItem; visit: VisitSummary }>
+    >(`/waiver-requests/${id}/approve`, {
+      method: "POST",
+      module: "clinical",
+      body: note ? { note } : {},
+    });
+  },
+  rejectWaiverRequest(id: number, note: string) {
+    return apiRequest<SingleResponse<WaiverRequestItem>>(`/waiver-requests/${id}/reject`, {
+      method: "POST",
+      module: "clinical",
+      body: { note },
+    });
+  },
+  listVisitsNeedingReview() {
+    return apiRequest<{ data: VisitNeedingReviewItem[]; meta: { count: number } }>(
+      "/visits/needing-review",
+      {
+        method: "GET",
+        module: "clinical",
+      }
+    );
+  },
+  resolveVisitReview(visitId: number, note: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/resolve-review`, {
+      method: "POST",
+      module: "clinical",
+      body: { note },
+    });
+  },
   listTreatmentPlans(patientId: number) {
     return apiRequest<{ data: TreatmentPlan[] }>(`/patients/${patientId}/treatment-plans`, {
       method: "GET",
@@ -176,13 +247,20 @@ export const clinicalApi = {
       body: payload,
     });
   },
-  completeTreatmentPlanItem(itemId: number, visitId?: number | null) {
+  completeTreatmentPlanItem(
+    itemId: number,
+    visitId?: number | null,
+    historicalReason?: string | null
+  ) {
     return apiRequest<SingleResponse<TreatmentPlanItem>>(
       `/treatment-plan-items/${itemId}/complete`,
       {
         method: "PATCH",
         module: "clinical",
-        body: { visit_id: visitId ?? null },
+        body: {
+          visit_id: visitId ?? null,
+          ...(historicalReason ? { historical_reason: historicalReason } : {}),
+        },
       }
     );
   },

@@ -1,21 +1,35 @@
 import * as React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRightLeft,
+  CheckCircle2,
   Clock,
+  CreditCard,
   ExternalLink,
+  MoreVertical,
   Play,
   RotateCcw,
+  ShieldCheck,
+  ShieldOff,
   UserPlus,
   UserX,
 } from "lucide-react";
-import { clinicalApi, patientsApi, type VisitStatus, type VisitSummary } from "@/api";
+import {
+  billingApi,
+  clinicalApi,
+  patientsApi,
+  type VisitNeedingReviewItem,
+  type VisitStatus,
+  type VisitSummary,
+} from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
-import { formatClinicDayLabel, formatTime, getClinicTodayIso } from "@/lib/formatters";
+import { formatClinicDayLabel, formatDateTime, formatTime, formatUGX, getClinicTodayIso } from "@/lib/formatters";
 import { formatWaitingDuration, VISIT_STATUS_LABELS, visitStatusVariant } from "@/lib/visit-utils";
+import { RecordPaymentModal } from "@/components/billing/record-payment-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -34,6 +48,7 @@ import { useToast } from "@/components/ui/toast";
 
 const QUEUE_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "all", label: "All" },
+  { value: "awaiting_consultation_fee", label: "Awaiting fee" },
   { value: "waiting_for_doctor", label: "Waiting" },
   { value: "with_doctor", label: "With doctor" },
   { value: "ready_for_billing", label: "Ready for billing" },
@@ -44,15 +59,18 @@ const QUEUE_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
 export function VisitQueueTab() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
   const isDentist = user?.role === "dentist";
   const isAdmin = user?.role === "admin";
-  const canManageQueue = user?.role === "admin" || user?.role === "receptionist";
+  const isReceptionist = user?.role === "receptionist";
+  const canManageQueue = isAdmin || isReceptionist;
 
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [tickMinutes, setTickMinutes] = React.useState(0);
+  const [openMenuVisitId, setOpenMenuVisitId] = React.useState<number | null>(null);
 
   // Refresh waiting time every minute
   React.useEffect(() => {
@@ -69,6 +87,13 @@ export function VisitQueueTab() {
         date: "today",
         status: !isDentist && statusFilter !== "all" ? statusFilter : undefined,
       }),
+    refetchInterval: 60_000,
+  });
+
+  const needingReviewQuery = useQuery({
+    queryKey: ["visits", "needing-review"],
+    queryFn: () => clinicalApi.listVisitsNeedingReview(),
+    enabled: isAdmin,
     refetchInterval: 60_000,
   });
 
@@ -91,6 +116,26 @@ export function VisitQueueTab() {
     enabled: walkInOpen,
   });
 
+  // Consultation Payment Modal state
+  const [payingVisit, setPayingVisit] = React.useState<VisitSummary | null>(null);
+
+  // Insurance clearance dialog state
+  const [insuringVisit, setInsuringVisit] = React.useState<VisitSummary | null>(null);
+  const [selectedInsuranceId, setSelectedInsuranceId] = React.useState("");
+  const patientInsurancesQuery = useQuery({
+    queryKey: ["patients", insuringVisit?.patient_id, "insurances"],
+    queryFn: () => billingApi.listPatientInsurances(insuringVisit!.patient_id),
+    enabled: Boolean(insuringVisit),
+  });
+
+  // Direct Admin Waive modal state
+  const [waivingVisit, setWaivingVisit] = React.useState<VisitSummary | null>(null);
+  const [waiveReason, setWaiveReason] = React.useState("");
+
+  // Emergency Waiver Request modal state (Receptionist & Dentist)
+  const [requestingWaiverVisit, setRequestingWaiverVisit] = React.useState<VisitSummary | null>(null);
+  const [waiverRequestReason, setWaiverRequestReason] = React.useState("");
+
   // Reason dialog state (Leave / Undo check-in)
   const [reasonAction, setReasonAction] = React.useState<{
     kind: "leave" | "undo";
@@ -102,11 +147,34 @@ export function VisitQueueTab() {
   const [reassignVisit, setReassignVisit] = React.useState<VisitSummary | null>(null);
   const [reassignDentistId, setReassignDentistId] = React.useState("");
 
+  // Admin "Needs review" dialogs (Resolve & Reverse payment shortcut)
+  const [resolvingReview, setResolvingReview] = React.useState<VisitNeedingReviewItem | null>(null);
+  const [resolveNote, setResolveNote] = React.useState("");
+  const [reversingReview, setReversingReview] = React.useState<VisitNeedingReviewItem | null>(null);
+  const [reverseReason, setReverseReason] = React.useState("");
+
   const invalidateQueue = () => {
     queryClient.invalidateQueries({ queryKey: ["visits"] });
     queryClient.invalidateQueries({ queryKey: ["appointments"] });
     queryClient.invalidateQueries({ queryKey: ["patients"] });
+    queryClient.invalidateQueries({ queryKey: ["invoices"] });
+    queryClient.invalidateQueries({ queryKey: ["waiver-requests"] });
   };
+
+  // Auto-open payment dialog when navigated with ?payVisitId=<id> (from booked check-in toast)
+  const payVisitIdParam = searchParams.get("payVisitId");
+  React.useEffect(() => {
+    if (!payVisitIdParam || !canManageQueue || !queueQuery.data) return;
+    const match = queueQuery.data.data.find(
+      (v) => String(v.id) === payVisitIdParam && v.status === "awaiting_consultation_fee"
+    );
+    if (match) {
+      setPayingVisit(match);
+      const next = new URLSearchParams(searchParams);
+      next.delete("payVisitId");
+      setSearchParams(next, { replace: true });
+    }
+  }, [payVisitIdParam, canManageQueue, queueQuery.data, searchParams, setSearchParams]);
 
   const startMutation = useMutation({
     mutationFn: (visit: VisitSummary) => clinicalApi.startVisit(visit.id),
@@ -137,11 +205,28 @@ export function VisitQueueTab() {
       }),
     onSuccess: (res) => {
       invalidateQueue();
-      toast({
-        variant: "success",
-        title: "Walk-in checked in",
-        description: `${res.data.patient_name ?? "Patient"} added to ${res.data.dentist_name}'s queue.`,
-      });
+      const visit = res.data;
+      if (visit.status === "awaiting_consultation_fee") {
+        const fee = visit.consultation_balance ?? visit.consultation_fee_amount ?? 0;
+        toast({
+          variant: "success",
+          title: `Consultation fee ${formatUGX(fee)} due`,
+          description: `${visit.patient_name ?? "Patient"} checked in for ${visit.dentist_name}.`,
+          action: {
+            label: "Take payment now",
+            onClick: () => setPayingVisit(visit),
+          },
+        });
+      } else {
+        toast({
+          variant: "success",
+          title: "Walk-in checked in",
+          description:
+            visit.consultation_cleared_via === "credit"
+              ? `${visit.patient_name ?? "Patient"} cleared via same-day consultation credit.`
+              : `${visit.patient_name ?? "Patient"} added to ${visit.dentist_name}'s queue.`,
+        });
+      }
       setWalkInOpen(false);
       setWalkInPatientId("");
       setWalkInDentistId("");
@@ -150,6 +235,72 @@ export function VisitQueueTab() {
     },
     onError: (err) => {
       setWalkInError(getPlainErrorMessage(err));
+    },
+  });
+
+  const insuranceClearMutation = useMutation({
+    mutationFn: ({ visitId, patientInsuranceId }: { visitId: number; patientInsuranceId: number }) =>
+      clinicalApi.clearConsultationByInsurance(visitId, patientInsuranceId),
+    onSuccess: (res) => {
+      invalidateQueue();
+      toast({
+        variant: "success",
+        title: "Consultation covered by insurance",
+        description: `${res.data.patient_name ?? "Patient"} moved to ${res.data.dentist_name}'s queue.`,
+      });
+      setInsuringVisit(null);
+      setSelectedInsuranceId("");
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not clear via insurance",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
+  const waiveMutation = useMutation({
+    mutationFn: ({ visitId, reason }: { visitId: number; reason: string }) =>
+      clinicalApi.waiveConsultation(visitId, reason),
+    onSuccess: (res) => {
+      invalidateQueue();
+      toast({
+        variant: "success",
+        title: "Consultation fee waived",
+        description: `${res.data.patient_name ?? "Patient"} moved to waiting for doctor.`,
+      });
+      setWaivingVisit(null);
+      setWaiveReason("");
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not waive fee",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
+  const requestWaiverMutation = useMutation({
+    mutationFn: ({ visitId, reason }: { visitId: number; reason: string }) =>
+      clinicalApi.requestConsultationWaiver(visitId, reason),
+    onSuccess: () => {
+      invalidateQueue();
+      toast({
+        variant: "info",
+        title: "Emergency waiver requested",
+        description: "Sent to Admin for approval.",
+      });
+      setRequestingWaiverVisit(null);
+      setWaiverRequestReason("");
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not request waiver",
+        description: getPlainErrorMessage(err),
+      });
     },
   });
 
@@ -198,6 +349,46 @@ export function VisitQueueTab() {
     },
   });
 
+  const resolveReviewMutation = useMutation({
+    mutationFn: ({ visitId, note }: { visitId: number; note: string }) =>
+      clinicalApi.resolveVisitReview(visitId, note),
+    onSuccess: () => {
+      invalidateQueue();
+      toast({ variant: "success", title: "Review item resolved" });
+      setResolvingReview(null);
+      setResolveNote("");
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not resolve review item",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
+  const reverseReviewPaymentMutation = useMutation({
+    mutationFn: ({ paymentId, reason }: { paymentId: number; reason: string }) =>
+      billingApi.reversePayment(paymentId, reason),
+    onSuccess: () => {
+      invalidateQueue();
+      toast({
+        variant: "info",
+        title: "Payment reversed",
+        description: "Consultation invoice voided and review resolved.",
+      });
+      setReversingReview(null);
+      setReverseReason("");
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not reverse payment",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
   const visits = queueQuery.data?.data ?? [];
   const meta = queueQuery.data?.meta;
   const counts = meta?.counts ?? {};
@@ -210,6 +401,22 @@ export function VisitQueueTab() {
   const clinicStatusMessage = meta?.clinic_status_message;
   const displayDate = meta?.date ?? getClinicTodayIso();
 
+  const qualifyingInsurances = React.useMemo(() => {
+    const all = patientInsurancesQuery.data?.data ?? [];
+    return all.filter(
+      (ins) =>
+        ins.is_active &&
+        ins.provider_is_active !== false &&
+        ins.covers_consultation !== false
+    );
+  }, [patientInsurancesQuery.data]);
+
+  React.useEffect(() => {
+    if (insuringVisit && qualifyingInsurances.length > 0 && !selectedInsuranceId) {
+      setSelectedInsuranceId(String(qualifyingInsurances[0].id));
+    }
+  }, [insuringVisit, qualifyingInsurances, selectedInsuranceId]);
+
   React.useEffect(() => {
     if (walkInOpen && onDutyDentists.length > 0 && !walkInDentistId) {
       const preferred =
@@ -220,11 +427,13 @@ export function VisitQueueTab() {
 
   const liveWaitingMinutes = (visit: VisitSummary): number | null => {
     if (visit.waiting_minutes === null || visit.waiting_minutes === undefined) return null;
-    if (visit.status === "waiting_for_doctor") {
+    if (visit.status === "waiting_for_doctor" || visit.status === "awaiting_consultation_fee") {
       return visit.waiting_minutes + tickMinutes;
     }
     return visit.waiting_minutes;
   };
+
+  const reviewItems = needingReviewQuery.data?.data ?? [];
 
   return (
     <section className="flex flex-col gap-md">
@@ -236,6 +445,9 @@ export function VisitQueueTab() {
           </h2>
           <span className="font-body text-body-md text-text-secondary">
             {formatClinicDayLabel(displayDate)} ·{" "}
+            {(counts.awaiting_consultation_fee ?? 0) > 0
+              ? `${counts.awaiting_consultation_fee} awaiting fee · `
+              : ""}
             {counts.waiting_for_doctor ?? 0} waiting · {counts.with_doctor ?? 0} with doctor
           </span>
         </div>
@@ -247,7 +459,8 @@ export function VisitQueueTab() {
             onClick={() => {
               setWalkInError(null);
               if (onDutyDentists.length > 0 && !walkInDentistId) {
-                const preferred = onDutyDentists.find((d) => d.walk_in_allowed !== false) ?? onDutyDentists[0];
+                const preferred =
+                  onDutyDentists.find((d) => d.walk_in_allowed !== false) ?? onDutyDentists[0];
                 setWalkInDentistId(String(preferred.id));
               }
               setWalkInOpen(true);
@@ -321,7 +534,7 @@ export function VisitQueueTab() {
         />
       ) : (
         <div className="overflow-x-auto rounded border border-border bg-surface">
-          <table className="w-full min-w-[820px] border-collapse text-left">
+          <table className="w-full min-w-[920px] border-collapse text-left">
             <thead>
               <tr className="border-b border-border bg-surface-subtle">
                 <th className="px-md py-sm font-label text-label-sm text-text-secondary">Arrived</th>
@@ -338,16 +551,27 @@ export function VisitQueueTab() {
             </thead>
             <tbody className="divide-y divide-border">
               {visits.map((visit) => {
+                const isAwaitingFee = visit.status === "awaiting_consultation_fee";
                 const isAssignedDentist = user?.role === "dentist" && visit.dentist_id === user.id;
                 const canStart =
                   visit.status === "waiting_for_doctor" && (isAssignedDentist || isAdmin);
                 const canOpenActive =
                   visit.status === "with_doctor" && (isAssignedDentist || isAdmin);
-                const canReceptionManage =
+                const canReceptionManageWaiting =
                   visit.status === "waiting_for_doctor" && canManageQueue;
+                const feeDue = visit.consultation_balance ?? visit.consultation_fee_amount ?? 0;
+                const hasPendingWaiver = Boolean(visit.pending_waiver_request);
+                const dentistGreyed = isDentist && isAwaitingFee;
 
                 return (
-                  <tr key={visit.id} className="hover:bg-surface-subtle/40">
+                  <tr
+                    key={visit.id}
+                    className={
+                      dentistGreyed
+                        ? "bg-surface-subtle/60 opacity-70"
+                        : "hover:bg-surface-subtle/40"
+                    }
+                  >
                     <td className="whitespace-nowrap px-md py-sm font-body text-body-medium tabular-nums text-text-primary">
                       {formatTime(visit.checked_in_at)}
                     </td>
@@ -372,7 +596,7 @@ export function VisitQueueTab() {
                     <td className="whitespace-nowrap px-md py-sm font-body text-body-md text-text-primary">
                       {visit.dentist_name}
                     </td>
-                    <td className="max-w-[220px] truncate px-md py-sm font-body text-body-md text-text-secondary">
+                    <td className="max-w-[200px] truncate px-md py-sm font-body text-body-md text-text-secondary">
                       {visit.chief_complaint || "—"}
                     </td>
                     <td className="whitespace-nowrap px-md py-sm">
@@ -381,12 +605,169 @@ export function VisitQueueTab() {
                       </Badge>
                     </td>
                     <td className="whitespace-nowrap px-md py-sm">
-                      <Badge variant={visitStatusVariant(visit.status)}>
-                        {VISIT_STATUS_LABELS[visit.status]}
-                      </Badge>
+                      <div className="flex flex-col items-start gap-xs">
+                        <Badge variant={visitStatusVariant(visit.status)}>
+                          {VISIT_STATUS_LABELS[visit.status]}
+                        </Badge>
+                        {isAwaitingFee && feeDue > 0 ? (
+                          <span className="font-caption text-caption tabular-nums text-status-pending-text">
+                            {formatUGX(feeDue)} due
+                          </span>
+                        ) : null}
+                        {isAwaitingFee && hasPendingWaiver ? (
+                          <span className="font-caption text-caption text-text-secondary">
+                            Waiver requested
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-md py-sm text-right">
-                      <div className="inline-flex items-center justify-end gap-xs">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-xs">
+                        {/* Dentist view of awaiting-fee row: greyed, "Awaiting payment", no Start, Request emergency waiver */}
+                        {isDentist && isAwaitingFee ? (
+                          <>
+                            <span className="mr-xs font-caption text-caption text-text-secondary">
+                              Awaiting payment
+                            </span>
+                            {hasPendingWaiver ? (
+                              <Badge variant="neutral">Waiver requested</Badge>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setWaiverRequestReason("");
+                                  setRequestingWaiverVisit(visit);
+                                }}
+                              >
+                                <ShieldOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Request emergency waiver</span>
+                              </Button>
+                            )}
+                          </>
+                        ) : null}
+
+                        {/* Receptionist & Admin actions on awaiting-fee rows */}
+                        {canManageQueue && isAwaitingFee ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={() => setPayingVisit(visit)}
+                            >
+                              <CreditCard className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                              <span>Take payment</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedInsuranceId("");
+                                setInsuringVisit(visit);
+                              }}
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                              <span>Insured</span>
+                            </Button>
+                            {isAdmin ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setWaiveReason("");
+                                  setWaivingVisit(visit);
+                                }}
+                              >
+                                <ShieldOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Waive</span>
+                              </Button>
+                            ) : hasPendingWaiver ? (
+                              <Badge variant="neutral">Waiver requested</Badge>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setWaiverRequestReason("");
+                                  setRequestingWaiverVisit(visit);
+                                }}
+                              >
+                                <ShieldOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Request emergency waiver</span>
+                              </Button>
+                            )}
+
+                            {/* Overflow menu: Reassign, Left, Undo */}
+                            <div className="relative">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`More actions for ${visit.patient_name || "visit"}`}
+                                aria-expanded={openMenuVisitId === visit.id}
+                                onClick={() =>
+                                  setOpenMenuVisitId((cur) => (cur === visit.id ? null : visit.id))
+                                }
+                              >
+                                <MoreVertical className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                <span>More</span>
+                              </Button>
+                              {openMenuVisitId === visit.id ? (
+                                <div
+                                  role="menu"
+                                  className="absolute right-0 z-20 mt-xs w-40 rounded border border-border bg-surface py-xs shadow-sm"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="flex w-full items-center gap-sm px-md py-xs text-left font-body text-body-md text-text-primary hover:bg-surface-subtle"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      setReassignVisit(visit);
+                                      setReassignDentistId(String(visit.dentist_id));
+                                    }}
+                                  >
+                                    <ArrowRightLeft className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Reassign</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="flex w-full items-center gap-sm px-md py-xs text-left font-body text-body-md text-text-primary hover:bg-surface-subtle"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      setActionReason("");
+                                      setReasonAction({ kind: "leave", visit });
+                                    }}
+                                  >
+                                    <UserX className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Left</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="flex w-full items-center gap-sm px-md py-xs text-left font-body text-body-md text-text-primary hover:bg-surface-subtle"
+                                    onClick={() => {
+                                      setOpenMenuVisitId(null);
+                                      setActionReason("");
+                                      setReasonAction({ kind: "undo", visit });
+                                    }}
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Undo</span>
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+                          </>
+                        ) : null}
+
+                        {/* Waiting for doctor / With doctor actions */}
                         {canStart ? (
                           <Button
                             type="button"
@@ -409,7 +790,7 @@ export function VisitQueueTab() {
                           </Button>
                         ) : null}
 
-                        {canReceptionManage ? (
+                        {canReceptionManageWaiting ? (
                           <>
                             <Button
                               type="button"
@@ -449,6 +830,15 @@ export function VisitQueueTab() {
                             </Button>
                           </>
                         ) : null}
+
+                        {!canStart &&
+                        !canOpenActive &&
+                        !canReceptionManageWaiting &&
+                        !isAwaitingFee ? (
+                          <Button type="button" variant="secondary" size="sm" asChild>
+                            <Link to={`/patients/${visit.patient_id}/visits/${visit.id}`}>View</Link>
+                          </Button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -459,11 +849,299 @@ export function VisitQueueTab() {
         </div>
       )}
 
-      {/* WALK-IN DIALOG */}
+      {/* Admin-only "Needs review" section (paid-but-left visits) */}
+      {isAdmin && reviewItems.length > 0 ? (
+        <section
+          aria-label="Needs review"
+          className="mt-md flex flex-col gap-sm rounded border border-status-pending-border bg-surface p-lg"
+        >
+          <div className="flex items-center justify-between gap-md">
+            <div className="flex items-center gap-sm">
+              <AlertTriangle
+                className="h-4 w-4 text-status-pending-text"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <h3 className="font-title text-card-title text-text-primary">
+                Needs review ({reviewItems.length})
+              </h3>
+            </div>
+            <span className="font-caption text-caption text-text-secondary">
+              Patients who paid a consultation fee and left before being seen
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded border border-border">
+            <table className="w-full min-w-[700px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-border bg-surface-subtle">
+                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Date</th>
+                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Patient</th>
+                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Receipt</th>
+                  <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">
+                    Amount paid
+                  </th>
+                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Note</th>
+                  <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {reviewItems.map((item) => (
+                  <tr key={item.visit_id}>
+                    <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-secondary">
+                      {item.date ? formatDateTime(item.date) : "—"}
+                    </td>
+                    <td className="px-md py-sm">
+                      <Link
+                        to={`/patients/${item.patient_id}`}
+                        className="font-body text-body-medium text-primary hover:underline"
+                      >
+                        {item.patient_name}
+                      </Link>
+                    </td>
+                    <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-primary">
+                      {item.receipt_number || item.invoice_number || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
+                      {formatUGX(item.amount_paid)}
+                    </td>
+                    <td className="max-w-[240px] truncate px-md py-sm font-caption text-caption text-text-secondary">
+                      {item.review_note || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-md py-sm text-right">
+                      <div className="inline-flex items-center gap-xs">
+                        {item.payment_id ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              setReverseReason("");
+                              setReversingReview(item);
+                            }}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Reverse payment</span>
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            setResolveNote("");
+                            setResolvingReview(item);
+                          }}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>Resolve</span>
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Consultation Payment Modal (reuses shared RecordPaymentModal) */}
+      <RecordPaymentModal
+        open={Boolean(payingVisit)}
+        onOpenChange={(open) => {
+          if (!open) setPayingVisit(null);
+        }}
+        invoiceId={payingVisit?.consultation_invoice_id ?? null}
+        invoiceNumber={payingVisit?.consultation_invoice_number}
+        patientName={payingVisit?.patient_name}
+        balance={payingVisit?.consultation_balance ?? payingVisit?.consultation_fee_amount ?? 0}
+        methods={["cash", "mobile_money", "card"]}
+        defaultMethod="cash"
+        showReceiptStepOnSuccess
+      />
+
+      {/* Insured Clearance Modal */}
+      <Modal
+        open={Boolean(insuringVisit)}
+        onOpenChange={(open) => {
+          if (!open) setInsuringVisit(null);
+        }}
+      >
+        <ModalContent
+          title="Clear consultation via insurance"
+          description={
+            insuringVisit
+              ? `${insuringVisit.patient_name ?? "Patient"} · ${formatUGX(
+                  insuringVisit.consultation_fee_amount ?? 0
+                )} consultation fee`
+              : undefined
+          }
+        >
+          {patientInsurancesQuery.isLoading ? (
+            <p className="font-body text-body-md text-text-secondary">
+              Loading patient insurance records...
+            </p>
+          ) : qualifyingInsurances.length === 0 ? (
+            <div className="flex flex-col gap-md">
+              <div
+                role="alert"
+                className="rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text"
+              >
+                No active insurance policy on file covers consultation fees for this patient.
+              </div>
+              {insuringVisit ? (
+                <Link
+                  to={`/patients/${insuringVisit.patient_id}?tab=billing`}
+                  className="font-label text-label-sm text-primary hover:underline"
+                >
+                  Open patient Billing tab to add insurance
+                </Link>
+              ) : null}
+            </div>
+          ) : (
+            <FormField label="Select active insurance policy" htmlFor="qi-ins" required>
+              <Select value={selectedInsuranceId} onValueChange={setSelectedInsuranceId}>
+                <SelectTrigger id="qi-ins">
+                  <SelectValue placeholder="Choose insurance policy" />
+                </SelectTrigger>
+                <SelectContent>
+                  {qualifyingInsurances.map((ins) => (
+                    <SelectItem key={ins.id} value={String(ins.id)}>
+                      {ins.provider_name} · Member #{ins.member_number}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+          )}
+
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setInsuringVisit(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={
+                qualifyingInsurances.length === 0 ||
+                !selectedInsuranceId ||
+                insuranceClearMutation.isPending
+              }
+              onClick={() =>
+                insuringVisit &&
+                insuranceClearMutation.mutate({
+                  visitId: insuringVisit.id,
+                  patientInsuranceId: Number(selectedInsuranceId),
+                })
+              }
+            >
+              {insuranceClearMutation.isPending ? "Clearing..." : "Confirm insurance coverage"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Admin Direct Waive Modal */}
+      <Modal
+        open={Boolean(waivingVisit)}
+        onOpenChange={(open) => {
+          if (!open) setWaivingVisit(null);
+        }}
+      >
+        <ModalContent
+          title="Waive consultation fee"
+          description={
+            waivingVisit
+              ? `${waivingVisit.patient_name ?? "Patient"} · Voids ${
+                  waivingVisit.consultation_invoice_number ?? "consultation invoice"
+                } (${formatUGX(waivingVisit.consultation_fee_amount ?? 0)}) and moves the patient to waiting.`
+              : undefined
+          }
+        >
+          <FormField label="Reason for waiver (min. 5 characters)" htmlFor="waive-reason" required>
+            <Textarea
+              id="waive-reason"
+              value={waiveReason}
+              onChange={(e) => setWaiveReason(e.target.value)}
+              placeholder="e.g. Severe bleeding emergency — approved by clinic director"
+            />
+          </FormField>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setWaivingVisit(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={waiveReason.trim().length < 5 || waiveMutation.isPending}
+              onClick={() =>
+                waivingVisit &&
+                waiveMutation.mutate({ visitId: waivingVisit.id, reason: waiveReason.trim() })
+              }
+            >
+              {waiveMutation.isPending ? "Waiving..." : "Waive fee"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Request Emergency Waiver Modal (Receptionist & Dentist) */}
+      <Modal
+        open={Boolean(requestingWaiverVisit)}
+        onOpenChange={(open) => {
+          if (!open) setRequestingWaiverVisit(null);
+        }}
+      >
+        <ModalContent
+          title="Request emergency waiver"
+          description={
+            requestingWaiverVisit
+              ? `${requestingWaiverVisit.patient_name ?? "Patient"} · An Admin will review and approve or reject this request.`
+              : undefined
+          }
+        >
+          <FormField label="Emergency reason" htmlFor="req-waiver-reason" required>
+            <Textarea
+              id="req-waiver-reason"
+              value={waiverRequestReason}
+              onChange={(e) => setWaiverRequestReason(e.target.value)}
+              placeholder="e.g. Patient arrived in acute dental pain / bleeding emergency"
+            />
+          </FormField>
+          <ModalFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setRequestingWaiverVisit(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={waiverRequestReason.trim().length < 3 || requestWaiverMutation.isPending}
+              onClick={() =>
+                requestingWaiverVisit &&
+                requestWaiverMutation.mutate({
+                  visitId: requestingWaiverVisit.id,
+                  reason: waiverRequestReason.trim(),
+                })
+              }
+            >
+              {requestWaiverMutation.isPending ? "Sending..." : "Send request"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Walk-in Modal */}
       <Modal open={walkInOpen} onOpenChange={setWalkInOpen}>
         <ModalContent
           title="Check in walk-in patient"
-          description="Assign an on-duty dentist and add the patient to today's live queue."
+          description="Assign an on-duty dentist and add the patient directly to today's queue."
         >
           {walkInError ? (
             <div
@@ -474,48 +1152,20 @@ export function VisitQueueTab() {
             </div>
           ) : null}
 
-          {clinicStatusMessage || onDutyDentists.length === 0 || selectedWalkInBlockedReason ? (
-            <div
-              role="alert"
-              className="mb-md rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text"
-            >
-              {clinicStatusMessage ||
-                (onDutyDentists.length === 0
-                  ? "No dentists are currently on duty. Walk-ins cannot be queued right now."
-                  : selectedWalkInBlockedReason)}
-            </div>
-          ) : null}
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setWalkInError(null);
-              if (!walkInPatientId || !walkInDentistId) {
-                setWalkInError("Select both a patient and an on-duty dentist.");
-                return;
-              }
-              walkInMutation.mutate();
-            }}
-            className="flex flex-col gap-md"
-          >
-            <FormField label="Search patient" htmlFor="wi-search">
-              <div className="flex items-center gap-sm">
-                <Input
-                  id="wi-search"
-                  placeholder="Search by name, phone, or TD-..."
-                  value={walkInPatientSearch}
-                  onChange={(e) => setWalkInPatientSearch(e.target.value)}
-                />
-                <Button type="button" variant="secondary" size="sm" asChild className="shrink-0">
-                  <Link to="/patients/new">Register new</Link>
-                </Button>
-              </div>
+          <div className="flex flex-col gap-md">
+            <FormField label="Search patient" htmlFor="wi-patient-search">
+              <Input
+                id="wi-patient-search"
+                value={walkInPatientSearch}
+                onChange={(e) => setWalkInPatientSearch(e.target.value)}
+                placeholder="Type name, phone, or TD-..."
+              />
             </FormField>
 
             <FormField label="Patient" htmlFor="wi-patient" required>
               <Select value={walkInPatientId} onValueChange={setWalkInPatientId}>
                 <SelectTrigger id="wi-patient">
-                  <SelectValue placeholder="Select patient" />
+                  <SelectValue placeholder="Choose a patient" />
                 </SelectTrigger>
                 <SelectContent>
                   {(patientsQuery.data?.data ?? []).map((p) => (
@@ -527,144 +1177,144 @@ export function VisitQueueTab() {
               </Select>
             </FormField>
 
-            <FormField label="On-duty dentist" htmlFor="wi-dentist" required>
-              <Select
-                value={walkInDentistId}
-                onValueChange={setWalkInDentistId}
-                disabled={onDutyDentists.length === 0}
-              >
-                <SelectTrigger id="wi-dentist">
-                  <SelectValue
-                    placeholder={
-                      onDutyDentists.length === 0
-                        ? "No dentists on duty right now"
-                        : "Choose an on-duty dentist"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {onDutyDentists.map((d) => (
-                    <SelectItem key={d.id} value={String(d.id)}>
-                      {d.name} ({d.waiting_count} waiting)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <FormField label="Dentist on duty" htmlFor="wi-dentist" required>
+              {onDutyDentists.length === 0 ? (
+                <div
+                  role="alert"
+                  className="rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text"
+                >
+                  {clinicStatusMessage ??
+                    "No dentists are currently on duty. Walk-ins cannot be queued right now."}
+                </div>
+              ) : (
+                <Select value={walkInDentistId} onValueChange={setWalkInDentistId}>
+                  <SelectTrigger id="wi-dentist">
+                    <SelectValue placeholder="Choose an on-duty dentist" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {onDutyDentists.map((d) => (
+                      <SelectItem key={d.id} value={String(d.id)}>
+                        {d.name} ({d.waiting_count} waiting)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </FormField>
+
+            {selectedWalkInBlockedReason ? (
+              <div
+                role="alert"
+                className="rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text"
+              >
+                {selectedWalkInBlockedReason}
+              </div>
+            ) : null}
 
             <FormField label="Reason for visit" htmlFor="wi-reason">
               <Input
                 id="wi-reason"
-                placeholder="e.g. Toothache, broken filling (optional)"
                 value={walkInReason}
                 onChange={(e) => setWalkInReason(e.target.value)}
+                placeholder="e.g. Toothache, check-up, broken filling"
               />
             </FormField>
+          </div>
 
-            <ModalFooter>
-              <Button type="button" variant="secondary" onClick={() => setWalkInOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  walkInMutation.isPending ||
-                  onDutyDentists.length === 0 ||
-                  !walkInPatientId ||
-                  !walkInDentistId ||
-                  Boolean(selectedWalkInBlockedReason)
-                }
-              >
-                {walkInMutation.isPending ? "Checking in..." : "Add to queue"}
-              </Button>
-            </ModalFooter>
-          </form>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setWalkInOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={
+                !walkInPatientId ||
+                !walkInDentistId ||
+                onDutyDentists.length === 0 ||
+                Boolean(selectedWalkInBlockedReason) ||
+                walkInMutation.isPending
+              }
+              onClick={() => walkInMutation.mutate()}
+            >
+              {walkInMutation.isPending ? "Adding..." : "Add to queue"}
+            </Button>
+          </ModalFooter>
         </ModalContent>
       </Modal>
 
-      {/* LEAVE / UNDO REASON DIALOG */}
-      <Modal open={Boolean(reasonAction)} onOpenChange={(open) => !open && setReasonAction(null)}>
+      {/* Reason Dialog (Left without being seen / Undo check-in) */}
+      <Modal
+        open={Boolean(reasonAction)}
+        onOpenChange={(open) => {
+          if (!open) setReasonAction(null);
+        }}
+      >
         <ModalContent
           title={
-            reasonAction?.kind === "leave"
-              ? "Mark as left without being seen"
-              : "Undo check-in"
+            reasonAction?.kind === "leave" ? "Mark as left without being seen" : "Undo check-in"
           }
           description={
-            reasonAction
-              ? `${reasonAction.visit.patient_name ?? "Patient"} · ${reasonAction.visit.dentist_name}`
-              : undefined
+            reasonAction?.kind === "leave"
+              ? `Cancel ${reasonAction.visit.patient_name ?? "this patient"}'s appointment and mark the visit as left without being seen.`
+              : `Cancel this visit and restore ${reasonAction?.visit.patient_name ?? "the"}'s appointment to its previous status.`
           }
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!reasonAction || !actionReason.trim()) return;
-              leaveOrUndoMutation.mutate({
-                kind: reasonAction.kind,
-                visitId: reasonAction.visit.id,
-                reason: actionReason.trim(),
-              });
-            }}
-            className="flex flex-col gap-md"
-          >
-            <FormField label="Reason" htmlFor="queue-action-reason" required>
-              <Textarea
-                id="queue-action-reason"
-                placeholder={
-                  reasonAction?.kind === "leave"
-                    ? "e.g. Patient could not wait and left reception"
-                    : "e.g. Checked in the wrong patient by mistake"
-                }
-                value={actionReason}
-                onChange={(e) => setActionReason(e.target.value)}
-              />
-            </FormField>
-            <ModalFooter>
-              <Button type="button" variant="secondary" onClick={() => setReasonAction(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant={reasonAction?.kind === "leave" ? "destructive" : "primary"}
-                disabled={leaveOrUndoMutation.isPending || actionReason.trim().length < 2}
-              >
-                {leaveOrUndoMutation.isPending ? "Saving..." : "Confirm"}
-              </Button>
-            </ModalFooter>
-          </form>
+          <FormField label="Reason" htmlFor="queue-action-reason" required>
+            <Textarea
+              id="queue-action-reason"
+              value={actionReason}
+              onChange={(e) => setActionReason(e.target.value)}
+              placeholder={
+                reasonAction?.kind === "leave"
+                  ? "e.g. Patient could not wait"
+                  : "e.g. Checked in the wrong patient"
+              }
+            />
+          </FormField>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setReasonAction(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={actionReason.trim().length < 2 || leaveOrUndoMutation.isPending}
+              onClick={() =>
+                reasonAction &&
+                leaveOrUndoMutation.mutate({
+                  kind: reasonAction.kind,
+                  visitId: reasonAction.visit.id,
+                  reason: actionReason.trim(),
+                })
+              }
+            >
+              {leaveOrUndoMutation.isPending ? "Saving..." : "Confirm"}
+            </Button>
+          </ModalFooter>
         </ModalContent>
       </Modal>
 
-      {/* REASSIGN DENTIST DIALOG */}
-      <Modal open={Boolean(reassignVisit)} onOpenChange={(open) => !open && setReassignVisit(null)}>
+      {/* Reassign Dentist Modal */}
+      <Modal
+        open={Boolean(reassignVisit)}
+        onOpenChange={(open) => {
+          if (!open) setReassignVisit(null);
+        }}
+      >
         <ModalContent
           title="Reassign dentist"
-          description={
-            reassignVisit
-              ? `Move ${reassignVisit.patient_name ?? "patient"} to another on-duty dentist.`
-              : undefined
-          }
+          description={`Move ${reassignVisit?.patient_name ?? "patient"} to another dentist who is currently on duty.`}
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!reassignVisit || !reassignDentistId) return;
-              reassignMutation.mutate({
-                visitId: reassignVisit.id,
-                dentistId: Number(reassignDentistId),
-              });
-            }}
-            className="flex flex-col gap-md"
-          >
-            <FormField label="New on-duty dentist" htmlFor="reassign-dentist" required>
-              <Select
-                value={reassignDentistId}
-                onValueChange={setReassignDentistId}
-                disabled={onDutyDentists.length === 0}
-              >
+          <FormField label="Dentist on duty" htmlFor="reassign-dentist" required>
+            {onDutyDentists.length === 0 ? (
+              <p className="font-body text-body-md text-text-secondary">
+                No dentists are currently on shift.
+              </p>
+            ) : (
+              <Select value={reassignDentistId} onValueChange={setReassignDentistId}>
                 <SelectTrigger id="reassign-dentist">
-                  <SelectValue placeholder="Choose on-duty dentist" />
+                  <SelectValue placeholder="Choose a dentist" />
                 </SelectTrigger>
                 <SelectContent>
                   {onDutyDentists.map((d) => (
@@ -674,19 +1324,125 @@ export function VisitQueueTab() {
                   ))}
                 </SelectContent>
               </Select>
-            </FormField>
-            <ModalFooter>
-              <Button type="button" variant="secondary" onClick={() => setReassignVisit(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={reassignMutation.isPending || !reassignDentistId}
-              >
-                {reassignMutation.isPending ? "Reassigning..." : "Reassign"}
-              </Button>
-            </ModalFooter>
-          </form>
+            )}
+          </FormField>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setReassignVisit(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={
+                !reassignDentistId ||
+                onDutyDentists.length === 0 ||
+                reassignMutation.isPending
+              }
+              onClick={() =>
+                reassignVisit &&
+                reassignMutation.mutate({
+                  visitId: reassignVisit.id,
+                  dentistId: Number(reassignDentistId),
+                })
+              }
+            >
+              {reassignMutation.isPending ? "Saving..." : "Reassign"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Admin Resolve Review Modal */}
+      <Modal
+        open={Boolean(resolvingReview)}
+        onOpenChange={(open) => {
+          if (!open) setResolvingReview(null);
+        }}
+      >
+        <ModalContent
+          title="Resolve review item"
+          description={
+            resolvingReview
+              ? `${resolvingReview.patient_name} · ${formatUGX(resolvingReview.amount_paid)} (${
+                  resolvingReview.receipt_number ?? resolvingReview.invoice_number ?? ""
+                })`
+              : undefined
+          }
+        >
+          <FormField label="Resolution note" htmlFor="resolve-review-note" required>
+            <Textarea
+              id="resolve-review-note"
+              value={resolveNote}
+              onChange={(e) => setResolveNote(e.target.value)}
+              placeholder="e.g. Patient agreed to credit on next visit / handled manually"
+            />
+          </FormField>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setResolvingReview(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={resolveNote.trim().length < 3 || resolveReviewMutation.isPending}
+              onClick={() =>
+                resolvingReview &&
+                resolveReviewMutation.mutate({
+                  visitId: resolvingReview.visit_id,
+                  note: resolveNote.trim(),
+                })
+              }
+            >
+              {resolveReviewMutation.isPending ? "Saving..." : "Mark resolved"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Admin Reverse Payment Shortcut Modal (from Needs review) */}
+      <Modal
+        open={Boolean(reversingReview)}
+        onOpenChange={(open) => {
+          if (!open) setReversingReview(null);
+        }}
+      >
+        <ModalContent
+          title={`Reverse ${reversingReview?.receipt_number ?? "payment"}?`}
+          description={
+            reversingReview
+              ? `A negative reversal entry of - ${formatUGX(
+                  reversingReview.amount_paid
+                )} will be recorded for ${reversingReview.patient_name}, the consultation invoice will be voided, and this review item will be resolved.`
+              : undefined
+          }
+        >
+          <FormField label="Reason for reversal" htmlFor="review-rev-reason" required>
+            <Input
+              id="review-rev-reason"
+              value={reverseReason}
+              onChange={(e) => setReverseReason(e.target.value)}
+              placeholder="e.g. Refunded patient who left before consultation"
+            />
+          </FormField>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setReversingReview(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={reverseReason.trim().length < 3 || reverseReviewPaymentMutation.isPending}
+              onClick={() =>
+                reversingReview?.payment_id &&
+                reverseReviewPaymentMutation.mutate({
+                  paymentId: reversingReview.payment_id,
+                  reason: reverseReason.trim(),
+                })
+              }
+            >
+              {reverseReviewPaymentMutation.isPending ? "Reversing..." : "Record reversal"}
+            </Button>
+          </ModalFooter>
         </ModalContent>
       </Modal>
     </section>

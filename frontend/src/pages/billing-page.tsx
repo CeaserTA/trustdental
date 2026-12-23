@@ -33,7 +33,12 @@ export function BillingPage() {
   const { toast } = useToast();
 
   const [params] = useSearchParams();
-  const [tab, setTab] = React.useState(params.get("tab") === "insurance" ? "insurance" : "invoices");
+  const initialTab = params.get("tab");
+  const [tab, setTab] = React.useState(
+    initialTab === "insurance" || initialTab === "services" || initialTab === "outstanding"
+      ? initialTab
+      : "invoices"
+  );
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -50,6 +55,7 @@ export function BillingPage() {
   const [insName, setInsName] = React.useState("");
   const [insContact, setInsContact] = React.useState("+256 ");
   const [insNotes, setInsNotes] = React.useState("");
+  const [insCoversConsultation, setInsCoversConsultation] = React.useState(true);
 
   const canCreateInvoice = can(user?.role, "billing.create_invoice");
   const canManageCatalog = can(user?.role, "billing.manage_catalog");
@@ -103,6 +109,7 @@ export function BillingPage() {
         contact: insContact,
         notes: insNotes || null,
         is_active: true,
+        covers_consultation: insCoversConsultation,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["insurance-providers"] });
@@ -110,6 +117,21 @@ export function BillingPage() {
       setInsModalOpen(false);
       setInsName("");
       setInsNotes("");
+      setInsCoversConsultation(true);
+    },
+  });
+
+  const toggleCoversConsultationMutation = useMutation({
+    mutationFn: ({ id, covers }: { id: number; covers: boolean }) =>
+      billingApi.updateInsuranceProvider(id, { covers_consultation: covers }),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["insurance-providers"] });
+      toast({
+        variant: "success",
+        title: vars.covers
+          ? "Provider now covers consultation fees"
+          : "Consultation fee coverage disabled for provider",
+      });
     },
   });
 
@@ -261,6 +283,29 @@ export function BillingPage() {
       header: "Coverage notes",
       render: (row) => (
         <span className="font-body text-body-md text-text-secondary">{row.notes || "—"}</span>
+      ),
+    },
+    {
+      key: "covers_consultation",
+      header: "Covers consultation",
+      className: "whitespace-nowrap",
+      render: (row) => (
+        <label className="inline-flex cursor-pointer items-center gap-xs font-body text-body-md text-text-primary">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={`Covers consultation for ${row.name}`}
+            checked={row.covers_consultation ?? true}
+            disabled={!canManageCatalog || toggleCoversConsultationMutation.isPending}
+            onChange={(e) =>
+              toggleCoversConsultationMutation.mutate({
+                id: row.id,
+                covers: e.target.checked,
+              })
+            }
+          />
+          <span>{(row.covers_consultation ?? true) ? "Yes" : "No"}</span>
+        </label>
       ),
     },
     {
@@ -426,6 +471,14 @@ export function BillingPage() {
             <FormField label="Coverage notes" htmlFor="ip-notes">
               <Input id="ip-notes" value={insNotes} onChange={(e) => setInsNotes(e.target.value)} placeholder="Pre-auth rules or billing contact" />
             </FormField>
+            <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
+              <input
+                type="checkbox"
+                checked={insCoversConsultation}
+                onChange={(e) => setInsCoversConsultation(e.target.checked)}
+              />
+              <span>Covers consultation fees</span>
+            </label>
           </div>
           <ModalFooter>
             <Button variant="secondary" onClick={() => setInsModalOpen(false)}>Cancel</Button>

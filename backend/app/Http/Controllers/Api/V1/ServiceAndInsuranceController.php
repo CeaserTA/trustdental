@@ -89,6 +89,7 @@ class ServiceAndInsuranceController extends Controller
             'contact' => ['required', 'string', 'max:150'],
             'notes' => ['nullable', 'string'],
             'is_active' => ['boolean'],
+            'covers_consultation' => ['boolean'],
         ]);
 
         return response()->json(['data' => InsuranceProvider::create($data)], 201);
@@ -103,6 +104,7 @@ class ServiceAndInsuranceController extends Controller
             'contact' => ['sometimes', 'required', 'string', 'max:150'],
             'notes' => ['nullable', 'string'],
             'is_active' => ['boolean'],
+            'covers_consultation' => ['boolean'],
         ]);
 
         $provider->update($data);
@@ -119,6 +121,8 @@ class ServiceAndInsuranceController extends Controller
             'patient_id' => $ins->patient_id,
             'insurance_provider_id' => $ins->insurance_provider_id,
             'provider_name' => $ins->provider?->name ?? '',
+            'provider_is_active' => (bool) ($ins->provider?->is_active ?? false),
+            'covers_consultation' => (bool) ($ins->provider?->covers_consultation ?? false),
             'member_number' => $ins->member_number,
             'policy_number' => $ins->policy_number,
             'coverage_notes' => $ins->coverage_notes,

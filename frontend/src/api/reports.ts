@@ -1,5 +1,11 @@
 import { apiRequest } from "@/api/client";
-import type { Expense, ExpenseCategory, PaymentMethod, SingleResponse } from "@/api/types";
+import type {
+  ConsultationExceptionsReport,
+  Expense,
+  ExpenseCategory,
+  PaymentMethod,
+  SingleResponse,
+} from "@/api/types";
 import type { ReportSummary } from "@/lib/report-utils";
 
 export interface CreateExpensePayload {
@@ -47,6 +53,13 @@ export const reportsApi = {
   },
   getSummary(from: string, to: string) {
     return apiRequest<{ data: ReportSummary }>("/reports/profit-loss", {
+      method: "GET",
+      module: "reports",
+      query: { from, to },
+    });
+  },
+  getConsultationExceptions(from: string, to: string) {
+    return apiRequest<{ data: ConsultationExceptionsReport }>("/reports/consultation-exceptions", {
       method: "GET",
       module: "reports",
       query: { from, to },

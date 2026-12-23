@@ -1,8 +1,8 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Printer, Trash2 } from "lucide-react";
-import { reportsApi, type Expense, type PaymentMethod } from "@/api";
-import { formatClinicDayLabel, formatDate, formatUGX, getClinicTodayIso } from "@/lib/formatters";
+import { reportsApi, type ConsultationExceptionRow, type Expense, type PaymentMethod } from "@/api";
+import { formatClinicDayLabel, formatDate, formatDateTime, formatUGX, getClinicTodayIso } from "@/lib/formatters";
 import { exportRowsToCsv } from "@/lib/report-utils";
 import { StatCard } from "@/components/patterns/dashboard-patterns";
 import { Badge } from "@/components/ui/badge";
@@ -72,6 +72,12 @@ export function ReportsPage() {
   const categoriesQuery = useQuery({
     queryKey: ["expense-categories"],
     queryFn: () => reportsApi.listExpenseCategories(),
+  });
+
+  const exceptionsQuery = useQuery({
+    queryKey: ["reports", "consultation-exceptions", fromDate, toDate],
+    queryFn: () => reportsApi.getConsultationExceptions(fromDate, toDate),
+    enabled: tab === "exceptions",
   });
 
   const createExpenseMutation = useMutation({
@@ -180,6 +186,65 @@ export function ReportsPage() {
     },
   ];
 
+  const exceptionColumns: TableColumn<ConsultationExceptionRow>[] = [
+    {
+      key: "date",
+      header: "Date & time",
+      className: "whitespace-nowrap",
+      render: (r) => (
+        <span className="font-body text-body-md tabular-nums text-text-secondary">
+          {r.date ? formatDateTime(r.date) : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "patient",
+      header: "Patient",
+      render: (r) => (
+        <div className="flex flex-col">
+          <span className="font-body text-body-medium text-text-primary">{r.patient_name}</span>
+          <span className="font-caption text-caption tabular-nums text-text-secondary">
+            {r.patient_number} · Visit #{r.visit_id}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "method",
+      header: "Method",
+      className: "whitespace-nowrap",
+      render: (r) => (
+        <Badge variant={r.method === "insurance" ? "scheduled" : "pending"}>
+          {r.method === "insurance" ? "Insurance" : "Waiver"}
+        </Badge>
+      ),
+    },
+    {
+      key: "detail",
+      header: "Insurer / reason",
+      render: (r) => <span className="font-body text-body-md text-text-primary">{r.detail || "—"}</span>,
+    },
+    {
+      key: "amount",
+      header: "Amount (UGX)",
+      align: "right",
+      className: "whitespace-nowrap",
+      render: (r) => (
+        <span className="font-body text-body-medium tabular-nums text-text-primary">
+          {formatUGX(r.amount)}
+        </span>
+      ),
+    },
+    {
+      key: "actor",
+      header: "Approved / cleared by",
+      className: "whitespace-nowrap",
+      render: (r) => (
+        <span className="font-body text-body-md text-text-secondary">{r.actor_name || "—"}</span>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-lg">
       {/* Tabs + Date Range & Export Toolbar */}
@@ -189,6 +254,7 @@ export function ReportsPage() {
             <TabsTrigger value="overview">Financial reports</TabsTrigger>
             <TabsTrigger value="expenses">Expenses</TabsTrigger>
             <TabsTrigger value="cash">Daily cash summary</TabsTrigger>
+            <TabsTrigger value="exceptions">Consultation exceptions</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -352,6 +418,32 @@ export function ReportsPage() {
           emptyTitle="No expenses in this date range"
           emptyDescription="Record clinic expenses such as consumables, lab fees, or utilities."
         />
+      ) : null}
+
+      {/* CONSULTATION EXCEPTIONS TAB */}
+      {tab === "exceptions" ? (
+        <div className="flex flex-col gap-lg">
+          <div className="grid grid-cols-1 gap-lg sm:grid-cols-2">
+            <StatCard
+              label="Insurance clearances"
+              value={formatUGX(exceptionsQuery.data?.data.totals.insurance_total ?? 0)}
+              context={`${exceptionsQuery.data?.data.totals.insurance_count ?? 0} consultation(s) covered by insurance`}
+            />
+            <StatCard
+              label="Admin waivers"
+              value={formatUGX(exceptionsQuery.data?.data.totals.waiver_total ?? 0)}
+              context={`${exceptionsQuery.data?.data.totals.waiver_count ?? 0} consultation(s) waived by Admin`}
+            />
+          </div>
+          <DataTable
+            columns={exceptionColumns}
+            data={exceptionsQuery.data?.data.rows ?? []}
+            rowKey={(r) => `${r.visit_id}-${r.method}`}
+            dense
+            emptyTitle="No consultation exceptions in this period"
+            emptyDescription="Insurance consultation clearances and Admin waivers recorded in this date range will appear here."
+          />
+        </div>
       ) : null}
 
       {/* DAILY CASH SUMMARY TAB */}

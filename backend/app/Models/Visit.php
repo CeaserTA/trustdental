@@ -6,6 +6,8 @@ use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -20,6 +22,7 @@ class Visit extends Model
 {
     use HasFactory, SoftDeletes, Auditable;
 
+    public const STATUS_AWAITING_CONSULTATION_FEE = 'awaiting_consultation_fee';
     public const STATUS_WAITING_FOR_DOCTOR = 'waiting_for_doctor';
     public const STATUS_WITH_DOCTOR = 'with_doctor';
     public const STATUS_READY_FOR_BILLING = 'ready_for_billing';
@@ -30,6 +33,7 @@ class Visit extends Model
     public const STATUS_CANCELLED = 'cancelled';
 
     public const STATUSES = [
+        self::STATUS_AWAITING_CONSULTATION_FEE,
         self::STATUS_WAITING_FOR_DOCTOR,
         self::STATUS_WITH_DOCTOR,
         self::STATUS_READY_FOR_BILLING,
@@ -47,9 +51,16 @@ class Visit extends Model
     ];
 
     public const ACTIVE_STATUSES = [
+        self::STATUS_AWAITING_CONSULTATION_FEE,
         self::STATUS_WAITING_FOR_DOCTOR,
         self::STATUS_WITH_DOCTOR,
     ];
+
+    public const CLEARED_PAYMENT = 'payment';
+    public const CLEARED_INSURANCE = 'insurance';
+    public const CLEARED_WAIVER = 'waiver';
+    public const CLEARED_CREDIT = 'credit';
+    public const CLEARED_NOT_REQUIRED = 'not_required';
 
     public const SOURCE_APPOINTMENT = 'appointment';
     public const SOURCE_WALK_IN = 'walk_in';
@@ -59,6 +70,16 @@ class Visit extends Model
         'appointment_id',
         'dentist_id',
         'status',
+        'consultation_required',
+        'consultation_invoice_id',
+        'consultation_cleared_via',
+        'consultation_cleared_at',
+        'consultation_cleared_by',
+        'needs_admin_review',
+        'review_note',
+        'review_resolved_at',
+        'review_resolved_by',
+        'credited_from_visit_id',
         'source',
         'previous_appointment_status',
         'visited_at',
@@ -79,6 +100,10 @@ class Visit extends Model
     protected function casts(): array
     {
         return [
+            'consultation_required' => 'boolean',
+            'needs_admin_review' => 'boolean',
+            'consultation_cleared_at' => 'datetime',
+            'review_resolved_at' => 'datetime',
             'visited_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'started_at' => 'datetime',
@@ -107,5 +132,37 @@ class Visit extends Model
     public function checkedInBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'checked_in_by');
+    }
+
+    public function consultationInvoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'consultation_invoice_id');
+    }
+
+    public function consultationClearedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'consultation_cleared_by');
+    }
+
+    public function reviewResolvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'review_resolved_by');
+    }
+
+    public function creditedFromVisit(): BelongsTo
+    {
+        return $this->belongsTo(Visit::class, 'credited_from_visit_id');
+    }
+
+    public function waiverRequests(): HasMany
+    {
+        return $this->hasMany(WaiverRequest::class);
+    }
+
+    public function pendingWaiverRequest(): HasOne
+    {
+        return $this->hasOne(WaiverRequest::class)
+            ->where('status', WaiverRequest::STATUS_PENDING)
+            ->latestOfMany();
     }
 }

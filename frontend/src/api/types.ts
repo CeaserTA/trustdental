@@ -69,6 +69,7 @@ export interface DentalHistory {
 }
 
 export type VisitStatus =
+  | "awaiting_consultation_fee"
   | "waiting_for_doctor"
   | "with_doctor"
   | "ready_for_billing"
@@ -78,7 +79,22 @@ export type VisitStatus =
   | "left_without_being_seen"
   | "cancelled";
 
+export type ConsultationClearedVia =
+  | "payment"
+  | "insurance"
+  | "waiver"
+  | "credit"
+  | "not_required";
+
 export type VisitSource = "appointment" | "walk_in";
+
+export interface PendingWaiverSummary {
+  id: number;
+  reason: string;
+  requested_by: number;
+  requested_by_name: string;
+  created_at: string;
+}
 
 export interface VisitSummary {
   id: number;
@@ -104,6 +120,84 @@ export interface VisitSummary {
   treatment_notes: string | null;
   teeth_treated: string | null;
   follow_up_date: string | null;
+  consultation_required?: boolean;
+  consultation_invoice_id?: number | null;
+  consultation_invoice_number?: string | null;
+  consultation_invoice_status?: InvoiceStatus | null;
+  consultation_fee_amount?: number | null;
+  consultation_amount_paid?: number | null;
+  consultation_balance?: number | null;
+  consultation_cleared_via?: ConsultationClearedVia | null;
+  consultation_cleared_at?: string | null;
+  consultation_cleared_by_name?: string | null;
+  credited_from_visit_id?: number | null;
+  needs_admin_review?: boolean;
+  review_note?: string | null;
+  pending_waiver_request?: PendingWaiverSummary | null;
+}
+
+export interface WaiverRequestItem {
+  id: number;
+  visit_id: number;
+  patient_id: number | null;
+  patient_name: string;
+  patient_number: string;
+  dentist_name: string;
+  consultation_fee_amount: number | null;
+  consultation_invoice_number: string | null;
+  requested_by: number;
+  requested_by_name: string;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  decided_by: number | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  created_at: string;
+}
+
+export interface VisitNeedingReviewItem {
+  visit_id: number;
+  patient_id: number;
+  patient_name: string;
+  patient_number: string;
+  dentist_name: string;
+  date: string | null;
+  invoice_id: number | null;
+  invoice_number: string | null;
+  amount_paid: number;
+  payment_id: number | null;
+  receipt_number: string | null;
+  review_note: string | null;
+}
+
+export interface ConsultationExceptionRow {
+  visit_id: number;
+  date: string | null;
+  patient_id: number;
+  patient_name: string;
+  patient_number: string;
+  invoice_id: number | null;
+  invoice_number: string | null;
+  amount: number;
+  method: "insurance" | "waiver";
+  detail: string;
+  actor_id: number | null;
+  actor_name: string;
+}
+
+export interface ConsultationExceptionsReport {
+  from: string;
+  to: string;
+  rows: ConsultationExceptionRow[];
+  totals: {
+    insurance_count: number;
+    insurance_total: number;
+    waiver_count: number;
+    waiver_total: number;
+    total_count: number;
+    total_amount: number;
+  };
 }
 
 export interface VisitQueueResponse {
@@ -124,6 +218,8 @@ export interface VisitQueueResponse {
     }>;
     walk_in_cutoff_minutes?: number;
     clinic_status_message?: string | null;
+    needs_review_count?: number;
+    pending_waiver_count?: number;
   };
 }
 
@@ -384,6 +480,7 @@ export interface InsuranceProvider {
   contact: string;
   notes: string | null;
   is_active: boolean;
+  covers_consultation?: boolean;
 }
 
 export interface PatientInsurance {
@@ -391,11 +488,15 @@ export interface PatientInsurance {
   patient_id: number;
   insurance_provider_id: number;
   provider_name: string;
+  provider_is_active?: boolean;
+  covers_consultation?: boolean;
   member_number: string;
   policy_number: string | null;
   coverage_notes: string | null;
   is_active: boolean;
 }
+
+export type InvoiceType = "general" | "consultation" | "treatment";
 
 export interface Invoice {
   id: number;
@@ -404,6 +505,7 @@ export interface Invoice {
   patient_name: string;
   patient_number: string;
   visit_id: number | null;
+  invoice_type?: InvoiceType;
   issued_at: string;
   due_date: string;
   subtotal: number;
@@ -500,6 +602,11 @@ export interface ClinicSettings {
   lunch_break_enabled?: boolean;
   lunch_break_start?: string;
   lunch_break_end?: string;
+  consultation_fee_required?: boolean;
+  consultation_service_id?: number | null;
+  consultation_fee_amount?: number;
+  consultation_service_name?: string | null;
+  consultation_service_code?: string | null;
 }
 
 export type ScheduleMode = "weekly" | "roster";

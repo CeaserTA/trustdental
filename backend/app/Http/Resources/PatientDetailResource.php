@@ -38,7 +38,7 @@ class PatientDetailResource extends PatientResource
                 ? (new DentalHistoryResource($this->dentalHistory))->resolve($request)
                 : null;
             $recentVisitsQuery = $this->visits()
-                ->with(['patient', 'dentist'])
+                ->with(['patient', 'dentist', 'consultationInvoice', 'consultationClearedBy', 'pendingWaiverRequest.requestedBy'])
                 ->orderByDesc('visited_at');
             if ($request->user()?->role === Role::Dentist) {
                 $recentVisitsQuery->where('dentist_id', $request->user()->id);
@@ -48,7 +48,7 @@ class PatientDetailResource extends PatientResource
             $base['last_visit_at'] = $recentVisits->first()?->visited_at?->toIso8601String();
 
             $activeVisitQuery = $this->visits()
-                ->with(['patient', 'dentist'])
+                ->with(['patient', 'dentist', 'consultationInvoice', 'consultationClearedBy', 'pendingWaiverRequest.requestedBy'])
                 ->whereIn('status', Visit::ACTIVE_STATUSES)
                 ->orderByDesc('checked_in_at');
             if ($request->user()?->role === Role::Dentist) {

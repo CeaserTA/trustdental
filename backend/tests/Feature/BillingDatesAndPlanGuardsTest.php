@@ -244,6 +244,18 @@ class BillingDatesAndPlanGuardsTest extends TestCase
 
         Sanctum::actingAs($this->dentist);
 
+        // Active with_doctor visit required to complete a planned procedure
+        \App\Models\Visit::create([
+            'patient_id' => $this->patient->id,
+            'dentist_id' => $this->dentist->id,
+            'status' => \App\Models\Visit::STATUS_WITH_DOCTOR,
+            'source' => 'walk_in',
+            'visited_at' => now(),
+            'checked_in_at' => now(),
+            'started_at' => now(),
+            'chief_complaint' => 'Restorative visit',
+        ]);
+
         // Normal complete works
         $this->patchJson("/api/v1/treatment-plan-items/{$itemToBill->id}/complete")
             ->assertOk()

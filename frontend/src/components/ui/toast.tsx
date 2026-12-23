@@ -10,6 +10,10 @@ export interface ToastItem {
   title: string;
   description?: string;
   variant?: ToastVariant;
+  action?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 interface ToastContextValue {
@@ -88,6 +92,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     >
                       {item.description}
                     </ToastPrimitive.Description>
+                  ) : null}
+                  {item.action ? (
+                    <div className="pt-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          item.action?.onClick();
+                          remove(item.id);
+                        }}
+                        className="inline-flex items-center rounded border border-primary bg-primary px-sm py-xs font-label text-label-sm text-on-primary hover:bg-primary-hover"
+                      >
+                        {item.action.label}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               </div>

@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\SmsController;
 use App\Http\Controllers\Api\V1\TreatmentPlanController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\VisitController;
+use App\Http\Controllers\Api\V1\WaiverRequestController;
 use App\Http\Controllers\Api\V1\PublicWebsiteController;
 use App\Http\Controllers\Api\V1\WebsiteAdminController;
 use App\Http\Middleware\RequireWebsiteAdmin;
@@ -141,16 +142,26 @@ Route::prefix('v1')->group(function () {
 
         // Clinical records: Visits, Treatment Plans, Patient Files (Accountant gets 403)
         Route::get('/visits/queue', [VisitController::class, 'queue']);
+        Route::get('/visits/needing-review', [VisitController::class, 'needingReview']);
         Route::post('/visits/walk-in', [VisitController::class, 'walkIn']);
         Route::post('/visits/{visit}/start', [VisitController::class, 'start']);
         Route::post('/visits/{visit}/send-to-billing', [VisitController::class, 'sendToBilling']);
         Route::post('/visits/{visit}/leave', [VisitController::class, 'leave']);
         Route::post('/visits/{visit}/undo-check-in', [VisitController::class, 'undoCheckIn']);
         Route::post('/visits/{visit}/reassign', [VisitController::class, 'reassign']);
+        Route::post('/visits/{visit}/consultation/insurance-clear', [VisitController::class, 'insuranceClear']);
+        Route::post('/visits/{visit}/consultation/waive', [VisitController::class, 'waiveConsultation']);
+        Route::post('/visits/{visit}/consultation/waiver-request', [VisitController::class, 'requestWaiver']);
+        Route::post('/visits/{visit}/resolve-review', [VisitController::class, 'resolveReview']);
         Route::get('/patients/{patient}/visits', [VisitController::class, 'index']);
         Route::post('/patients/{patient}/visits', [VisitController::class, 'store']);
         Route::get('/visits/{visit}', [VisitController::class, 'show']);
         Route::put('/visits/{visit}', [VisitController::class, 'update']);
+
+        // Emergency consultation waiver requests (Admin only)
+        Route::get('/waiver-requests', [WaiverRequestController::class, 'index']);
+        Route::post('/waiver-requests/{waiverRequest}/approve', [WaiverRequestController::class, 'approve']);
+        Route::post('/waiver-requests/{waiverRequest}/reject', [WaiverRequestController::class, 'reject']);
 
         Route::get('/patients/{patient}/treatment-plans', [TreatmentPlanController::class, 'index']);
         Route::post('/patients/{patient}/treatment-plans', [TreatmentPlanController::class, 'store']);
@@ -201,6 +212,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/outstanding-balances', [ReportController::class, 'outstandingBalances']);
         Route::get('/reports/expenses-by-category', [ReportController::class, 'expensesByCategory']);
         Route::get('/reports/daily-cash-summary', [ReportController::class, 'dailyCashSummary']);
+        Route::get('/reports/consultation-exceptions', [ReportController::class, 'consultationExceptions']);
 
         // Role-specific dashboards
         Route::get('/dashboard/analytics', [DashboardController::class, 'analytics']);

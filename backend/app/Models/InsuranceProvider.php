@@ -14,12 +14,14 @@ class InsuranceProvider extends Model
         'contact',
         'notes',
         'is_active',
+        'covers_consultation',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'covers_consultation' => 'boolean',
         ];
     }
 }

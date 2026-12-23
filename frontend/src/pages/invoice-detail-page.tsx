@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { billingApi, type InvoiceStatus, type Payment, type PaymentMethod } from "@/api";
+import { RecordPaymentModal } from "@/components/billing/record-payment-modal";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime, formatUGX } from "@/lib/formatters";
@@ -20,14 +21,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Modal, ModalContent, ModalFooter } from "@/components/ui/modal";
-import { MoneyInput } from "@/components/ui/money-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 
 export function invoiceBadgeVariant(status: InvoiceStatus): BadgeProps["variant"] {
@@ -65,10 +58,6 @@ export function InvoiceDetailPage() {
 
   const [printMode, setPrintMode] = React.useState<"a4" | "receipt">("a4");
   const [payModalOpen, setPayModalOpen] = React.useState(false);
-  const [payAmount, setPayAmount] = React.useState(0);
-  const [payMethod, setPayMethod] = React.useState<PaymentMethod>("mobile_money");
-  const [payRef, setPayRef] = React.useState("");
-  const [payError, setPayError] = React.useState<string | null>(null);
 
   const [voidModalOpen, setVoidModalOpen] = React.useState(false);
   const [voidReason, setVoidReason] = React.useState("");
@@ -83,28 +72,6 @@ export function InvoiceDetailPage() {
     queryKey: ["invoices", invoiceId],
     queryFn: () => billingApi.getInvoice(invoiceId),
     enabled: Number.isFinite(invoiceId) && invoiceId > 0,
-  });
-
-  const paymentMutation = useMutation({
-    mutationFn: () =>
-      billingApi.recordPayment(invoiceId, {
-        amount: payAmount,
-        method: payMethod,
-        reference: payRef || null,
-      }),
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      queryClient.invalidateQueries({ queryKey: ["patients"] });
-      toast({
-        variant: "success",
-        title: `Receipt ${res.data.payment.receipt_number} recorded`,
-        description: `${formatUGX(res.data.payment.amount)} received via ${METHOD_LABELS[res.data.payment.method]}.`,
-      });
-      setPayModalOpen(false);
-      setPayRef("");
-      setPayError(null);
-    },
-    onError: (err) => setPayError(getPlainErrorMessage(err)),
   });
 
   const voidMutation = useMutation({
@@ -222,11 +189,7 @@ export function InvoiceDetailPage() {
             {canTakePayment && inv.balance > 0 && inv.status !== "void" ? (
               <Button
                 variant="primary"
-                onClick={() => {
-                  setPayAmount(inv.balance);
-                  setPayError(null);
-                  setPayModalOpen(true);
-                }}
+                onClick={() => setPayModalOpen(true)}
               >
                 <CreditCard className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Record payment</span>
@@ -468,60 +431,15 @@ export function InvoiceDetailPage() {
       ) : null}
 
       {/* Record Payment Modal */}
-      <Modal open={payModalOpen} onOpenChange={setPayModalOpen}>
-        <ModalContent
-          title="Record payment"
-          description={`${inv.invoice_number} · ${inv.patient_name} · Remaining balance ${formatUGX(inv.balance)}`}
-        >
-          {payError ? (
-            <div
-              role="alert"
-              className="mb-md rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
-            >
-              {payError}
-            </div>
-          ) : null}
-          <div className="flex flex-col gap-md">
-            <FormField label="Amount received (UGX)" htmlFor="rp-amount" required>
-              <MoneyInput id="rp-amount" value={payAmount} onChange={setPayAmount} />
-            </FormField>
-            <FormField label="Payment method" htmlFor="rp-method" required>
-              <Select value={payMethod} onValueChange={(v) => setPayMethod(v as PaymentMethod)}>
-                <SelectTrigger id="rp-method">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="cash">Cash</SelectItem>
-                  <SelectItem value="mobile_money">Mobile Money (MTN / Airtel)</SelectItem>
-                  <SelectItem value="card">Card (POS)</SelectItem>
-                  <SelectItem value="insurance">Insurance</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </FormField>
-            <FormField label="Reference / transaction ID" htmlFor="rp-ref">
-              <Input
-                id="rp-ref"
-                value={payRef}
-                onChange={(e) => setPayRef(e.target.value)}
-                placeholder="e.g. MTN +256 772 123 456 or POS slip #"
-              />
-            </FormField>
-          </div>
-          <ModalFooter>
-            <Button variant="secondary" onClick={() => setPayModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={paymentMutation.isPending}
-              onClick={() => paymentMutation.mutate()}
-            >
-              {paymentMutation.isPending ? "Saving..." : "Save payment"}
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+      <RecordPaymentModal
+        open={payModalOpen}
+        onOpenChange={setPayModalOpen}
+        invoiceId={inv.id}
+        invoiceNumber={inv.invoice_number}
+        patientName={inv.patient_name}
+        balance={inv.balance}
+        defaultMethod="mobile_money"
+      />
 
       {/* Void Invoice Modal */}
       <Modal open={voidModalOpen} onOpenChange={setVoidModalOpen}>

@@ -16,10 +16,21 @@ class Invoice extends Model
 
     public const STATUSES = ['draft', 'issued', 'partially_paid', 'paid', 'void'];
 
+    public const TYPE_GENERAL = 'general';
+    public const TYPE_CONSULTATION = 'consultation';
+    public const TYPE_TREATMENT = 'treatment';
+
+    public const TYPES = [
+        self::TYPE_GENERAL,
+        self::TYPE_CONSULTATION,
+        self::TYPE_TREATMENT,
+    ];
+
     protected $fillable = [
         'invoice_number',
         'patient_id',
         'visit_id',
+        'invoice_type',
         'issued_at',
         'due_date',
         'subtotal',
@@ -52,6 +63,11 @@ class Invoice extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
+    }
+
+    public function visit(): BelongsTo
+    {
+        return $this->belongsTo(Visit::class);
     }
 
     public function items(): HasMany

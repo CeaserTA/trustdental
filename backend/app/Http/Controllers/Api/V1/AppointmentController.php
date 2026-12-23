@@ -11,6 +11,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Visit;
 use App\Services\AppointmentService;
+use App\Services\ConsultationGateService;
 use App\Services\DentistAvailabilityService;
 use App\Services\VisitStateMachine;
 use App\Support\ClinicTime;
@@ -26,6 +27,7 @@ class AppointmentController extends Controller
         private readonly AppointmentService $appointments,
         private readonly DentistAvailabilityService $availability,
         private readonly VisitStateMachine $visitStateMachine,
+        private readonly ConsultationGateService $consultationGate,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -339,12 +341,25 @@ class AppointmentController extends Controller
                     ], 409);
                 }
 
-                if ($current->status !== 'checked_in' && $existingVisit->status === Visit::STATUS_WAITING_FOR_DOCTOR) {
+                if (
+                    $current->status !== 'checked_in'
+                    && in_array($existingVisit->status, [
+                        Visit::STATUS_AWAITING_CONSULTATION_FEE,
+                        Visit::STATUS_WAITING_FOR_DOCTOR,
+                    ], true)
+                ) {
                     $current->update(['status' => 'checked_in']);
                 }
 
                 return response()->json([
-                    'data' => new VisitResource($existingVisit->load(['patient', 'dentist', 'appointment'])),
+                    'data' => new VisitResource($existingVisit->load([
+                        'patient',
+                        'dentist',
+                        'appointment',
+                        'consultationInvoice',
+                        'consultationClearedBy',
+                        'pendingWaiverRequest.requestedBy',
+                    ])),
                 ], 200);
             }
 
@@ -370,6 +385,8 @@ class AppointmentController extends Controller
                 'chief_complaint' => $current->reason,
             ]);
 
+            $visit = $this->consultationGate->initializeForNewVisit($visit, $request->user());
+
             $current->update(['status' => 'checked_in']);
 
             AuditLog::record(
@@ -378,14 +395,21 @@ class AppointmentController extends Controller
                 auditableId: $visit->id,
                 oldValues: ['status' => null],
                 newValues: [
-                    'status' => Visit::STATUS_WAITING_FOR_DOCTOR,
+                    'status' => $visit->status,
                     'user_id' => $request->user()->id,
                     'reason' => null,
                 ],
             );
 
             return response()->json([
-                'data' => new VisitResource($visit->load(['patient', 'dentist', 'appointment'])),
+                'data' => new VisitResource($visit->load([
+                    'patient',
+                    'dentist',
+                    'appointment',
+                    'consultationInvoice',
+                    'consultationClearedBy',
+                    'pendingWaiverRequest.requestedBy',
+                ])),
             ], 201);
         });
     }

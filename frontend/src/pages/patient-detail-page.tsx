@@ -17,6 +17,7 @@ import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { calculateAge, formatDate, formatTime, formatUGX } from "@/lib/formatters";
 import { can } from "@/lib/permissions";
+import { VISIT_STATUS_LABELS, visitStatusVariant } from "@/lib/visit-utils";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -226,7 +227,9 @@ export function PatientDetailPage() {
                   </Link>
                 </Button>
               ) : null}
-              {canCreateVisit && patient.active_visit ? (
+              {canCreateVisit &&
+              patient.active_visit &&
+              patient.active_visit.status !== "awaiting_consultation_fee" ? (
                 <Button variant="primary" asChild>
                   <Link to={`/patients/${patient.id}/visits/${patient.active_visit.id}`}>
                     <Stethoscope className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -454,8 +457,11 @@ export function PatientDetailPage() {
                                 {formatDate(visit.visited_at)} · {visit.dentist_name}
                               </span>
                             </div>
-                            <Badge variant="paid" className="self-start sm:self-center">
-                              Completed
+                            <Badge
+                              variant={visitStatusVariant(visit.status)}
+                              className="self-start sm:self-center"
+                            >
+                              {VISIT_STATUS_LABELS[visit.status]}
                             </Badge>
                           </div>
                         ))}

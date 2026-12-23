@@ -45,6 +45,7 @@ import {
 } from "@/components/patterns/dashboard-patterns";
 import { appointmentStatusVariant } from "@/components/appointments/appointment-detail-modal";
 import { AdminDashboardAnalytics } from "@/components/dashboard/admin-dashboard-analytics";
+import { PendingWaiverAlertBar } from "@/components/dashboard/pending-waiver-alert-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -128,11 +129,24 @@ export function DashboardPage() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["visits"] });
-      toast({
-        variant: "success",
-        title: `${res.data.patient_name ?? "Patient"} checked in`,
-        description: `${res.data.dentist_name} · Added to waiting queue`,
-      });
+      if (res.data.status === "awaiting_consultation_fee") {
+        const fee = res.data.consultation_balance ?? res.data.consultation_fee_amount ?? 0;
+        toast({
+          variant: "success",
+          title: `Consultation fee ${formatUGX(fee)} due`,
+          description: `${res.data.patient_name ?? "Patient"} checked in for ${res.data.dentist_name}.`,
+          action: {
+            label: "Take payment now",
+            onClick: () => navigate(`/appointments?view=queue&payVisitId=${res.data.id}`),
+          },
+        });
+      } else {
+        toast({
+          variant: "success",
+          title: `${res.data.patient_name ?? "Patient"} checked in`,
+          description: `${res.data.dentist_name} · Added to waiting queue`,
+        });
+      }
     },
   });
 
@@ -483,6 +497,7 @@ export function DashboardPage() {
             </>
           ) : (
             <>
+              {role === "admin" ? <PendingWaiverAlertBar /> : null}
               <div className="flex items-center justify-between">
                 <h2 className="font-title text-section-title text-text-primary">
                   Today&apos;s appointments

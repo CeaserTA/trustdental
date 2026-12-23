@@ -454,4 +454,40 @@ Visit statuses: `waiting_for_doctor`, `with_doctor`, `ready_for_billing`, `await
 | `POST` | `/visits/:id/reassign` | Admin, Receptionist | Body: `dentist_id`. Only while `waiting_for_doctor` (`409` otherwise). Validates target dentist with point-in-time `checkOnDutyAt()` (`422` if off duty). Audited as `visit_reassigned`. |
 
 ### End-of-Day Command
-- `php artisan clinic:close-unseen-visits [--force]` (scheduled every 15 min in `Africa/Kampala`): closes `waiting_for_doctor` visits 30 minutes after clinic closing time as `left_without_being_seen` (`reason = "Not seen by closing time"`). Never closes `with_doctor` visits; logs an Admin warning instead.
+- `php artisan clinic:close-unseen-visits [--force]` (scheduled every 15 min in `Africa/Kampala`): closes `awaiting_consultation_fee` and `waiting_for_doctor` visits 30 minutes after clinic closing time as `left_without_being_seen` (`reason = "Not seen by closing time"`), applying the consultation invoice void/review rules. Never closes `with_doctor` visits; logs an Admin warning instead.
+
+---
+
+## Consultation Fee Gate (`feat-consultation-gate`)
+
+Adds status `awaiting_consultation_fee` to `VisitStateMachine` before `waiting_for_doctor`. All new timestamps (`consultation_cleared_at`, `decided_at`, `review_resolved_at`) are stored in UTC and returned in `Africa/Kampala` (`+03:00`).
+
+### Settings & Insurance Provider Fields
+- `GET /settings` & `PUT /settings` (Admin only to edit): adds `consultation_fee_required` (boolean, default `true`), `consultation_service_id` (nullable service ID, default `CONS-01`), plus read-only metadata `consultation_fee_amount`, `consultation_service_name`, `consultation_service_code`.
+- `GET /insurance-providers`, `POST /insurance-providers`, `PUT /insurance-providers/:id`: adds `covers_consultation` (boolean, default `true`).
+- `GET /patients/:id/insurances`: adds `provider_is_active` and `covers_consultation` booleans.
+
+### Changed Endpoints & Guards
+- `POST /appointments/:id/check-in` & `POST /visits/walk-in`: when `consultation_fee_required = true`, atomically creates a single-line `consultation` invoice (`invoice_type = 'consultation'`, due today Kampala, price copied from the consultation service) and starts the visit in `awaiting_consultation_fee` (full transaction rollback on failure). If the same patient has a same-day `left_without_being_seen` visit with a fully paid, uncredited consultation invoice, attaches that invoice (`consultation_cleared_via = 'credit'`), starts in `waiting_for_doctor`, and resolves the earlier visit's review flag.
+- `POST /visits/:id/start`: blocked with `409` if `status !== 'waiting_for_doctor'` or (defence in depth) `consultation_required && consultation_cleared_at === null` (`"The consultation fee has not been cleared."`).
+- `POST /visits/:id/leave`: allowed from `awaiting_consultation_fee` and `waiting_for_doctor`. Unpaid consultation invoice is auto-voided (`"Left before being seen"`). Paid consultation invoice stays `paid` (`balance = 0`, out of outstanding balances) and flags `needs_admin_review = true`.
+- `POST /visits/:id/undo-check-in`: allowed from `awaiting_consultation_fee` and `waiting_for_doctor`. Auto-voids unpaid consultation invoice; returns `409` if payments exist (`"A payment was recorded. Mark the patient as left, or ask an Admin to reverse the payment."`).
+- `POST /visits/:id/reassign`: allowed from `awaiting_consultation_fee` and `waiting_for_doctor`.
+- `POST /invoices`: rejects discounts on `invoice_type = 'consultation'` (`422`, all roles); blocks manual invoice containing the consultation service when the patient has an open visit with a non-void consultation invoice (`409` naming that invoice number).
+- `POST /invoices/:id/payments`: on a `consultation` invoice reaching `balance === 0` while visit is `awaiting_consultation_fee`, clears the visit (`consultation_cleared_via = 'payment'`) and moves it to `waiting_for_doctor` inside the same DB transaction.
+- `POST /payments/:id/reverse`: on a `consultation` invoice, moves `waiting_for_doctor` visit back to `awaiting_consultation_fee` if balance becomes positive; rejects with `409` if visit is already `with_doctor` or beyond; on a `left_without_being_seen` visit, auto-voids the invoice when `amount_paid` reaches `0` and resolves `needs_admin_review`.
+- `PATCH /treatment-plan-items/:id/complete`: requires an active `with_doctor` visit for the patient (assigned Dentist or Admin) and attaches `visit_id` automatically (`409 "Start the visit first."` otherwise). Admin may pass `historical_reason` (min 3 chars, audited) to record historical work.
+- `GET /visits/queue`: includes `awaiting_consultation_fee` in Dentist (`"My queue"`), Receptionist, and Admin queues; `VisitResource` includes `consultation_required`, `consultation_invoice_id`, `consultation_invoice_number`, `consultation_invoice_status`, `consultation_fee_amount`, `consultation_amount_paid`, `consultation_balance`, `consultation_cleared_via`, `consultation_cleared_at`, `consultation_cleared_by_name`, `credited_from_visit_id`, `needs_admin_review`, `review_note`, `pending_waiver_request`; `meta` adds `needs_review_count` and `pending_waiver_count` for Admin.
+
+### New Endpoints
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `POST` | `/visits/:id/consultation/insurance-clear` | Admin, Receptionist | Body: `patient_insurance_id`. Validates active patient insurance + active provider with `covers_consultation = true` and zero payments; sets `insurance_amount = fee`, `total = 0`, `status = 'paid'`, clears via `'insurance'`, moves visit to `waiting_for_doctor`. Audited as `insured_clearance` + `consultation_cleared`. |
+| `POST` | `/visits/:id/consultation/waive` | Admin (`403` others) | Body: `reason` (min 5 chars). Requires `awaiting_consultation_fee` and zero payments (`409` otherwise). Voids consultation invoice (`"Waived by Admin: <reason>"`), clears via `'waiver'`, moves visit to `waiting_for_doctor`. Audited as `consultation_waived` + `consultation_cleared`. |
+| `POST` | `/visits/:id/consultation/waiver-request` | Admin, Receptionist, Dentist (`403` Accountant) | Body: `reason` (min 3 chars). Creates a `pending` waiver request (max 1 pending per visit, `409` duplicate). Dispatches `App\Events\WaiverRequested` event hook. Audited as `waiver_requested`. |
+| `GET` | `/waiver-requests` | Admin (`403` others) | Query: `status=pending\|approved\|rejected`. Returns waiver requests + `meta.count`, `meta.pending_count`. |
+| `POST` | `/waiver-requests/:id/approve` | Admin (`403` others) | Body: `note?`. Approves request and waives consultation fee atomically. Audited as `waiver_approved`. |
+| `POST` | `/waiver-requests/:id/reject` | Admin (`403` others) | Body: `note` (required). Rejects request and leaves visit in `awaiting_consultation_fee`. Audited as `waiver_rejected`. |
+| `GET` | `/visits/needing-review` | Admin (`403` others) | Lists unresolved paid-but-left visits with patient, receipt number, `payment_id`, `amount_paid`, `date`, `review_note`. |
+| `POST` | `/visits/:id/resolve-review` | Admin (`403` others) | Body: `note` (required, min 3 chars). Marks `needs_admin_review = false` and appends resolution note. Audited as `visit_review_resolved`. |
+| `GET` | `/reports/consultation-exceptions` | Admin, Accountant (`403` others) | Query: `from`, `to` (Kampala dates). Lists insurance clearances and Admin waivers with `rows[]` and `totals` (`insurance_count`, `insurance_total`, `waiver_count`, `waiver_total`, `total_count`, `total_amount`). Reconciles with audit log. |

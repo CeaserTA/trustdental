@@ -1,7 +1,8 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CheckCircle2, ClipboardList, Lock, Plus, X } from "lucide-react";
-import { clinicalApi, type TreatmentPlan, type TreatmentPlanStatus } from "@/api";
+import { clinicalApi, type TreatmentPlan, type TreatmentPlanItem, type TreatmentPlanStatus } from "@/api";
+import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatUGX } from "@/lib/formatters";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -36,13 +37,17 @@ export interface PatientTreatmentPlansTabProps {
 }
 
 export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }: PatientTreatmentPlansTabProps) {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const isAdmin = user?.role === "admin";
 
   const [newPlanOpen, setNewPlanOpen] = React.useState(false);
   const [planTitle, setPlanTitle] = React.useState("");
   const [planNotes, setPlanNotes] = React.useState("");
   const [addingToPlan, setAddingToPlan] = React.useState<TreatmentPlan | null>(null);
+  const [historicalItem, setHistoricalItem] = React.useState<TreatmentPlanItem | null>(null);
+  const [historicalReason, setHistoricalReason] = React.useState("");
 
   // Add item form state
   const [selectedServiceId, setSelectedServiceId] = React.useState<string>("");
@@ -113,18 +118,35 @@ export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }:
     onError: (err) => toast({ variant: "error", title: "Error", description: getPlainErrorMessage(err) }),
   });
 
+  const activeWithDoctorVisit = React.useMemo(() => {
+    const visits = visitsQuery.data?.data ?? [];
+    return (
+      visits.find(
+        (v) =>
+          v.status === "with_doctor" &&
+          (isAdmin || (user?.role === "dentist" && v.dentist_id === user.id))
+      ) ?? null
+    );
+  }, [visitsQuery.data, isAdmin, user]);
+
   const completeItemMutation = useMutation({
-    mutationFn: (itemId: number) => {
-      const latestVisitId = visitsQuery.data?.data?.[0]?.id ?? null;
-      return clinicalApi.completeTreatmentPlanItem(itemId, latestVisitId);
-    },
+    mutationFn: ({ itemId, historicalReasonText }: { itemId: number; historicalReasonText?: string }) =>
+      clinicalApi.completeTreatmentPlanItem(
+        itemId,
+        activeWithDoctorVisit?.id ?? null,
+        historicalReasonText
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clinical", "plans", patientId] });
       toast({
         variant: "success",
         title: "Plan item marked completed",
-        description: "Attached to patient's latest visit and flagged as ready for billing.",
+        description: activeWithDoctorVisit
+          ? "Attached to the active visit and flagged as ready for billing."
+          : "Recorded as historical work and flagged as ready for billing.",
       });
+      setHistoricalItem(null);
+      setHistoricalReason("");
     },
     onError: (err) => {
       toast({
@@ -171,6 +193,12 @@ export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }:
             <p className="inline-flex items-center gap-xs font-caption text-caption text-text-secondary">
               <Lock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
               <span>Read-only view for Receptionist.</span>
+            </p>
+          ) : !activeWithDoctorVisit ? (
+            <p className="font-caption text-caption text-text-secondary">
+              {isAdmin
+                ? "No active visit in progress. Start the visit first, or record historical completion with a reason."
+                : "Start the patient's visit from your queue before marking planned procedures completed."}
             </p>
           ) : null}
         </div>
@@ -329,7 +357,15 @@ export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }:
                                       <Button
                                         variant="primary"
                                         size="sm"
-                                        onClick={() => completeItemMutation.mutate(item.id)}
+                                        disabled={completeItemMutation.isPending}
+                                        onClick={() => {
+                                          if (!activeWithDoctorVisit && isAdmin) {
+                                            setHistoricalReason("");
+                                            setHistoricalItem(item);
+                                            return;
+                                          }
+                                          completeItemMutation.mutate({ itemId: item.id });
+                                        }}
                                       >
                                         <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                         <span>Complete</span>
@@ -469,6 +505,50 @@ export function PatientTreatmentPlansTab({ patientId, canEdit, canViewBilling }:
               onClick={() => addItemMutation.mutate()}
             >
               Add procedure
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Admin Historical Completion Modal */}
+      <Modal
+        open={Boolean(historicalItem)}
+        onOpenChange={(open) => {
+          if (!open) setHistoricalItem(null);
+        }}
+      >
+        <ModalContent
+          title="Record historical completion"
+          description={
+            historicalItem
+              ? `No visit is currently with a doctor. As Admin, you can mark "${historicalItem.description}" completed by providing a reason for the audit log.`
+              : undefined
+          }
+        >
+          <FormField label="Reason for historical completion" htmlFor="tpi-hist-reason" required>
+            <Textarea
+              id="tpi-hist-reason"
+              value={historicalReason}
+              onChange={(e) => setHistoricalReason(e.target.value)}
+              placeholder="e.g. Procedure completed prior to digital check-in"
+            />
+          </FormField>
+          <ModalFooter>
+            <Button variant="secondary" onClick={() => setHistoricalItem(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={historicalReason.trim().length < 3 || completeItemMutation.isPending}
+              onClick={() =>
+                historicalItem &&
+                completeItemMutation.mutate({
+                  itemId: historicalItem.id,
+                  historicalReasonText: historicalReason.trim(),
+                })
+              }
+            >
+              {completeItemMutation.isPending ? "Saving..." : "Mark completed"}
             </Button>
           </ModalFooter>
         </ModalContent>

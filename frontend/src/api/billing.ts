@@ -110,6 +110,16 @@ export const billingApi = {
       body: payload,
     });
   },
+  updateInsuranceProvider(
+    id: number,
+    payload: Partial<Pick<InsuranceProvider, "name" | "contact" | "notes" | "is_active" | "covers_consultation">>
+  ) {
+    return apiRequest<SingleResponse<InsuranceProvider>>(`/insurance-providers/${id}`, {
+      method: "PUT",
+      module: "billing",
+      body: payload,
+    });
+  },
   listPatientInsurances(patientId: number) {
     return apiRequest<{ data: PatientInsurance[] }>(`/patients/${patientId}/insurances`, {
       method: "GET",

@@ -26,6 +26,10 @@ const mocks = vi.hoisted(() => ({
   createVisit: vi.fn(),
   patientsList: vi.fn(),
   patientsGet: vi.fn(),
+  listVisitsNeedingReview: vi.fn(),
+  listPatientInsurances: vi.fn(),
+  recordPayment: vi.fn(),
+  reversePayment: vi.fn(),
 }));
 
 vi.mock("@/context/auth-context", () => ({
@@ -49,6 +53,12 @@ vi.mock("@/api", () => ({
     getVisit: mocks.getVisit,
     updateVisit: mocks.updateVisit,
     createVisit: mocks.createVisit,
+    listVisitsNeedingReview: mocks.listVisitsNeedingReview,
+  },
+  billingApi: {
+    listPatientInsurances: mocks.listPatientInsurances,
+    recordPayment: mocks.recordPayment,
+    reversePayment: mocks.reversePayment,
   },
   patientsApi: {
     list: mocks.patientsList,
@@ -169,6 +179,8 @@ describe("VisitQueueTab role and status actions", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.listVisitsNeedingReview.mockResolvedValue({ data: [], meta: { count: 0 } });
+    mocks.listPatientInsurances.mockResolvedValue({ data: [] });
     mocks.patientsList.mockResolvedValue({
       data: [
         {

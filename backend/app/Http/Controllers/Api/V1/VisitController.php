@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\VisitResource;
+use App\Http\Resources\WaiverRequestResource;
 use App\Models\Appointment;
 use App\Models\AuditLog;
 use App\Models\Patient;
+use App\Models\Payment;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\WaiverRequest;
 use App\Services\AppointmentService;
+use App\Services\ConsultationGateService;
 use App\Services\DentistAvailabilityService;
 use App\Services\VisitStateMachine;
 use App\Support\ClinicTime;
@@ -25,6 +29,7 @@ class VisitController extends Controller
     public function __construct(
         private readonly VisitStateMachine $stateMachine,
         private readonly DentistAvailabilityService $availability,
+        private readonly ConsultationGateService $consultationGate,
     ) {}
 
     public function index(Request $request, Patient $patient): JsonResponse
@@ -32,7 +37,7 @@ class VisitController extends Controller
         $this->authorize('viewAny', Visit::class);
 
         $query = $patient->visits()
-            ->with(['patient', 'dentist', 'appointment'])
+            ->with(['patient', 'dentist', 'appointment', 'consultationInvoice', 'consultationClearedBy', 'pendingWaiverRequest.requestedBy'])
             ->orderByDesc('visited_at');
 
         if ($request->user()->role === Role::Dentist) {
@@ -118,7 +123,7 @@ class VisitController extends Controller
         }
 
         return response()->json([
-            'data' => new VisitResource($visit->load(['patient', 'dentist', 'appointment'])),
+            'data' => new VisitResource($visit->load(['patient', 'dentist', 'appointment', 'consultationInvoice', 'consultationClearedBy', 'pendingWaiverRequest.requestedBy'])),
         ]);
     }
 
@@ -292,6 +297,8 @@ class VisitController extends Controller
                 'chief_complaint' => $reasonText,
             ]);
 
+            $visit = $this->consultationGate->initializeForNewVisit($visit, $user);
+
             if ($overrideReason !== null) {
                 AuditLog::record(
                     action: 'schedule_override',
@@ -315,13 +322,20 @@ class VisitController extends Controller
                 auditableId: $visit->id,
                 oldValues: ['status' => null],
                 newValues: [
-                    'status' => Visit::STATUS_WAITING_FOR_DOCTOR,
+                    'status' => $visit->status,
                     'user_id' => $user->id,
                     'reason' => 'Walk-in check-in',
                 ],
             );
 
-            return $visit->load(['patient', 'dentist', 'appointment']);
+            return $visit->load([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+            ]);
         });
 
         return response()->json([
@@ -352,21 +366,39 @@ class VisitController extends Controller
         [$startUtc, $endUtc] = ClinicTime::rangeBoundsUtc($date, $date);
 
         $baseQuery = Visit::query()
-            ->with(['patient', 'dentist', 'appointment'])
+            ->with([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+            ])
             ->whereBetween('checked_in_at', [$startUtc->toDateTimeString(), $endUtc->toDateTimeString()]);
 
         if ($user->role === Role::Dentist) {
+            $dentistOrder = [
+                Visit::STATUS_WAITING_FOR_DOCTOR => 0,
+                Visit::STATUS_WITH_DOCTOR => 1,
+                Visit::STATUS_AWAITING_CONSULTATION_FEE => 2,
+            ];
+
             $visits = (clone $baseQuery)
                 ->where('dentist_id', $user->id)
-                ->whereIn('status', [Visit::STATUS_WAITING_FOR_DOCTOR, Visit::STATUS_WITH_DOCTOR])
+                ->whereIn('status', [
+                    Visit::STATUS_AWAITING_CONSULTATION_FEE,
+                    Visit::STATUS_WAITING_FOR_DOCTOR,
+                    Visit::STATUS_WITH_DOCTOR,
+                ])
                 ->get()
                 ->sortBy(fn (Visit $v) => [
-                    $v->status === Visit::STATUS_WAITING_FOR_DOCTOR ? 0 : 1,
+                    $dentistOrder[$v->status] ?? 99,
                     $v->checked_in_at?->timestamp ?? 0,
                 ])
                 ->values();
 
             $counts = [
+                Visit::STATUS_AWAITING_CONSULTATION_FEE => $visits->where('status', Visit::STATUS_AWAITING_CONSULTATION_FEE)->count(),
                 Visit::STATUS_WAITING_FOR_DOCTOR => $visits->where('status', Visit::STATUS_WAITING_FOR_DOCTOR)->count(),
                 Visit::STATUS_WITH_DOCTOR => $visits->where('status', Visit::STATUS_WITH_DOCTOR)->count(),
             ];
@@ -378,6 +410,8 @@ class VisitController extends Controller
                     'clinic_now' => ClinicTime::now()->toIso8601String(),
                     'counts' => $counts,
                     'on_duty_dentists' => [],
+                    'needs_review_count' => 0,
+                    'pending_waiver_count' => 0,
                 ],
             ]);
         }
@@ -398,14 +432,15 @@ class VisitController extends Controller
         }
 
         $statusOrder = [
-            Visit::STATUS_WAITING_FOR_DOCTOR => 0,
-            Visit::STATUS_WITH_DOCTOR => 1,
-            Visit::STATUS_READY_FOR_BILLING => 2,
-            Visit::STATUS_AWAITING_PAYMENT => 3,
-            Visit::STATUS_AWAITING_MEDICINE => 4,
-            Visit::STATUS_COMPLETED => 5,
-            Visit::STATUS_LEFT_WITHOUT_BEING_SEEN => 6,
-            Visit::STATUS_CANCELLED => 7,
+            Visit::STATUS_AWAITING_CONSULTATION_FEE => 0,
+            Visit::STATUS_WAITING_FOR_DOCTOR => 1,
+            Visit::STATUS_WITH_DOCTOR => 2,
+            Visit::STATUS_READY_FOR_BILLING => 3,
+            Visit::STATUS_AWAITING_PAYMENT => 4,
+            Visit::STATUS_AWAITING_MEDICINE => 5,
+            Visit::STATUS_COMPLETED => 6,
+            Visit::STATUS_LEFT_WITHOUT_BEING_SEEN => 7,
+            Visit::STATUS_CANCELLED => 8,
         ];
 
         $ordered = $filtered->sortBy(fn (Visit $v) => [
@@ -454,6 +489,13 @@ class VisitController extends Controller
             }
         }
 
+        $needsReviewCount = $user->role === Role::Admin
+            ? Visit::where('needs_admin_review', true)->count()
+            : 0;
+        $pendingWaiverCount = $user->role === Role::Admin
+            ? WaiverRequest::where('status', WaiverRequest::STATUS_PENDING)->count()
+            : 0;
+
         return response()->json([
             'data' => VisitResource::collection($ordered)->resolve($request),
             'meta' => [
@@ -463,6 +505,8 @@ class VisitController extends Controller
                 'walk_in_cutoff_minutes' => $walkInCutoffMinutes,
                 'on_duty_dentists' => $onDutyDentists,
                 'clinic_status_message' => $clinicStatusMessage,
+                'needs_review_count' => $needsReviewCount,
+                'pending_waiver_count' => $pendingWaiverCount,
             ],
         ]);
     }
@@ -522,7 +566,10 @@ class VisitController extends Controller
         $user = $request->user();
         abort_unless(in_array($user->role, [Role::Admin, Role::Receptionist], true), 403);
 
-        if ($visit->status !== Visit::STATUS_WAITING_FOR_DOCTOR) {
+        if (! in_array($visit->status, [
+            Visit::STATUS_AWAITING_CONSULTATION_FEE,
+            Visit::STATUS_WAITING_FOR_DOCTOR,
+        ], true)) {
             return response()->json([
                 'message' => "Cannot reassign dentist because the visit's current status is '{$visit->status}'.",
             ], 409);
@@ -569,8 +616,130 @@ class VisitController extends Controller
                 newValues: ['dentist_id' => $newDentist->id, 'user_id' => $user->id],
             );
 
-            return $locked->fresh(['patient', 'dentist', 'appointment']);
+            return $locked->fresh([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+            ]);
         });
+
+        return response()->json(['data' => new VisitResource($updated)]);
+    }
+
+    /**
+     * Clear consultation fee via an active patient insurance policy (Receptionist, Admin).
+     */
+    public function insuranceClear(Request $request, Visit $visit): JsonResponse
+    {
+        $data = $request->validate([
+            'patient_insurance_id' => ['required', 'integer', 'exists:patient_insurances,id'],
+        ]);
+
+        $updated = $this->consultationGate->clearByInsurance(
+            $visit,
+            (int) $data['patient_insurance_id'],
+            $request->user()
+        );
+
+        return response()->json(['data' => new VisitResource($updated)]);
+    }
+
+    /**
+     * Waive consultation fee directly (Admin only).
+     */
+    public function waiveConsultation(Request $request, Visit $visit): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Admin, 403);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $updated = $this->consultationGate->waive($visit, $data['reason'], $request->user());
+
+        return response()->json(['data' => new VisitResource($updated)]);
+    }
+
+    /**
+     * Request an emergency waiver for a visit awaiting consultation fee (Receptionist, Dentist, Admin).
+     */
+    public function requestWaiver(Request $request, Visit $visit): JsonResponse
+    {
+        abort_unless(
+            in_array($request->user()->role, [Role::Admin, Role::Receptionist, Role::Dentist], true),
+            403
+        );
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $waiverRequest = $this->consultationGate->requestWaiver($visit, $data['reason'], $request->user());
+
+        return response()->json([
+            'data' => new WaiverRequestResource($waiverRequest),
+        ], 201);
+    }
+
+    /**
+     * Paid-but-left visits that need Admin review (Admin only).
+     */
+    public function needingReview(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Admin, 403);
+
+        $visits = Visit::query()
+            ->with(['patient', 'dentist', 'consultationInvoice.payments'])
+            ->where('needs_admin_review', true)
+            ->orderByDesc('left_at')
+            ->get();
+
+        $rows = $visits->map(function (Visit $visit) {
+            $invoice = $visit->consultationInvoice;
+            $positivePayment = $invoice?->payments
+                ?->filter(fn (Payment $p) => $p->amount > 0)
+                ->sortByDesc('paid_at')
+                ->first();
+
+            return [
+                'visit_id' => $visit->id,
+                'patient_id' => $visit->patient_id,
+                'patient_name' => $visit->patient?->full_name ?? '',
+                'patient_number' => $visit->patient?->patient_number ?? '',
+                'dentist_name' => $visit->dentist?->name ?? '',
+                'date' => ($visit->left_at ?? $visit->checked_in_at)?->copy()->setTimezone(ClinicTime::ZONE)->toIso8601String(),
+                'invoice_id' => $invoice?->id,
+                'invoice_number' => $invoice?->invoice_number,
+                'amount_paid' => $invoice ? (int) $invoice->amount_paid : 0,
+                'payment_id' => $positivePayment?->id,
+                'receipt_number' => $positivePayment?->receipt_number,
+                'review_note' => $visit->review_note,
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'data' => $rows,
+            'meta' => [
+                'count' => count($rows),
+            ],
+        ]);
+    }
+
+    /**
+     * Resolve a paid-but-left Admin review item with a note (Admin only).
+     */
+    public function resolveReview(Request $request, Visit $visit): JsonResponse
+    {
+        abort_unless($request->user()->role === Role::Admin, 403);
+
+        $data = $request->validate([
+            'note' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $updated = $this->consultationGate->resolveAdminReview($visit, $data['note'], $request->user());
 
         return response()->json(['data' => new VisitResource($updated)]);
     }

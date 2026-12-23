@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
+use App\Models\Visit;
 use App\Support\ClinicTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -167,6 +168,81 @@ class ReportController extends Controller
                 'insurance_collected' => (int) $payments->where('method', 'insurance')->sum('amount'),
                 'cash_expenses' => $cashOut,
                 'net_cash_on_hand' => $cashIn - $cashOut,
+            ],
+        ]);
+    }
+
+    /**
+     * Consultation exceptions report (insurance clearances and Admin waivers) for Admin & Accountant.
+     */
+    public function consultationExceptions(Request $request): JsonResponse
+    {
+        $this->ensureFinanceRole($request);
+
+        $clock = ClinicTime::today();
+        $from = $request->query('from', $clock['month_start_date']);
+        $to = $request->query('to', $clock['date']);
+        [$fromUtc, $toUtc] = ClinicTime::rangeBoundsUtc($from, $to);
+
+        $visits = Visit::query()
+            ->with(['patient', 'consultationInvoice', 'consultationClearedBy'])
+            ->whereIn('consultation_cleared_via', [Visit::CLEARED_INSURANCE, Visit::CLEARED_WAIVER])
+            ->whereNotNull('consultation_cleared_at')
+            ->whereBetween('consultation_cleared_at', [$fromUtc->toDateTimeString(), $toUtc->toDateTimeString()])
+            ->orderByDesc('consultation_cleared_at')
+            ->get();
+
+        $rows = [];
+        $insuranceCount = 0;
+        $insuranceTotal = 0;
+        $waiverCount = 0;
+        $waiverTotal = 0;
+
+        foreach ($visits as $visit) {
+            $invoice = $visit->consultationInvoice;
+            $amount = $invoice ? (int) $invoice->subtotal : 0;
+            $method = $visit->consultation_cleared_via;
+
+            if ($method === Visit::CLEARED_INSURANCE) {
+                $insuranceCount++;
+                $insuranceTotal += $amount;
+                $detail = $invoice?->insurance_provider_name ?? 'Insurance';
+            } else {
+                $waiverCount++;
+                $waiverTotal += $amount;
+                $rawReason = $visit->status_reason ?? $invoice?->void_reason ?? '';
+                $detail = preg_replace('/^Waived by Admin:\s*/i', '', (string) $rawReason);
+            }
+
+            $rows[] = [
+                'visit_id' => $visit->id,
+                'date' => $visit->consultation_cleared_at?->copy()->setTimezone(ClinicTime::ZONE)->toIso8601String(),
+                'patient_id' => $visit->patient_id,
+                'patient_name' => $visit->patient?->full_name ?? '',
+                'patient_number' => $visit->patient?->patient_number ?? '',
+                'invoice_id' => $invoice?->id,
+                'invoice_number' => $invoice?->invoice_number,
+                'amount' => $amount,
+                'method' => $method,
+                'detail' => $detail,
+                'actor_id' => $visit->consultation_cleared_by,
+                'actor_name' => $visit->consultationClearedBy?->name ?? '',
+            ];
+        }
+
+        return response()->json([
+            'data' => [
+                'from' => $from,
+                'to' => $to,
+                'rows' => $rows,
+                'totals' => [
+                    'insurance_count' => $insuranceCount,
+                    'insurance_total' => $insuranceTotal,
+                    'waiver_count' => $waiverCount,
+                    'waiver_total' => $waiverTotal,
+                    'total_count' => $insuranceCount + $waiverCount,
+                    'total_amount' => $insuranceTotal + $waiverTotal,
+                ],
             ],
         ]);
     }

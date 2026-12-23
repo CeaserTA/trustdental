@@ -14,7 +14,7 @@ import { appointmentsApi, clinicalApi, type Appointment, type AppointmentStatus 
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { APPOINTMENT_STATUS_LABELS } from "@/lib/appointment-utils";
-import { formatDate, formatTime, getClinicTodayIso } from "@/lib/formatters";
+import { formatDate, formatTime, formatUGX, getClinicTodayIso } from "@/lib/formatters";
 import { can } from "@/lib/permissions";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,11 +72,24 @@ export function AppointmentDetailModal({
 
   const checkInMutation = useMutation({
     mutationFn: (id: number) => appointmentsApi.checkIn(id),
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["visits"] });
       queryClient.invalidateQueries({ queryKey: ["patients"] });
-      toast({ variant: "success", title: "Patient checked in" });
+      if (res.data.status === "awaiting_consultation_fee") {
+        const fee = res.data.consultation_balance ?? res.data.consultation_fee_amount ?? 0;
+        toast({
+          variant: "success",
+          title: `Consultation fee ${formatUGX(fee)} due`,
+          description: `${res.data.patient_name ?? "Patient"} checked in for ${res.data.dentist_name}.`,
+          action: {
+            label: "Take payment now",
+            onClick: () => navigate(`/appointments?view=queue&payVisitId=${res.data.id}`),
+          },
+        });
+      } else {
+        toast({ variant: "success", title: "Patient checked in" });
+      }
       onClose();
     },
     onError: (err) => {

@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\TreatmentPlanItemResource;
 use App\Http\Resources\TreatmentPlanResource;
+use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Service;
 use App\Models\TreatmentPlan;
 use App\Models\TreatmentPlanItem;
+use App\Models\Visit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -136,13 +139,55 @@ class TreatmentPlanController extends Controller
 
         $data = $request->validate([
             'visit_id' => ['nullable', 'integer', 'exists:visits,id'],
+            'historical_reason' => ['nullable', 'string', 'min:3', 'max:500'],
+            'reason' => ['nullable', 'string', 'min:3', 'max:500'],
         ]);
 
-        $item->update([
-            'status' => 'completed',
-            'completed_at' => now(),
-            'visit_id' => $data['visit_id'] ?? $item->visit_id,
-        ]);
+        $user = $request->user();
+        $patientId = $item->treatmentPlan->patient_id;
+
+        $activeVisitQuery = Visit::query()
+            ->where('patient_id', $patientId)
+            ->where('status', Visit::STATUS_WITH_DOCTOR)
+            ->orderByDesc('started_at');
+
+        if ($user->role === Role::Dentist) {
+            $activeVisitQuery->where('dentist_id', $user->id);
+        }
+
+        $activeVisit = $activeVisitQuery->first();
+        $historicalReason = trim((string) ($data['historical_reason'] ?? $data['reason'] ?? ''));
+
+        if ($activeVisit) {
+            $item->update([
+                'status' => 'completed',
+                'completed_at' => now(),
+                'visit_id' => $activeVisit->id,
+            ]);
+        } elseif ($user->role === Role::Admin && $historicalReason !== '') {
+            $item->update([
+                'status' => 'completed',
+                'completed_at' => now(),
+                'visit_id' => $data['visit_id'] ?? $item->visit_id,
+            ]);
+
+            AuditLog::record(
+                action: 'treatment_plan_item_historical_completed',
+                auditableType: 'TreatmentPlanItem',
+                auditableId: $item->id,
+                newValues: [
+                    'treatment_plan_id' => $item->treatment_plan_id,
+                    'patient_id' => $patientId,
+                    'visit_id' => $item->visit_id,
+                    'reason' => $historicalReason,
+                    'user_id' => $user->id,
+                ]
+            );
+        } else {
+            return response()->json([
+                'message' => 'Start the visit first.',
+            ], 409);
+        }
 
         $this->syncPlanStatus($item->treatmentPlan);
 

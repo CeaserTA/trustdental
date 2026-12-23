@@ -16,6 +16,7 @@ class InvoiceResource extends JsonResource
             'patient_name' => $this->patient?->full_name ?? '',
             'patient_number' => $this->patient?->patient_number ?? '',
             'visit_id' => $this->visit_id,
+            'invoice_type' => $this->invoice_type ?? 'general',
             'issued_at' => $this->issued_at?->toIso8601String(),
             'due_date' => $this->due_date?->format('Y-m-d'),
             'subtotal' => (int) $this->subtotal,

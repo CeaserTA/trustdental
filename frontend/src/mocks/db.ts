@@ -19,6 +19,7 @@ import type {
   TreatmentPlan,
   User,
   VisitSummary,
+  WaiverRequestItem,
 } from "@/api/types";
 import type { BookingRequest } from "@/api/booking-requests";
 import { seedBookingRequests } from "@/mocks/booking-seed";
@@ -46,6 +47,7 @@ export interface MockDatabase {
   medicalHistories: MedicalHistory[];
   dentalHistories: DentalHistory[];
   visits: VisitSummary[];
+  waiverRequests?: WaiverRequestItem[];
   services: ServiceItem[];
   insuranceProviders: InsuranceProvider[];
   patientInsurances: PatientInsurance[];
@@ -1282,6 +1284,11 @@ export function createInitialSeed(): MockDatabase {
     default_appointment_minutes: 30,
     discount_approval_limit: 50000,
     walk_in_cutoff_minutes: 0,
+    consultation_fee_required: true,
+    consultation_service_id: 1,
+    consultation_fee_amount: 50000,
+    consultation_service_name: "General Dental Consultation",
+    consultation_service_code: "CONS-01",
     invoice_footer: "Thank you for trusting Trust Dental Clinic. Payment due within 14 days.",
   };
 
@@ -1292,6 +1299,7 @@ export function createInitialSeed(): MockDatabase {
     medicalHistories,
     dentalHistories,
     visits,
+    waiverRequests: [],
     services,
     insuranceProviders,
     patientInsurances,

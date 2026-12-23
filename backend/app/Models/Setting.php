@@ -12,6 +12,14 @@ class Setting extends Model
     {
         $rows = self::query()->pluck('value', 'key')->all();
 
+        $configuredServiceId = isset($rows['consultation_service_id']) && $rows['consultation_service_id'] !== ''
+            ? (int) $rows['consultation_service_id']
+            : null;
+
+        $consultationService = $configuredServiceId
+            ? Service::query()->find($configuredServiceId)
+            : Service::query()->where('code', 'CONS-01')->first();
+
         return [
             'clinic_name' => $rows['clinic_name'] ?? 'Trust Dental',
             'branch_name' => $rows['branch_name'] ?? 'Mbarara, Uganda',
@@ -30,6 +38,11 @@ class Setting extends Model
             'lunch_break_enabled' => filter_var($rows['lunch_break_enabled'] ?? '1', FILTER_VALIDATE_BOOLEAN),
             'lunch_break_start' => $rows['lunch_break_start'] ?? '13:00',
             'lunch_break_end' => $rows['lunch_break_end'] ?? '14:00',
+            'consultation_fee_required' => filter_var($rows['consultation_fee_required'] ?? '1', FILTER_VALIDATE_BOOLEAN),
+            'consultation_service_id' => $consultationService?->id,
+            'consultation_fee_amount' => $consultationService ? (int) $consultationService->default_price : 0,
+            'consultation_service_name' => $consultationService?->name,
+            'consultation_service_code' => $consultationService?->code,
         ];
     }
 }

@@ -6,9 +6,12 @@ use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\Service;
 use App\Models\Setting;
 use App\Models\TreatmentPlanItem;
 use App\Models\User;
+use App\Models\Visit;
+use App\Models\WaiverRequest;
 use App\Support\ClinicTime;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,20 +19,41 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class InvoiceService
 {
-    public function __construct(private readonly SequenceService $sequences) {}
+    public function __construct(
+        private readonly SequenceService $sequences,
+        private readonly ?VisitStateMachine $visitStateMachine = null,
+    ) {}
+
+    private function stateMachine(): VisitStateMachine
+    {
+        return $this->visitStateMachine ?? app(VisitStateMachine::class);
+    }
 
     /**
      * Create an invoice in whole UGX shillings inside a DB transaction.
      * - Blocks double-billing of any treatment_plan_item_id with 409 Conflict.
+     * - Blocks discounts on consultation invoices with 422 (for every role).
+     * - Blocks manual invoicing of the consultation service when the patient already
+     *   has an open visit with a consultation invoice (409 naming that invoice).
      * - Enforces discount_approval_limit for non-Admin/Accountant users.
      */
     public function create(User $actor, array $data): Invoice
     {
+        $invoiceType = (string) ($data['invoice_type'] ?? Invoice::TYPE_GENERAL);
         $discountAmount = max(0, (int) ($data['discount_amount'] ?? 0));
         $insuranceAmount = max(0, (int) ($data['insurance_amount'] ?? 0));
 
+        if ($invoiceType === Invoice::TYPE_CONSULTATION && $discountAmount > 0) {
+            throw new HttpException(
+                422,
+                'Discounts cannot be applied to consultation invoices. Use an Admin waiver instead.'
+            );
+        }
+
+        $clinicSettings = Setting::getAllAsClinicArray();
+
         // Enforce discount approval limit for Receptionist
-        $approvalLimit = (int) (Setting::where('key', 'discount_approval_limit')->value('value') ?? 50000);
+        $approvalLimit = (int) ($clinicSettings['discount_approval_limit'] ?? 50000);
         if ($discountAmount > $approvalLimit && ! in_array($actor->role, [Role::Admin, Role::Accountant], true)) {
             throw new HttpException(422, sprintf(
                 'Discounts above UGX %s require Admin or Accountant approval.',
@@ -37,7 +61,32 @@ class InvoiceService
             ));
         }
 
-        return DB::transaction(function () use ($actor, $data, $discountAmount, $insuranceAmount) {
+        // Guard: manual invoice creation cannot include the consultation service line
+        // when the patient already has an open visit with a non-void consultation invoice.
+        $consultationServiceId = $clinicSettings['consultation_service_id'] ?? null;
+        if ($invoiceType !== Invoice::TYPE_CONSULTATION && $consultationServiceId !== null) {
+            $includesConsultation = collect($data['items'] ?? [])
+                ->contains(fn ($line) => isset($line['service_id']) && (int) $line['service_id'] === (int) $consultationServiceId);
+
+            if ($includesConsultation) {
+                $existingOpenVisit = Visit::query()
+                    ->with('consultationInvoice')
+                    ->where('patient_id', (int) $data['patient_id'])
+                    ->whereNotIn('status', Visit::TERMINAL_STATUSES)
+                    ->whereNotNull('consultation_invoice_id')
+                    ->whereHas('consultationInvoice', fn ($q) => $q->where('status', '!=', 'void'))
+                    ->first();
+
+                if ($existingOpenVisit?->consultationInvoice) {
+                    throw new HttpException(409, sprintf(
+                        'This patient already has consultation invoice %s for an open visit.',
+                        $existingOpenVisit->consultationInvoice->invoice_number
+                    ));
+                }
+            }
+        }
+
+        return DB::transaction(function () use ($actor, $data, $invoiceType, $discountAmount, $insuranceAmount, $clinicSettings) {
             $planItemIds = collect($data['items'])
                 ->pluck('treatment_plan_item_id')
                 ->filter()
@@ -85,7 +134,7 @@ class InvoiceService
             $cappedInsurance = min($insuranceAmount, $afterDiscount);
             $patientTotal = max(0, $afterDiscount - $cappedInsurance);
 
-            $dueDays = Setting::getAllAsClinicArray()['invoice_due_days'];
+            $dueDays = (int) ($clinicSettings['invoice_due_days'] ?? 14);
             $dueDate = ! empty($data['due_date'])
                 ? $data['due_date']
                 : ClinicTime::now()->addDays($dueDays)->toDateString();
@@ -94,6 +143,7 @@ class InvoiceService
                 'invoice_number' => $this->sequences->next('invoice', 'INV-', 6, 1),
                 'patient_id' => (int) $data['patient_id'],
                 'visit_id' => $data['visit_id'] ?? null,
+                'invoice_type' => $invoiceType,
                 'issued_at' => now(),
                 'due_date' => $dueDate,
                 'subtotal' => $subtotal,
@@ -120,7 +170,69 @@ class InvoiceService
     }
 
     /**
+     * Create a single-line consultation invoice atomically for a newly checked-in visit.
+     * Copies the service's current default_price at check-in time; due today (Kampala).
+     */
+    public function createConsultationInvoice(User $actor, Visit $visit, Service $service): Invoice
+    {
+        $price = max(0, (int) $service->default_price);
+        $today = ClinicTime::today()['date'];
+
+        return $this->create($actor, [
+            'patient_id' => $visit->patient_id,
+            'visit_id' => $visit->id,
+            'invoice_type' => Invoice::TYPE_CONSULTATION,
+            'due_date' => $today,
+            'discount_amount' => 0,
+            'insurance_amount' => 0,
+            'items' => [
+                [
+                    'service_id' => $service->id,
+                    'description' => $service->name,
+                    'quantity' => 1,
+                    'unit_price' => $price,
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * Narrowly scoped method for clearing a consultation invoice via an active,
+     * consultation-covering patient insurance policy (sets insurance_amount = subtotal,
+     * patient total = 0, status = paid using the existing total-zero logic).
+     */
+    public function applyConsultationInsurance(User $actor, Invoice $invoice, string $providerName): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $providerName) {
+            $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->invoice_type !== Invoice::TYPE_CONSULTATION) {
+                throw new HttpException(422, 'Insurance consultation clearance applies only to consultation invoices.');
+            }
+            if ($locked->status === 'void') {
+                throw new HttpException(409, 'Cannot apply insurance to a voided consultation invoice.');
+            }
+            $netPaid = (int) Payment::where('invoice_id', $locked->id)->sum('amount');
+            $hasAnyPayments = Payment::where('invoice_id', $locked->id)->exists();
+            if ($netPaid > 0 || $hasAnyPayments) {
+                throw new HttpException(409, 'Payments have already been recorded on this consultation invoice.');
+            }
+
+            $locked->update([
+                'insurance_amount' => (int) $locked->subtotal,
+                'insurance_provider_name' => $providerName,
+                'total' => 0,
+                'balance' => 0,
+                'status' => 'paid',
+            ]);
+
+            return $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']);
+        });
+    }
+
+    /**
      * Record a positive payment against an invoice inside a DB transaction.
+     * Hooks consultation-fee clearance when a consultation invoice reaches balance 0.
      *
      * @return array{invoice: Invoice, payment: Payment}
      */
@@ -158,6 +270,57 @@ class InvoiceService
             ]);
 
             $this->recalculateInvoice($locked);
+            $locked->refresh();
+
+            // Consultation fee gate hook: full payment clears awaiting_consultation_fee -> waiting_for_doctor
+            if ($locked->invoice_type === Invoice::TYPE_CONSULTATION && (int) $locked->balance === 0) {
+                $visit = Visit::query()
+                    ->where('consultation_invoice_id', $locked->id)
+                    ->where('status', Visit::STATUS_AWAITING_CONSULTATION_FEE)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($visit) {
+                    $visit->update([
+                        'consultation_cleared_via' => Visit::CLEARED_PAYMENT,
+                        'consultation_cleared_at' => now(),
+                        'consultation_cleared_by' => $actor->id,
+                    ]);
+
+                    $this->stateMachine()->transition(
+                        $visit,
+                        Visit::STATUS_WAITING_FOR_DOCTOR,
+                        $actor,
+                        null,
+                        systemTransition: true
+                    );
+
+                    // Close any pending waiver request on this visit now that it is paid
+                    WaiverRequest::where('visit_id', $visit->id)
+                        ->where('status', WaiverRequest::STATUS_PENDING)
+                        ->update([
+                            'status' => WaiverRequest::STATUS_REJECTED,
+                            'decided_by' => $actor->id,
+                            'decided_at' => now(),
+                            'decision_note' => 'Consultation fee paid in full',
+                        ]);
+
+                    AuditLog::record(
+                        action: 'consultation_cleared',
+                        auditableType: 'Visit',
+                        auditableId: $visit->id,
+                        newValues: [
+                            'via' => Visit::CLEARED_PAYMENT,
+                            'invoice_id' => $locked->id,
+                            'invoice_number' => $locked->invoice_number,
+                            'receipt_number' => $payment->receipt_number,
+                            'amount' => (int) $locked->subtotal,
+                            'user_id' => $actor->id,
+                        ],
+                        isFinancial: true
+                    );
+                }
+            }
 
             return [
                 'invoice' => $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']),
@@ -168,6 +331,10 @@ class InvoiceService
 
     /**
      * Reverse a payment by creating a negative offset payment (payments are never deleted).
+     * For consultation invoices:
+     * - If the visit has already started (with_doctor or beyond), reject with 409.
+     * - If the visit is waiting_for_doctor and balance becomes > 0, move it back to awaiting_consultation_fee.
+     * - If the visit was left_without_being_seen and net paid becomes 0, void the invoice and resolve review.
      */
     public function reversePayment(User $actor, Payment $payment, string $reason): Invoice
     {
@@ -183,6 +350,37 @@ class InvoiceService
             }
 
             $lockedInvoice = Invoice::where('id', $lockedPayment->invoice_id)->lockForUpdate()->firstOrFail();
+
+            $linkedVisit = null;
+            if ($lockedInvoice->invoice_type === Invoice::TYPE_CONSULTATION) {
+                $visits = Visit::query()
+                    ->where('consultation_invoice_id', $lockedInvoice->id)
+                    ->lockForUpdate()
+                    ->get();
+
+                $progressedVisit = $visits->first(fn (Visit $v) => in_array($v->status, [
+                    Visit::STATUS_WITH_DOCTOR,
+                    Visit::STATUS_READY_FOR_BILLING,
+                    Visit::STATUS_AWAITING_PAYMENT,
+                    Visit::STATUS_AWAITING_MEDICINE,
+                    Visit::STATUS_COMPLETED,
+                ], true));
+
+                if ($progressedVisit) {
+                    throw new HttpException(
+                        409,
+                        sprintf(
+                            "Cannot reverse a consultation payment because visit #%d is already '%s'. Handle this manually as Admin.",
+                            $progressedVisit->id,
+                            $progressedVisit->status
+                        )
+                    );
+                }
+
+                $linkedVisit = $visits->first(fn (Visit $v) => $v->status === Visit::STATUS_WAITING_FOR_DOCTOR)
+                    ?? $visits->first(fn (Visit $v) => $v->status === Visit::STATUS_LEFT_WITHOUT_BEING_SEEN)
+                    ?? $visits->first();
+            }
 
             $reversal = Payment::create([
                 'receipt_number' => $this->sequences->next('receipt', 'REV-', 6, 1),
@@ -210,6 +408,39 @@ class InvoiceService
             );
 
             $this->recalculateInvoice($lockedInvoice);
+            $lockedInvoice->refresh();
+
+            if ($linkedVisit && $lockedInvoice->invoice_type === Invoice::TYPE_CONSULTATION) {
+                if ($linkedVisit->status === Visit::STATUS_WAITING_FOR_DOCTOR && (int) $lockedInvoice->balance > 0) {
+                    $linkedVisit->update([
+                        'consultation_cleared_via' => null,
+                        'consultation_cleared_at' => null,
+                        'consultation_cleared_by' => null,
+                    ]);
+
+                    $this->stateMachine()->transition(
+                        $linkedVisit,
+                        Visit::STATUS_AWAITING_CONSULTATION_FEE,
+                        $actor,
+                        'Consultation payment reversed: ' . $reason,
+                        systemTransition: true
+                    );
+                } elseif ($linkedVisit->status === Visit::STATUS_LEFT_WITHOUT_BEING_SEEN && (int) $lockedInvoice->amount_paid === 0) {
+                    // Never leave an unpaid consultation invoice open on a visit that already ended
+                    $voidReason = 'Payment reversed after patient left: ' . $reason;
+                    $lockedInvoice->update([
+                        'status' => 'void',
+                        'void_reason' => $voidReason,
+                        'balance' => 0,
+                    ]);
+                    $linkedVisit->update([
+                        'needs_admin_review' => false,
+                        'review_resolved_at' => now(),
+                        'review_resolved_by' => $actor->id,
+                        'review_note' => trim(($linkedVisit->review_note ? $linkedVisit->review_note . ' ' : '') . "Resolved via payment reversal ({$reversal->receipt_number})."),
+                    ]);
+                }
+            }
 
             return $lockedInvoice->fresh()->load(['patient', 'items', 'payments.receivedBy']);
         });

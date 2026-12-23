@@ -55,6 +55,10 @@ class VisitSpineTest extends TestCase
             'date_of_birth' => '1990-01-01', 'gender' => 'female', 'phone' => '+256772000111',
             'registered_by' => $this->admin->id,
         ]);
+
+        // VisitSpineTest exercises the core visit spine without the consultation fee gate
+        // (gated behavior is thoroughly tested in ConsultationGateTest).
+        Setting::updateOrCreate(['key' => 'consultation_fee_required'], ['value' => '0']);
     }
 
     private function freeze(string $kampala): void
@@ -89,6 +93,10 @@ class VisitSpineTest extends TestCase
     {
         $sm = new VisitStateMachine();
         $allowed = [
+            ['awaiting_consultation_fee', 'waiting_for_doctor'],
+            ['awaiting_consultation_fee', 'left_without_being_seen'],
+            ['awaiting_consultation_fee', 'cancelled'],
+            ['waiting_for_doctor', 'awaiting_consultation_fee'],
             ['waiting_for_doctor', 'with_doctor'], ['waiting_for_doctor', 'left_without_being_seen'],
             ['waiting_for_doctor', 'cancelled'], ['with_doctor', 'ready_for_billing'],
             ['ready_for_billing', 'awaiting_payment'], ['awaiting_payment', 'awaiting_medicine'],

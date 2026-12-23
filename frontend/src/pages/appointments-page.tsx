@@ -12,7 +12,7 @@ import {
   List,
   Plus,
 } from "lucide-react";
-import { appointmentsApi, schedulesApi, settingsApi, type Appointment, type AppointmentStatus } from "@/api";
+import { appointmentsApi, clinicalApi, schedulesApi, settingsApi, type Appointment, type AppointmentStatus } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import {
@@ -21,7 +21,7 @@ import {
   parseAppointmentDate,
   toIsoDate,
 } from "@/lib/appointment-utils";
-import { formatDate, formatTime, getClinicTodayIso } from "@/lib/formatters";
+import { formatDate, formatTime, formatUGX, getClinicTodayIso } from "@/lib/formatters";
 import { isCalendarHourPast } from "@/lib/clinic-clock";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -163,6 +163,27 @@ export function AppointmentsPage() {
     queryFn: () => settingsApi.get(),
   });
 
+  const queueBadgeQuery = useQuery({
+    queryKey: ["visits", "queue", "today", "badge"],
+    queryFn: () => clinicalApi.getVisitQueue({ date: "today" }),
+    enabled: user?.role === "admin" || user?.role === "receptionist" || user?.role === "dentist",
+    refetchInterval: 60_000,
+  });
+
+  const queueBadgeCount = React.useMemo(() => {
+    const meta = queueBadgeQuery.data?.meta;
+    if (!meta) return 0;
+    const c = meta.counts ?? {};
+    if (user?.role === "dentist") {
+      return (c.waiting_for_doctor ?? 0) + (c.awaiting_consultation_fee ?? 0);
+    }
+    return (
+      (c.awaiting_consultation_fee ?? 0) +
+      (c.waiting_for_doctor ?? 0) +
+      (meta.needs_review_count ?? 0)
+    );
+  }, [queueBadgeQuery.data, user?.role]);
+
   const lunchBreak = React.useMemo(() => {
     const s = settingsQuery.data?.data;
     return {
@@ -278,11 +299,24 @@ export function AppointmentsPage() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["visits"] });
-      toast({
-        variant: "success",
-        title: `${res.data.patient_name ?? "Patient"} checked in`,
-        description: `${res.data.dentist_name} · Added to waiting queue`,
-      });
+      if (res.data.status === "awaiting_consultation_fee") {
+        const fee = res.data.consultation_balance ?? res.data.consultation_fee_amount ?? 0;
+        toast({
+          variant: "success",
+          title: `Consultation fee ${formatUGX(fee)} due`,
+          description: `${res.data.patient_name ?? "Patient"} checked in for ${res.data.dentist_name}.`,
+          action: {
+            label: "Take payment now",
+            onClick: () => navigate(`/appointments?view=queue&payVisitId=${res.data.id}`),
+          },
+        });
+      } else {
+        toast({
+          variant: "success",
+          title: `${res.data.patient_name ?? "Patient"} checked in`,
+          description: `${res.data.dentist_name} · Added to waiting queue`,
+        });
+      }
     },
     onError: (err) => {
       toast({
@@ -447,6 +481,14 @@ export function AppointmentsPage() {
                 >
                   <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <span>{item.label}</span>
+                  {item.id === "queue" && queueBadgeCount > 0 ? (
+                    <span
+                      aria-label={`${queueBadgeCount} items in queue`}
+                      className="ml-xs inline-flex min-w-[20px] items-center justify-center rounded-full border border-status-pending-border bg-status-pending-bg px-1.5 py-0.5 font-caption text-caption font-semibold tabular-nums text-status-pending-text"
+                    >
+                      {queueBadgeCount}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
