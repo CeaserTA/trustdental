@@ -14,7 +14,21 @@ class Invoice extends Model
 
     protected static bool $isFinancialAudit = true;
 
-    public const STATUSES = ['draft', 'issued', 'partially_paid', 'paid', 'void'];
+    public const STATUS_DRAFT = 'draft';
+    public const STATUS_ISSUED = 'issued';
+    public const STATUS_PARTIALLY_PAID = 'partially_paid';
+    public const STATUS_PAID = 'paid';
+    public const STATUS_ABANDONED = 'abandoned';
+    public const STATUS_VOID = 'void';
+
+    public const STATUSES = [
+        self::STATUS_DRAFT,
+        self::STATUS_ISSUED,
+        self::STATUS_PARTIALLY_PAID,
+        self::STATUS_PAID,
+        self::STATUS_ABANDONED,
+        self::STATUS_VOID,
+    ];
 
     public const TYPE_GENERAL = 'general';
     public const TYPE_CONSULTATION = 'consultation';

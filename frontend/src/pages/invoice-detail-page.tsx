@@ -9,7 +9,7 @@ import {
   Printer,
   RotateCcw,
 } from "lucide-react";
-import { billingApi, type InvoiceStatus, type Payment, type PaymentMethod } from "@/api";
+import { billingApi, type InvoiceStatus, type InvoiceType, type Payment, type PaymentMethod } from "@/api";
 import { RecordPaymentModal } from "@/components/billing/record-payment-modal";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
@@ -26,6 +26,7 @@ import { useToast } from "@/components/ui/toast";
 export function invoiceBadgeVariant(status: InvoiceStatus): BadgeProps["variant"] {
   if (status === "paid") return "paid";
   if (status === "partially_paid") return "pending";
+  if (status === "abandoned") return "neutral";
   if (status === "void") return "overdue";
   return "scheduled";
 }
@@ -36,9 +37,16 @@ export function invoiceStatusLabel(status: InvoiceStatus): string {
     issued: "Issued",
     partially_paid: "Partially paid",
     paid: "Paid",
+    abandoned: "Closed: patient left",
     void: "Void",
   };
-  return labels[status];
+  return labels[status] ?? status;
+}
+
+export function invoiceTypeLabel(type?: InvoiceType | null): string {
+  if (type === "consultation") return "Consultation";
+  if (type === "treatment") return "Treatment";
+  return "General";
 }
 
 const METHOD_LABELS: Record<PaymentMethod, string> = {
@@ -153,6 +161,21 @@ export function InvoiceDetailPage() {
               <Badge variant={invoiceBadgeVariant(inv.status)}>
                 {invoiceStatusLabel(inv.status)}
               </Badge>
+              <Badge variant="neutral">{invoiceTypeLabel(inv.invoice_type)}</Badge>
+              {inv.visit_id ? (
+                user?.role === "accountant" ? (
+                  <span className="font-caption text-caption tabular-nums text-text-secondary">
+                    Visit #{inv.visit_id}
+                  </span>
+                ) : (
+                  <Link
+                    to={`/visits/${inv.visit_id}/billing`}
+                    className="font-label text-label-sm text-primary hover:underline"
+                  >
+                    Visit #{inv.visit_id} bill
+                  </Link>
+                )
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-lg font-body text-body-md text-text-secondary">
               <span>
@@ -186,7 +209,7 @@ export function InvoiceDetailPage() {
               <Printer className="h-4 w-4 text-text-secondary" strokeWidth={1.75} aria-hidden="true" />
               <span>Print invoice</span>
             </Button>
-            {canTakePayment && inv.balance > 0 && inv.status !== "void" ? (
+            {canTakePayment && inv.balance > 0 && inv.status !== "void" && inv.status !== "abandoned" ? (
               <Button
                 variant="primary"
                 onClick={() => setPayModalOpen(true)}
@@ -195,7 +218,7 @@ export function InvoiceDetailPage() {
                 <span>Record payment</span>
               </Button>
             ) : null}
-            {canVoidRefund && inv.status !== "void" ? (
+            {canVoidRefund && inv.status !== "void" && inv.status !== "abandoned" ? (
               <Button variant="destructive" onClick={() => setVoidModalOpen(true)}>
                 <Ban className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Void</span>

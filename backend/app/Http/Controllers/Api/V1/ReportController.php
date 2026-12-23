@@ -41,15 +41,18 @@ class ReportController extends Controller
             ->get();
 
         $invoiceItems = InvoiceItem::query()
+            ->with(['invoice', 'service'])
             ->whereHas('invoice', function ($q) use ($fromUtc, $toUtc) {
-                $q->where('status', '!=', 'void')
+                $q->whereNotIn('status', [Invoice::STATUS_VOID, Invoice::STATUS_DRAFT, Invoice::STATUS_ABANDONED])
                     ->whereBetween('issued_at', [$fromUtc->toDateTimeString(), $toUtc->toDateTimeString()]);
             })
             ->get();
 
         $totalIncome = (int) $payments->sum('amount');
         $totalExpenses = (int) $expenses->sum('amount');
-        $totalOutstanding = (int) Invoice::where('status', '!=', 'void')->where('balance', '>', 0)->sum('balance');
+        $totalOutstanding = (int) Invoice::whereNotIn('status', [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED])
+            ->where('balance', '>', 0)
+            ->sum('balance');
 
         $byMethod = $payments->groupBy('method')->map(fn ($group, $method) => [
             'method' => $method,
@@ -57,10 +60,26 @@ class ReportController extends Controller
             'total' => (int) $group->sum('amount'),
         ])->values()->all();
 
-        $byService = $invoiceItems->groupBy('description')->map(fn ($group, $service) => [
+        $byService = $invoiceItems->groupBy(function (InvoiceItem $item) {
+            if ($item->invoice?->invoice_type === Invoice::TYPE_CONSULTATION || $item->service?->item_type === 'consultation') {
+                return 'Consultation';
+            }
+            if ($item->service?->item_type === 'medicine') {
+                return 'Medicines';
+            }
+
+            return $item->service?->name ?: $item->description;
+        })->map(fn ($group, $service) => [
             'service' => $service,
             'quantity' => (int) $group->sum('quantity'),
-            'total' => (int) $group->sum('line_total'),
+            'total' => (int) $group->sum(function (InvoiceItem $item) {
+                $inv = $item->invoice;
+                if ($inv && $inv->subtotal > 0 && $inv->discount_amount > 0) {
+                    return (int) round($item->line_total - ($item->line_total * $inv->discount_amount / $inv->subtotal));
+                }
+
+                return (int) $item->line_total;
+            }),
         ])->sortByDesc('total')->values()->all();
 
         $byExpenseCategory = $expenses->groupBy(fn ($e) => $e->category?->name ?? 'Uncategorized')
@@ -125,7 +144,7 @@ class ReportController extends Controller
 
         $rows = Invoice::query()
             ->with('patient')
-            ->where('status', '!=', 'void')
+            ->whereNotIn('status', [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED])
             ->where('balance', '>', 0)
             ->orderByDesc('balance')
             ->get()

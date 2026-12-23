@@ -110,6 +110,8 @@ export interface VisitServiceLine {
   is_billed: boolean;
 }
 
+export type MedicineCollectionStatus = "pending" | "handed_over" | "not_collected";
+
 export interface PrescriptionItemLine {
   id: number;
   prescription_id: number;
@@ -126,6 +128,9 @@ export interface PrescriptionItemLine {
   unit_price: number;
   line_total: number;
   billed_invoice_id: number | null;
+  collection_status?: MedicineCollectionStatus;
+  handed_over_at?: string | null;
+  not_collected_reason?: string | null;
 }
 
 export interface PrescriptionRecord {
@@ -161,7 +166,13 @@ export interface VisitSummary {
   checked_in_at: string | null;
   started_at: string | null;
   sent_to_billing_at: string | null;
+  billing_issued_at?: string | null;
   completed_at: string | null;
+  closed_with_balance?: boolean;
+  closed_with_balance_reason?: string | null;
+  medicine_released_early?: boolean;
+  medicine_released_early_reason?: string | null;
+  returned_to_doctor_count?: number;
   left_at: string | null;
   status_reason: string | null;
   checked_in_by: number | null;
@@ -182,6 +193,14 @@ export interface VisitSummary {
   consultation_cleared_at?: string | null;
   consultation_cleared_by_name?: string | null;
   credited_from_visit_id?: number | null;
+  treatment_invoice_id?: number | null;
+  treatment_invoice_number?: string | null;
+  treatment_invoice_status?: InvoiceStatus | null;
+  treatment_total?: number | null;
+  treatment_amount_paid?: number | null;
+  treatment_balance?: number | null;
+  latest_receipt_payment_id?: number | null;
+  pending_medicines_count?: number;
   needs_admin_review?: boolean;
   review_note?: string | null;
   pending_waiver_request?: PendingWaiverSummary | null;
@@ -274,7 +293,159 @@ export interface VisitQueueResponse {
     clinic_status_message?: string | null;
     needs_review_count?: number;
     pending_waiver_count?: number;
+    needs_attention_count?: number;
   };
+}
+
+export interface VisitBillPreviewLine {
+  kind: "service" | "medicine";
+  source_id: number;
+  service_id: number | null;
+  treatment_plan_item_id: number | null;
+  description: string;
+  tooth_number: string | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface VisitBillMedicineItem {
+  id: number;
+  prescription_id: number;
+  service_id: number | null;
+  medicine_name: string;
+  strength: string | null;
+  unit: string | null;
+  dose: string;
+  frequency: string;
+  duration_days: number | null;
+  quantity: number;
+  instructions: string | null;
+  unit_price: number;
+  line_total: number;
+  collection_status: MedicineCollectionStatus;
+  handed_over_at: string | null;
+  handed_over_by_name: string | null;
+  not_collected_reason: string | null;
+  not_collected_by_name: string | null;
+}
+
+export interface VisitBillPayload {
+  mode: "preview" | "issued" | "no_charge";
+  visit: {
+    id: number;
+    patient_id: number;
+    patient_name: string;
+    patient_number: string;
+    dentist_id: number;
+    dentist_name: string;
+    status: VisitStatus;
+    source: VisitSource;
+    checked_in_at: string | null;
+    sent_to_billing_at: string | null;
+    billing_issued_at: string | null;
+    billing_issued_by_name: string | null;
+    completed_at: string | null;
+    returned_to_doctor_count: number;
+    closed_with_balance: boolean;
+    closed_with_balance_reason: string | null;
+    medicine_released_early: boolean;
+    medicine_released_early_by_name: string | null;
+    medicine_released_early_reason: string | null;
+    consultation_cleared_via: ConsultationClearedVia | null;
+    prescription_id: number | null;
+  };
+  preview_lines: VisitBillPreviewLine[];
+  consultation_invoice: {
+    id: number;
+    invoice_number: string;
+    invoice_type: InvoiceType;
+    subtotal: number;
+    discount_amount: number;
+    insurance_amount: number;
+    insurance_provider_name: string | null;
+    total: number;
+    amount_paid: number;
+    balance: number;
+    status: InvoiceStatus;
+    cleared_via: ConsultationClearedVia | null;
+    payments: Array<{
+      id: number;
+      receipt_number: string;
+      amount: number;
+      method: PaymentMethod;
+      reference: string | null;
+      paid_at: string | null;
+      received_by_name: string;
+    }>;
+  } | null;
+  treatment_invoice: Invoice | null;
+  combined: {
+    consultation_subtotal: number;
+    consultation_total: number;
+    consultation_paid: number;
+    consultation_balance: number;
+    treatment_subtotal: number;
+    treatment_discount: number;
+    treatment_insurance: number;
+    treatment_total: number;
+    treatment_paid: number;
+    treatment_balance: number;
+    combined_total: number;
+    combined_paid: number;
+    combined_balance: number;
+  };
+  patient_insurances: Array<{
+    id: number;
+    provider_id: number;
+    provider_name: string;
+    member_number: string;
+    is_active: boolean;
+  }>;
+  discount_approval_limit: number;
+  invoice_due_days: number;
+  default_due_date: string;
+  medicines: VisitBillMedicineItem[];
+  external_medicines_count: number;
+}
+
+export interface VisitMedicinesPayload {
+  visit_id: number;
+  visit_status: VisitStatus;
+  prescription_id: number | null;
+  released_early: boolean;
+  released_early_by_name: string | null;
+  released_early_reason: string | null;
+  treatment_balance: number;
+  items: VisitBillMedicineItem[];
+}
+
+export interface VisitNeedsAttentionPayload {
+  stale_open: Array<{
+    visit_id: number;
+    patient_id: number;
+    patient_name: string;
+    patient_number: string;
+    dentist_name: string;
+    status: VisitStatus;
+    checked_in_at: string | null;
+    treatment_invoice_id: number | null;
+    treatment_balance: number;
+  }>;
+  needing_review: Array<VisitNeedingReviewItem & { invoice_status?: InvoiceStatus | null }>;
+  closed_with_balance: Array<{
+    visit_id: number;
+    patient_id: number;
+    patient_name: string;
+    patient_number: string;
+    dentist_name: string;
+    completed_at: string | null;
+    invoice_id: number | null;
+    invoice_number: string | null;
+    balance: number;
+    reason: string | null;
+  }>;
+  total_count: number;
 }
 
 export type ServiceItemType = "service" | "medicine" | "consultation";
@@ -506,7 +677,7 @@ export interface Appointment {
   overridden_by?: number | null;
 }
 
-export type InvoiceStatus = "draft" | "issued" | "partially_paid" | "paid" | "void";
+export type InvoiceStatus = "draft" | "issued" | "partially_paid" | "paid" | "abandoned" | "void";
 export type PaymentMethod = "cash" | "card" | "mobile_money" | "insurance" | "other";
 
 export interface InvoiceItem {

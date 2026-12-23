@@ -524,3 +524,35 @@ Single-screen clinical workspace for `with_doctor` visits: performed clinical se
 | `PUT` | `/visits/:id/prescription/items/:itemId` | Assigned Dentist, Admin | Updates regimen/quantity/supply toggle on unbilled prescription items (free-text stays `supplied_by_clinic = false`, `unit_price = 0`). |
 | `DELETE` | `/visits/:id/prescription/items/:itemId` | Assigned Dentist, Admin | Removes an unbilled prescription item. |
 | `GET` | `/prescriptions/:id/pdf` | Admin, Receptionist, assigned Dentist (`403` Accountant / other Dentist) | Streams A5 `application/pdf` prescription (clinic logo/header, patient name/number/age, date in `Africa/Kampala`, structured table with supply labels, notes, dentist name & signature line). Sets `printed_at` (UTC) and audits `prescription_printed`. |
+
+---
+
+## Visit Billing, Payment, Handover & Front-Desk Queue (`feat-visit-billing`)
+
+Completes the visit lifecycle (`ready_for_billing -> awaiting_payment -> awaiting_medicine -> completed`) and fixes partial-payment abandoned consultation invoices. All new timestamps (`billing_issued_at`, `handed_over_at`, `completed_at`) are stored in UTC and formatted in `Africa/Kampala` (`+03:00`).
+
+### Invoice Status & Filters
+- Added terminal invoice status **`abandoned`** (UI label `"Closed: patient left"`, neutral badge) for consultation invoices where a patient left after a partial payment (`balance = 0`, `amount_paid` & `total` preserved). Excluded from billed revenue by service, outstanding balances, and `status=paid`; real cash collected remains in cash/payment reports.
+- `GET /invoices`: adds `?invoice_type=general|consultation|treatment` filter alongside `?status=issued|partially_paid|paid|abandoned|void`.
+- `POST /invoices` (manual): requires `visit_id` if `invoice_type = 'treatment'`; returns `409 "Bill this through the visit."` if selected plan items or `visit_id` belong to an in-flight visit (`ready_for_billing` or beyond).
+- `POST /invoices/:id/payments`: when a `treatment` invoice reaches `balance = 0`, automatically advances `awaiting_payment -> awaiting_medicine` (if clinic medicines pending) or `completed` inside the same DB transaction.
+- `POST /payments/:id/reverse`: on `abandoned` consultation invoices, keeps `abandoned` while `amount_paid > 0` and auto-voids when `amount_paid = 0`; on `treatment` invoices, returns `awaiting_medicine -> awaiting_payment` if 0 items handed over, or returns `409` if any medicine was handed over or visit is `completed`.
+- `POST /invoices/:id/void`: clears `billed_invoice_id` on `visit_services`, `prescription_items`, and `treatment_plan_items`; if a `treatment` invoice is voided while visit is `awaiting_payment`, moves visit back to `ready_for_billing`.
+
+### Revenue by Service Grouping (`GET /reports/income-by-service`, `GET /reports/profit-loss`, `GET /dashboard/analytics`)
+- Excludes `void`, `draft`, and `abandoned` invoices.
+- Groups consultation invoice/service lines as **`Consultation`**, clinic medicine lines (`services.item_type = 'medicine'`) as **`Medicines`**, and clinical services individually by service name (net of proportional invoice discounts).
+
+### New Endpoints
+| Method | Path | Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/visits/:id/bill` | Receptionist, Admin (`403` Accountant, Dentist) | Returns bill preview (when `ready_for_billing`) or issued treatment invoice + consultation summary + combined visit totals + patient active insurances + `discount_approval_limit` + clinic medicines. Never includes diagnosis or clinical notes. |
+| `POST` | `/visits/:id/billing/issue` | Receptionist, Admin (`403` others) | Body: `discount_amount?`, `discount_reason?`, `insurance_amount?`, `insurance_provider_name?`, `due_date?`, `no_charge_note?`. Atomic with row locks (`409` duplicate). Reuses `InvoiceService`, marks `visit_services`, `prescription_items`, and linked `treatment_plan_items` billed, and advances visit status. Supports 0-line no-charge completion. |
+| `POST` | `/visits/:id/return-to-doctor` | Receptionist, Admin (`403` others) | Body: `reason` (min 3 chars). Moves `ready_for_billing -> with_doctor` (blocked `409` after treatment invoice issued), increments `returned_to_doctor_count`, unlocks clinical editing, audited. |
+| `POST` | `/visits/:id/close-with-balance` | Admin (`403` others) | Body: `reason` (min 3 chars). Marks `awaiting_payment` or `awaiting_medicine` visit `completed` with `closed_with_balance = true`, keeping the treatment invoice open in outstanding balances. Audited. |
+| `GET` | `/visits/:id/medicines` | Receptionist, Admin (`403` others) | Returns clinic-supplied prescription items with `collection_status` (`pending \| handed_over \| not_collected`), `handed_over_at`, `not_collected_reason`, and early-release metadata. |
+| `POST` | `/visits/:id/medicines/hand-over` | Receptionist, Admin (`403` others) | Body: `item_ids?: int[]` or `all: true`. Allowed in `awaiting_medicine`, or `awaiting_payment` with Admin early release (`409 "The bill has not been paid."` otherwise). Idempotent per item; auto-completes visit when last pending item is handled and balance is `0`. |
+| `POST` | `/prescription-items/:id/not-collected` | Receptionist, Admin (`403` others) | Body: `reason` (min 3 chars). Marks clinic-supplied item `not_collected` (counts as handled; no auto-refund). Auto-completes if last pending item and balance is `0`. |
+| `POST` | `/visits/:id/medicines/release-early` | Admin (`403` others) | Body: `reason` (min 3 chars). Unlocks medicine handover while visit is `awaiting_payment`. Audited. |
+| `GET` | `/visits/:id/statement-pdf` | Receptionist, Admin, Accountant (`403` Dentist) | Query: `format=a4\|narrow`. Streams combined Visit Statement PDF (consultation + treatment lines, discounts, insurance, all payments with receipt numbers, final balance). Zero clinical data. |
+| `GET` | `/visits/needs-attention` | Admin (`403` others) | Returns `stale_open` (>24h non-terminal visits), `needing_review` (paid-but-left), and `closed_with_balance` (still owing) lists plus `total_count`. |

@@ -26,6 +26,24 @@ class VisitResource extends JsonResource
         $fmt = fn ($dt) => $dt ? $dt->copy()->setTimezone(ClinicTime::ZONE)->toIso8601String() : null;
 
         $consultationInvoice = $this->consultationInvoice;
+        $treatmentInvoice = $this->relationLoaded('treatmentInvoice')
+            ? $this->treatmentInvoice
+            : $this->treatmentInvoice()->with('payments')->first();
+
+        $latestReceiptPaymentId = null;
+        if ($treatmentInvoice && $treatmentInvoice->relationLoaded('payments')) {
+            $latestReceiptPaymentId = $treatmentInvoice->payments
+                ->filter(fn ($p) => (int) $p->amount > 0)
+                ->sortByDesc('paid_at')
+                ->first()?->id;
+        }
+        if ($latestReceiptPaymentId === null && $consultationInvoice && $consultationInvoice->relationLoaded('payments')) {
+            $latestReceiptPaymentId = $consultationInvoice->payments
+                ->filter(fn ($p) => (int) $p->amount > 0)
+                ->sortByDesc('paid_at')
+                ->first()?->id;
+        }
+
         $pendingWaiver = $this->relationLoaded('pendingWaiverRequest')
             ? $this->pendingWaiverRequest
             : $this->pendingWaiverRequest()->with('requestedBy')->first();
@@ -41,6 +59,9 @@ class VisitResource extends JsonResource
         $servicesTotal = (int) $visitServices->sum(fn (VisitService $s) => $s->lineTotal());
         $clinicMedicines = $prescriptionItems->filter(fn (PrescriptionItem $i) => (bool) $i->supplied_by_clinic);
         $medicinesTotal = (int) $clinicMedicines->sum(fn (PrescriptionItem $i) => $i->lineTotal());
+        $pendingMedicinesCount = $clinicMedicines
+            ->filter(fn (PrescriptionItem $i) => ($i->collection_status ?? PrescriptionItem::COLLECTION_PENDING) === PrescriptionItem::COLLECTION_PENDING)
+            ->count();
 
         return [
             'id' => $this->id,
@@ -56,7 +77,13 @@ class VisitResource extends JsonResource
             'checked_in_at' => $fmt($this->checked_in_at),
             'started_at' => $fmt($this->started_at),
             'sent_to_billing_at' => $fmt($this->sent_to_billing_at),
+            'billing_issued_at' => $fmt($this->billing_issued_at),
             'completed_at' => $fmt($this->completed_at),
+            'closed_with_balance' => (bool) $this->closed_with_balance,
+            'closed_with_balance_reason' => $this->closed_with_balance_reason,
+            'medicine_released_early' => $this->medicine_released_early_by !== null,
+            'medicine_released_early_reason' => $this->medicine_released_early_reason,
+            'returned_to_doctor_count' => (int) $this->returned_to_doctor_count,
             'left_at' => $fmt($this->left_at),
             'status_reason' => $this->status_reason,
             'checked_in_by' => $this->checked_in_by,
@@ -78,6 +105,15 @@ class VisitResource extends JsonResource
             'consultation_cleared_at' => $fmt($this->consultation_cleared_at),
             'consultation_cleared_by_name' => $this->consultationClearedBy?->name,
             'credited_from_visit_id' => $this->credited_from_visit_id,
+            // Treatment billing & handover summary for queue & visit pages
+            'treatment_invoice_id' => $treatmentInvoice?->id,
+            'treatment_invoice_number' => $treatmentInvoice?->invoice_number,
+            'treatment_invoice_status' => $treatmentInvoice?->status,
+            'treatment_total' => $treatmentInvoice ? (int) $treatmentInvoice->total : null,
+            'treatment_amount_paid' => $treatmentInvoice ? (int) $treatmentInvoice->amount_paid : null,
+            'treatment_balance' => $treatmentInvoice ? (int) $treatmentInvoice->balance : null,
+            'latest_receipt_payment_id' => $latestReceiptPaymentId,
+            'pending_medicines_count' => $pendingMedicinesCount,
             'needs_admin_review' => (bool) $this->needs_admin_review,
             'review_note' => $this->review_note,
             'pending_waiver_request' => $pendingWaiver ? [
@@ -124,6 +160,9 @@ class VisitResource extends JsonResource
                     'unit_price' => (int) $item->unit_price,
                     'line_total' => $item->lineTotal(),
                     'billed_invoice_id' => $item->billed_invoice_id,
+                    'collection_status' => $item->collection_status ?? PrescriptionItem::COLLECTION_PENDING,
+                    'handed_over_at' => $fmt($item->handed_over_at),
+                    'not_collected_reason' => $item->not_collected_reason,
                 ])->values()->all(),
             ] : null,
             'workspace_summary' => [

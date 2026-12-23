@@ -2,6 +2,7 @@ import { apiRequest } from "@/api/client";
 import type {
   InsuranceProvider,
   Invoice,
+  InvoiceType,
   PaginatedResponse,
   PatientInsurance,
   Payment,
@@ -16,6 +17,7 @@ export interface InvoiceListParams {
   search?: string;
   patient_id?: number;
   status?: string;
+  invoice_type?: InvoiceType | string;
   outstanding_only?: boolean;
 }
 

@@ -42,8 +42,12 @@ class InvoiceController extends Controller
         if ($status = $request->query('status')) {
             $query->where('status', $status);
         }
+        if ($invoiceType = $request->query('invoice_type')) {
+            $query->where('invoice_type', $invoiceType);
+        }
         if (filter_var($request->query('outstanding_only'), FILTER_VALIDATE_BOOLEAN)) {
-            $query->where('status', '!=', 'void')->where('balance', '>', 0);
+            $query->whereNotIn('status', [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED])
+                ->where('balance', '>', 0);
         }
 
         $query->orderByDesc('issued_at');

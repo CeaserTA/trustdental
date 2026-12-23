@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   waiveConsultation: vi.fn(),
   requestConsultationWaiver: vi.fn(),
   listVisitsNeedingReview: vi.fn(),
+  getVisitsNeedsAttention: vi.fn(),
   resolveVisitReview: vi.fn(),
   listWaiverRequests: vi.fn(),
   approveWaiverRequest: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock("@/api", () => ({
     waiveConsultation: mocks.waiveConsultation,
     requestConsultationWaiver: mocks.requestConsultationWaiver,
     listVisitsNeedingReview: mocks.listVisitsNeedingReview,
+    getVisitsNeedsAttention: mocks.getVisitsNeedsAttention,
     resolveVisitReview: mocks.resolveVisitReview,
     listWaiverRequests: mocks.listWaiverRequests,
     approveWaiverRequest: mocks.approveWaiverRequest,
@@ -168,6 +170,9 @@ describe("Consultation fee gate UI", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.listVisitsNeedingReview.mockResolvedValue({ data: [], meta: { count: 0 } });
+    mocks.getVisitsNeedsAttention.mockResolvedValue({
+      data: { stale_open: [], needing_review: [], closed_with_balance: [], total_count: 0 },
+    });
     mocks.listPatientInsurances.mockResolvedValue({ data: [] });
     mocks.patientsList.mockResolvedValue({ data: [] });
   });

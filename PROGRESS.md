@@ -227,5 +227,20 @@
   - Updated Patient **Visits** tab to display performed services, prescription items, and a `Print Rx` button.
 - **Verification:** Backend `php artisan test` **103 passed (1,316 assertions)**; Frontend `tsc -b --noEmit` (0 errors), `vitest run` **74 passed (14 files)**, `vite build` succeeded cleanly.
 
+## Visit Billing, Payment, Handover & Front-Desk Queue (`feat-visit-billing`, 2026-12-23)
+- **Branch:** `feat-visit-billing` (branched from `feat-doctor-workspace`, awaiting review/approval before merge).
+- **Backend (Laravel 12 + MariaDB):**
+  - Migration `2026_12_23_000300_add_visit_billing_and_handover_schema.php`: extended `visits` (`billing_issued_at`, `billing_issued_by`, `closed_with_balance`, `closed_with_balance_reason`, `medicine_released_early_by`, `medicine_released_early_reason`, `returned_to_doctor_count`) and `prescription_items` (`collection_status`, `not_collected_reason`, `not_collected_by`; backfilled existing rows to `'pending'`), and backfilled legacy partial-paid abandoned consultation invoices to `status = 'abandoned'`, `balance = 0` (`0` candidate rows on local `trust_dental`).
+  - Added terminal invoice status `abandoned` (`"Closed: patient left"`) in `Invoice`, `VisitStateMachine`, `InvoiceService`, `InvoiceController` (`?invoice_type=` + `?status=abandoned`), `ReportController`, and `DashboardAnalyticsService`.
+  - Grouped billed revenue by service as `Consultation`, `Medicines`, and individual clinical services in both Reports and Dashboard Analytics (excluding `void`, `draft`, and `abandoned` invoices) while keeping cash reports based on real payments.
+  - Built `VisitBillingService`, `VisitBillingController`, and `resources/views/pdf/visit-statement.blade.php` (A4 & 80mm narrow, zero clinical data): bill preview & atomic/idempotent issue, return to doctor, payment auto-advancement & reversal guards, void-and-reissue line release, manual invoice guard (`409 "Bill this through the visit."`), clinic medicine handover / not-collected / Admin early release, Admin close-with-balance, and Admin Needs Attention aggregation.
+  - Added `VisitBillingAndHandoverTest` (4 tests) and `JourneyEndToEndTest` (2 full frozen-time end-to-end tests covering booked, walk-in, insured, waiver, paid/partial leave, return-to-doctor, void/reissue, and close-with-balance with full report reconciliation).
+- **Frontend (React + TypeScript):**
+  - Built dedicated `/visits/:visitId/billing` page (`VisitBillingPage`) for Receptionist & Admin (`403` / Access Denied for Accountant & Dentist) with combined Visit bill panel, Adjustments card with live discount limit validation, Return to doctor / Issue bill / Issue and take payment actions, payment history & shared `RecordPaymentModal`, clinic medicines handover (`Hand over all`, per-line `Hand over`, `Not collected`), and Admin `Release medicines early` & `Close with balance` modals.
+  - Updated **Appointments → Today's queue** (`VisitQueueTab`) with `Ready for billing`, `Awaiting payment`, `Collect medicine`, and `Completed` pills/counts, per-status Receptionist/Admin row actions (`Review bill`, `Take payment`, `Print statement`, `Hand over medicine`, `Print receipt`), Dentist read-only post-billing statuses, and Admin **Needs attention** section (stale >24h open visits, paid-but-left review, closed-with-balance).
+  - Updated `BillingPage`, `InvoiceDetailPage` (type column/badges/filter, visit links hidden from Accountant, `Closed: patient left` status), and Today's appointments table on `DashboardPage` (leaving all five stat cards untouched).
+  - Wrote [docs/reports/patient-journey-current.md](file:///C:/Users/SONY/Desktop/Trustdental/docs/reports/patient-journey-current.md) with Mermaid flowchart, visit state diagram, gates table, and Receptionist/Dentist click counts.
+- **Verification:** Backend `php artisan test` **109 passed (1,595 assertions)**; Frontend `tsc -b --noEmit` (0 errors), `vitest run` **80 passed (15 files)**, `vite build` succeeded cleanly.
+
 ## Next
 - Monitor GitHub Actions deployment to Verpex (`app.trustdental.dsmpride.com` and `trustdental.dsmpride.com`) after pushing `main`.

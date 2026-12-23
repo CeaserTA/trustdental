@@ -83,32 +83,61 @@ class VisitStateMachine
                 'appointment_status' => 'completed',
             ],
         ],
-        // Defined and tested now; endpoints will be wired in later billing/medicine tasks.
         Visit::STATUS_READY_FOR_BILLING => [
+            Visit::STATUS_WITH_DOCTOR => [
+                'role' => 'receptionist_or_admin',
+                'requires_reason' => true,
+                'timestamp' => null,
+                'appointment_status' => 'in_progress',
+            ],
             Visit::STATUS_AWAITING_PAYMENT => [
-                'role' => 'billing_or_admin',
+                'role' => 'system_only',
                 'requires_reason' => false,
                 'timestamp' => null,
                 'appointment_status' => null,
             ],
-        ],
-        Visit::STATUS_AWAITING_PAYMENT => [
             Visit::STATUS_AWAITING_MEDICINE => [
-                'role' => 'billing_or_admin',
+                'role' => 'system_only',
                 'requires_reason' => false,
                 'timestamp' => null,
                 'appointment_status' => null,
             ],
             Visit::STATUS_COMPLETED => [
-                'role' => 'billing_or_admin',
+                'role' => 'system_only',
+                'requires_reason' => false,
+                'timestamp' => 'completed_at',
+                'appointment_status' => null,
+            ],
+        ],
+        Visit::STATUS_AWAITING_PAYMENT => [
+            Visit::STATUS_READY_FOR_BILLING => [
+                'role' => 'system_only',
+                'requires_reason' => false,
+                'timestamp' => null,
+                'appointment_status' => null,
+            ],
+            Visit::STATUS_AWAITING_MEDICINE => [
+                'role' => 'system_only',
+                'requires_reason' => false,
+                'timestamp' => null,
+                'appointment_status' => null,
+            ],
+            Visit::STATUS_COMPLETED => [
+                'role' => 'system_only',
                 'requires_reason' => false,
                 'timestamp' => 'completed_at',
                 'appointment_status' => null,
             ],
         ],
         Visit::STATUS_AWAITING_MEDICINE => [
+            Visit::STATUS_AWAITING_PAYMENT => [
+                'role' => 'system_only',
+                'requires_reason' => false,
+                'timestamp' => null,
+                'appointment_status' => null,
+            ],
             Visit::STATUS_COMPLETED => [
-                'role' => 'receptionist_or_admin',
+                'role' => 'system_only',
                 'requires_reason' => false,
                 'timestamp' => 'completed_at',
                 'appointment_status' => null,
@@ -307,11 +336,20 @@ class VisitStateMachine
             return [];
         }
 
-        // Payments exist: keep invoice out of outstanding balances (status = paid, balance = 0)
-        // and flag the visit for Admin review.
-        if ($invoice->balance > 0 || $invoice->status !== 'paid') {
+        // Payments exist:
+        // - Partial consultation payment -> status 'abandoned' ("Closed: patient left"), balance 0,
+        //   keeping total & amount_paid unchanged.
+        // - Full consultation payment -> stays 'paid', balance 0.
+        // In both cases flag the visit for Admin review.
+        $isPartial = $netPaid < (int) $invoice->total;
+        if ($isPartial) {
             $invoice->update([
-                'status' => 'paid',
+                'status' => Invoice::STATUS_ABANDONED,
+                'balance' => 0,
+            ]);
+        } elseif ($invoice->balance > 0 || $invoice->status !== Invoice::STATUS_PAID) {
+            $invoice->update([
+                'status' => Invoice::STATUS_PAID,
                 'balance' => 0,
             ]);
         }

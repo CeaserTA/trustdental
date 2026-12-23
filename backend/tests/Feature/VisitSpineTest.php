@@ -99,8 +99,11 @@ class VisitSpineTest extends TestCase
             ['waiting_for_doctor', 'awaiting_consultation_fee'],
             ['waiting_for_doctor', 'with_doctor'], ['waiting_for_doctor', 'left_without_being_seen'],
             ['waiting_for_doctor', 'cancelled'], ['with_doctor', 'ready_for_billing'],
-            ['ready_for_billing', 'awaiting_payment'], ['awaiting_payment', 'awaiting_medicine'],
-            ['awaiting_payment', 'completed'], ['awaiting_medicine', 'completed'],
+            ['ready_for_billing', 'with_doctor'], ['ready_for_billing', 'awaiting_payment'],
+            ['ready_for_billing', 'awaiting_medicine'], ['ready_for_billing', 'completed'],
+            ['awaiting_payment', 'ready_for_billing'], ['awaiting_payment', 'awaiting_medicine'],
+            ['awaiting_payment', 'completed'],
+            ['awaiting_medicine', 'awaiting_payment'], ['awaiting_medicine', 'completed'],
         ];
         foreach (Visit::STATUSES as $from) {
             foreach (Visit::STATUSES as $to) {

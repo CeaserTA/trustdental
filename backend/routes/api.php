@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\ShiftTemplateController;
 use App\Http\Controllers\Api\V1\SmsController;
 use App\Http\Controllers\Api\V1\TreatmentPlanController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\VisitBillingController;
 use App\Http\Controllers\Api\V1\VisitController;
 use App\Http\Controllers\Api\V1\WaiverRequestController;
 use App\Http\Controllers\Api\V1\PublicWebsiteController;
@@ -144,9 +145,19 @@ Route::prefix('v1')->group(function () {
         // Clinical records: Visits, Treatment Plans, Patient Files (Accountant gets 403)
         Route::get('/visits/queue', [VisitController::class, 'queue']);
         Route::get('/visits/needing-review', [VisitController::class, 'needingReview']);
+        Route::get('/visits/needs-attention', [VisitBillingController::class, 'needsAttention']);
         Route::post('/visits/walk-in', [VisitController::class, 'walkIn']);
         Route::post('/visits/{visit}/start', [VisitController::class, 'start']);
         Route::post('/visits/{visit}/send-to-billing', [VisitController::class, 'sendToBilling']);
+        Route::post('/visits/{visit}/return-to-doctor', [VisitBillingController::class, 'returnToDoctor']);
+        Route::post('/visits/{visit}/close-with-balance', [VisitBillingController::class, 'closeWithBalance']);
+        Route::get('/visits/{visit}/bill', [VisitBillingController::class, 'showBill']);
+        Route::post('/visits/{visit}/billing/issue', [VisitBillingController::class, 'issueBill']);
+        Route::get('/visits/{visit}/medicines', [VisitBillingController::class, 'listMedicines']);
+        Route::post('/visits/{visit}/medicines/hand-over', [VisitBillingController::class, 'handOverMedicines']);
+        Route::post('/visits/{visit}/medicines/release-early', [VisitBillingController::class, 'releaseMedicinesEarly']);
+        Route::get('/visits/{visit}/statement-pdf', [VisitBillingController::class, 'statementPdf']);
+        Route::post('/prescription-items/{item}/not-collected', [VisitBillingController::class, 'markMedicineNotCollected']);
         Route::post('/visits/{visit}/leave', [VisitController::class, 'leave']);
         Route::post('/visits/{visit}/undo-check-in', [VisitController::class, 'undoCheckIn']);
         Route::post('/visits/{visit}/reassign', [VisitController::class, 'reassign']);

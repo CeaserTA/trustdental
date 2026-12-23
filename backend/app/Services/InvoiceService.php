@@ -6,11 +6,13 @@ use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PrescriptionItem;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\TreatmentPlanItem;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\VisitService;
 use App\Models\WaiverRequest;
 use App\Support\ClinicTime;
 use Carbon\Carbon;
@@ -50,6 +52,10 @@ class InvoiceService
             );
         }
 
+        if ($invoiceType === Invoice::TYPE_TREATMENT && empty($data['visit_id'])) {
+            throw new HttpException(422, 'A treatment invoice must be linked to a visit.');
+        }
+
         $clinicSettings = Setting::getAllAsClinicArray();
 
         // Enforce discount approval limit for Receptionist
@@ -74,7 +80,7 @@ class InvoiceService
                     ->where('patient_id', (int) $data['patient_id'])
                     ->whereNotIn('status', Visit::TERMINAL_STATUSES)
                     ->whereNotNull('consultation_invoice_id')
-                    ->whereHas('consultationInvoice', fn ($q) => $q->where('status', '!=', 'void'))
+                    ->whereHas('consultationInvoice', fn ($q) => $q->whereNotIn('status', [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED]))
                     ->first();
 
                 if ($existingOpenVisit?->consultationInvoice) {
@@ -108,6 +114,56 @@ class InvoiceService
                         $alreadyBilled->billed_invoice_id
                     ));
                 }
+
+                // Manual invoice path must not bill lines belonging to a visit that is ready_for_billing or beyond
+                if ($invoiceType !== Invoice::TYPE_TREATMENT) {
+                    $inFlightVisitStatuses = [
+                        Visit::STATUS_READY_FOR_BILLING,
+                        Visit::STATUS_AWAITING_PAYMENT,
+                        Visit::STATUS_AWAITING_MEDICINE,
+                        Visit::STATUS_COMPLETED,
+                    ];
+
+                    $hasInFlightVisitService = VisitService::query()
+                        ->whereIn('treatment_plan_item_id', $planItemIds)
+                        ->whereHas('visit', fn ($q) => $q->whereIn('status', $inFlightVisitStatuses))
+                        ->exists();
+
+                    $linkedVisitIds = $lockedPlanItems->pluck('visit_id')->filter()->unique()->values();
+                    $hasInFlightPlanVisit = $linkedVisitIds->isNotEmpty() && Visit::query()
+                        ->whereIn('id', $linkedVisitIds)
+                        ->whereIn('status', [
+                            Visit::STATUS_READY_FOR_BILLING,
+                            Visit::STATUS_AWAITING_PAYMENT,
+                            Visit::STATUS_AWAITING_MEDICINE,
+                        ])
+                        ->where(function ($q) {
+                            $q->whereHas('visitServices')
+                                ->orWhereHas('prescription.items', fn ($pq) => $pq->where('supplied_by_clinic', true));
+                        })
+                        ->exists();
+
+                    if ($hasInFlightVisitService || $hasInFlightPlanVisit) {
+                        throw new HttpException(409, 'Bill this through the visit.');
+                    }
+                }
+            }
+
+            if ($invoiceType !== Invoice::TYPE_TREATMENT && ! empty($data['visit_id'])) {
+                $manualVisit = Visit::find((int) $data['visit_id']);
+                if ($manualVisit && in_array($manualVisit->status, [
+                    Visit::STATUS_READY_FOR_BILLING,
+                    Visit::STATUS_AWAITING_PAYMENT,
+                    Visit::STATUS_AWAITING_MEDICINE,
+                ], true)) {
+                    $hasVisitLines = $manualVisit->visitServices()->exists()
+                        || PrescriptionItem::whereHas('prescription', fn ($q) => $q->where('visit_id', $manualVisit->id))
+                            ->where('supplied_by_clinic', true)
+                            ->exists();
+                    if ($hasVisitLines) {
+                        throw new HttpException(409, 'Bill this through the visit.');
+                    }
+                }
             }
 
             $subtotal = 0;
@@ -127,6 +183,15 @@ class InvoiceService
                     'unit_price' => $unit,
                     'line_total' => $lineTotal,
                 ];
+            }
+
+            if (! empty($data['strict_caps'])) {
+                if ($discountAmount > $subtotal) {
+                    throw new HttpException(422, 'Discount cannot exceed the subtotal.');
+                }
+                if ($insuranceAmount > ($subtotal - $discountAmount)) {
+                    throw new HttpException(422, 'Insurance amount cannot exceed the remaining amount after discount.');
+                }
             }
 
             $cappedDiscount = min($discountAmount, $subtotal);
@@ -241,8 +306,11 @@ class InvoiceService
         return DB::transaction(function () use ($actor, $invoice, $data) {
             $locked = Invoice::where('id', $invoice->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status === 'void') {
+            if ($locked->status === Invoice::STATUS_VOID) {
                 throw new HttpException(422, 'Cannot record a payment on a voided invoice.');
+            }
+            if ($locked->status === Invoice::STATUS_ABANDONED) {
+                throw new HttpException(422, 'Cannot record a payment on an abandoned invoice.');
             }
 
             $amount = (int) $data['amount'];
@@ -322,6 +390,31 @@ class InvoiceService
                 }
             }
 
+            // Treatment invoice payment hook: when balance reaches 0, advance awaiting_payment
+            // -> awaiting_medicine (if clinic-supplied items remain pending) or -> completed.
+            if ($locked->invoice_type === Invoice::TYPE_TREATMENT && (int) $locked->balance === 0 && $locked->visit_id) {
+                $visit = Visit::whereKey($locked->visit_id)->lockForUpdate()->first();
+                if ($visit && $visit->status === Visit::STATUS_AWAITING_PAYMENT) {
+                    $hasPendingClinicMedicines = PrescriptionItem::query()
+                        ->whereHas('prescription', fn ($q) => $q->where('visit_id', $visit->id))
+                        ->where('supplied_by_clinic', true)
+                        ->where('collection_status', PrescriptionItem::COLLECTION_PENDING)
+                        ->exists();
+
+                    $nextStatus = $hasPendingClinicMedicines
+                        ? Visit::STATUS_AWAITING_MEDICINE
+                        : Visit::STATUS_COMPLETED;
+
+                    $this->stateMachine()->transition(
+                        $visit,
+                        $nextStatus,
+                        $actor,
+                        null,
+                        systemTransition: true
+                    );
+                }
+            }
+
             return [
                 'invoice' => $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']),
                 'payment' => $payment->load('receivedBy'),
@@ -380,6 +473,32 @@ class InvoiceService
                 $linkedVisit = $visits->first(fn (Visit $v) => $v->status === Visit::STATUS_WAITING_FOR_DOCTOR)
                     ?? $visits->first(fn (Visit $v) => $v->status === Visit::STATUS_LEFT_WITHOUT_BEING_SEEN)
                     ?? $visits->first();
+            } elseif ($lockedInvoice->invoice_type === Invoice::TYPE_TREATMENT && $lockedInvoice->visit_id) {
+                $linkedVisit = Visit::whereKey($lockedInvoice->visit_id)->lockForUpdate()->first();
+                if ($linkedVisit) {
+                    if ($linkedVisit->status === Visit::STATUS_COMPLETED) {
+                        throw new HttpException(
+                            409,
+                            'This visit is already completed. An Admin must handle this payment adjustment manually.'
+                        );
+                    }
+
+                    $anyHandedOver = PrescriptionItem::query()
+                        ->whereHas('prescription', fn ($q) => $q->where('visit_id', $linkedVisit->id))
+                        ->where('supplied_by_clinic', true)
+                        ->where(function ($q) {
+                            $q->where('collection_status', PrescriptionItem::COLLECTION_HANDED_OVER)
+                                ->orWhereNotNull('handed_over_at');
+                        })
+                        ->exists();
+
+                    if ($anyHandedOver) {
+                        throw new HttpException(
+                            409,
+                            'Medicine has already been handed over for this visit. An Admin must handle this payment reversal manually.'
+                        );
+                    }
+                }
             }
 
             $reversal = Payment::create([
@@ -426,10 +545,10 @@ class InvoiceService
                         systemTransition: true
                     );
                 } elseif ($linkedVisit->status === Visit::STATUS_LEFT_WITHOUT_BEING_SEEN && (int) $lockedInvoice->amount_paid === 0) {
-                    // Never leave an unpaid consultation invoice open on a visit that already ended
+                    // Never leave an unpaid/abandoned consultation invoice open when amount_paid reaches 0
                     $voidReason = 'Payment reversed after patient left: ' . $reason;
                     $lockedInvoice->update([
-                        'status' => 'void',
+                        'status' => Invoice::STATUS_VOID,
                         'void_reason' => $voidReason,
                         'balance' => 0,
                     ]);
@@ -439,6 +558,16 @@ class InvoiceService
                         'review_resolved_by' => $actor->id,
                         'review_note' => trim(($linkedVisit->review_note ? $linkedVisit->review_note . ' ' : '') . "Resolved via payment reversal ({$reversal->receipt_number})."),
                     ]);
+                }
+            } elseif ($linkedVisit && $lockedInvoice->invoice_type === Invoice::TYPE_TREATMENT) {
+                if ($linkedVisit->status === Visit::STATUS_AWAITING_MEDICINE && (int) $lockedInvoice->balance > 0) {
+                    $this->stateMachine()->transition(
+                        $linkedVisit,
+                        Visit::STATUS_AWAITING_PAYMENT,
+                        $actor,
+                        'Treatment payment reversed: ' . $reason,
+                        systemTransition: true
+                    );
                 }
             }
 
@@ -451,10 +580,10 @@ class InvoiceService
      */
     public function voidInvoice(User $actor, Invoice $invoice, string $reason): Invoice
     {
-        return DB::transaction(function () use ($invoice, $reason) {
+        return DB::transaction(function () use ($actor, $invoice, $reason) {
             $locked = Invoice::where('id', $invoice->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status === 'void') {
+            if ($locked->status === Invoice::STATUS_VOID) {
                 throw new HttpException(422, 'Invoice is already void.');
             }
 
@@ -463,14 +592,37 @@ class InvoiceService
             }
 
             $locked->update([
-                'status' => 'void',
+                'status' => Invoice::STATUS_VOID,
                 'void_reason' => $reason,
                 'balance' => 0,
             ]);
 
-            // Release treatment plan items so they can be re-billed on a new invoice
+            // Release billed treatment plan items, performed visit services, and prescription items
             TreatmentPlanItem::where('billed_invoice_id', $locked->id)
                 ->update(['billed_invoice_id' => null]);
+            VisitService::where('billed_invoice_id', $locked->id)
+                ->update(['billed_invoice_id' => null]);
+            PrescriptionItem::where('billed_invoice_id', $locked->id)
+                ->update(['billed_invoice_id' => null]);
+
+            // If this is a visit's treatment invoice in awaiting_payment, return visit to ready_for_billing
+            if ($locked->invoice_type === Invoice::TYPE_TREATMENT && $locked->visit_id) {
+                $visit = Visit::whereKey($locked->visit_id)->lockForUpdate()->first();
+                if ($visit && $visit->status === Visit::STATUS_AWAITING_PAYMENT) {
+                    $visit->update([
+                        'billing_issued_at' => null,
+                        'billing_issued_by' => null,
+                    ]);
+
+                    $this->stateMachine()->transition(
+                        $visit,
+                        Visit::STATUS_READY_FOR_BILLING,
+                        $actor,
+                        'Treatment invoice voided: ' . $reason,
+                        systemTransition: true
+                    );
+                }
+            }
 
             AuditLog::record(
                 action: 'voided',
@@ -487,16 +639,28 @@ class InvoiceService
     private function recalculateInvoice(Invoice $invoice): void
     {
         $paid = (int) Payment::where('invoice_id', $invoice->id)->sum('amount');
+
+        // Abandoned invoices are terminal ("Closed: patient left"): keep status 'abandoned'
+        // and balance 0 while accurately reflecting amount_paid.
+        if ($invoice->status === Invoice::STATUS_ABANDONED) {
+            $invoice->update([
+                'amount_paid' => $paid,
+                'balance' => 0,
+            ]);
+
+            return;
+        }
+
         $balance = max(0, $invoice->total - $paid);
 
         $status = $invoice->status;
-        if ($status !== 'void') {
+        if ($status !== Invoice::STATUS_VOID) {
             if ($balance === 0 && $invoice->total >= 0) {
-                $status = 'paid';
+                $status = Invoice::STATUS_PAID;
             } elseif ($paid > 0) {
-                $status = 'partially_paid';
+                $status = Invoice::STATUS_PARTIALLY_PAID;
             } else {
-                $status = 'issued';
+                $status = Invoice::STATUS_ISSUED;
             }
         }
 

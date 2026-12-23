@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   patientsList: vi.fn(),
   patientsGet: vi.fn(),
   listVisitsNeedingReview: vi.fn(),
+  getVisitsNeedsAttention: vi.fn(),
   listPatientInsurances: vi.fn(),
   recordPayment: vi.fn(),
   reversePayment: vi.fn(),
@@ -60,6 +61,7 @@ vi.mock("@/api", () => ({
     listTreatmentPlans: mocks.listTreatmentPlans,
     updatePrescriptionNotes: mocks.updatePrescriptionNotes,
     listVisitsNeedingReview: mocks.listVisitsNeedingReview,
+    getVisitsNeedsAttention: mocks.getVisitsNeedsAttention,
   },
   billingApi: {
     listPatientInsurances: mocks.listPatientInsurances,
@@ -186,6 +188,9 @@ describe("VisitQueueTab role and status actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.listVisitsNeedingReview.mockResolvedValue({ data: [], meta: { count: 0 } });
+    mocks.getVisitsNeedsAttention.mockResolvedValue({
+      data: { stale_open: [], needing_review: [], closed_with_balance: [], total_count: 0 },
+    });
     mocks.listPatientInsurances.mockResolvedValue({ data: [] });
     mocks.patientsList.mockResolvedValue({
       data: [
@@ -216,11 +221,18 @@ describe("VisitQueueTab role and status actions", () => {
     expect(within(waitingRow).queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
     expect(within(waitingRow).queryByRole("link", { name: "Open visit" })).not.toBeInTheDocument();
 
-    for (const name of ["Patient With Doctor", "Patient Ready Billing", "Patient Completed"]) {
-      const row = screen.getByText(name).closest("tr")!;
-      expect(within(row).queryAllByRole("button")).toHaveLength(0);
-      expect(within(row).queryByRole("link", { name: "Open visit" })).not.toBeInTheDocument();
-    }
+    const withDocRow = screen.getByText("Patient With Doctor").closest("tr")!;
+    expect(within(withDocRow).queryAllByRole("button")).toHaveLength(0);
+    expect(within(withDocRow).queryByRole("link", { name: "Open visit" })).not.toBeInTheDocument();
+
+    const readyRow = screen.getByText("Patient Ready Billing").closest("tr")!;
+    expect(within(readyRow).getByRole("link", { name: /Review bill/i })).toHaveAttribute(
+      "href",
+      "/visits/4/billing"
+    );
+
+    const completedRow = screen.getByText("Patient Completed").closest("tr")!;
+    expect(within(completedRow).getByRole("link", { name: /Print statement/i })).toBeInTheDocument();
   });
 
   it("shows Start and Open visit only on assigned Dentist rows and hides management buttons", async () => {
@@ -270,7 +282,7 @@ describe("VisitQueueTab role and status actions", () => {
     expect(within(withDoctorRow).getByRole("link", { name: "Open visit" })).toBeInTheDocument();
 
     const readyRow = screen.getByText("Patient Ready Billing").closest("tr")!;
-    expect(within(readyRow).queryAllByRole("button")).toHaveLength(0);
+    expect(within(readyRow).getByRole("link", { name: /Review bill/i })).toBeInTheDocument();
   });
 
   it("shows no Walk-in or row action buttons for Accountant", async () => {

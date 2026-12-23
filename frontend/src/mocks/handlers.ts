@@ -2078,6 +2078,178 @@ export const handlers = [
     return HttpResponse.json({ data: reqItem });
   }),
 
+  http.get("/api/v1/visits/needs-attention", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const db = loadMockDb();
+    const needingReview = (db.visits ?? [])
+      .filter((v) => v.needs_admin_review)
+      .map((v) => ({
+        visit_id: v.id,
+        patient_id: v.patient_id,
+        patient_name: v.patient_name ?? "",
+        patient_number: v.patient_number ?? "",
+        dentist_name: v.dentist_name,
+        date: v.left_at ?? v.checked_in_at,
+        invoice_id: v.consultation_invoice_id ?? null,
+        invoice_number: v.consultation_invoice_number ?? null,
+        amount_paid: v.consultation_amount_paid ?? 0,
+        payment_id: null,
+        receipt_number: null,
+        review_note: v.review_note ?? null,
+      }));
+    return HttpResponse.json({
+      data: {
+        stale_open: [],
+        needing_review: needingReview,
+        closed_with_balance: [],
+        total_count: needingReview.length,
+      },
+    });
+  }),
+
+  http.get("/api/v1/visits/:id/bill", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    const services = visit.services ?? [];
+    const meds = (visit.prescription?.items ?? []).filter((m) => m.supplied_by_clinic);
+    const previewLines = [
+      ...services.map((s) => ({
+        kind: "service" as const,
+        source_id: s.id,
+        service_id: s.service_id,
+        treatment_plan_item_id: s.treatment_plan_item_id,
+        description: s.description,
+        tooth_number: s.tooth_number,
+        quantity: s.quantity,
+        unit_price: s.unit_price,
+        line_total: s.line_total,
+      })),
+      ...meds.map((m) => ({
+        kind: "medicine" as const,
+        source_id: m.id,
+        service_id: m.service_id,
+        treatment_plan_item_id: null,
+        description: `${m.medicine_name}${m.strength ? " " + m.strength : ""}`,
+        tooth_number: null,
+        quantity: m.quantity,
+        unit_price: m.unit_price,
+        line_total: m.line_total,
+      })),
+    ];
+    const subtotal = previewLines.reduce((s, l) => s + l.line_total, 0);
+    return HttpResponse.json({
+      data: {
+        mode: visit.status === "ready_for_billing" ? "preview" : "issued",
+        visit: {
+          id: visit.id,
+          patient_id: visit.patient_id,
+          patient_name: visit.patient_name ?? "",
+          patient_number: visit.patient_number ?? "",
+          dentist_id: visit.dentist_id,
+          dentist_name: visit.dentist_name,
+          status: visit.status,
+          source: visit.source,
+          checked_in_at: visit.checked_in_at,
+          sent_to_billing_at: visit.sent_to_billing_at,
+          billing_issued_at: visit.billing_issued_at ?? null,
+          billing_issued_by_name: null,
+          completed_at: visit.completed_at,
+          returned_to_doctor_count: visit.returned_to_doctor_count ?? 0,
+          closed_with_balance: Boolean(visit.closed_with_balance),
+          closed_with_balance_reason: visit.closed_with_balance_reason ?? null,
+          medicine_released_early: Boolean(visit.medicine_released_early),
+          medicine_released_early_by_name: null,
+          medicine_released_early_reason: visit.medicine_released_early_reason ?? null,
+          consultation_cleared_via: visit.consultation_cleared_via ?? null,
+          prescription_id: visit.prescription?.id ?? null,
+        },
+        preview_lines: previewLines,
+        consultation_invoice: null,
+        treatment_invoice: null,
+        combined: {
+          consultation_subtotal: 0,
+          consultation_total: 0,
+          consultation_paid: 0,
+          consultation_balance: 0,
+          treatment_subtotal: subtotal,
+          treatment_discount: 0,
+          treatment_insurance: 0,
+          treatment_total: subtotal,
+          treatment_paid: 0,
+          treatment_balance: subtotal,
+          combined_total: subtotal,
+          combined_paid: 0,
+          combined_balance: subtotal,
+        },
+        patient_insurances: [],
+        discount_approval_limit: db.settings.discount_approval_limit ?? 50000,
+        invoice_due_days: db.settings.invoice_due_days ?? 14,
+        default_due_date: new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10),
+        medicines: meds.map((m) => ({
+          ...m,
+          collection_status: m.collection_status ?? "pending",
+          handed_over_at: m.handed_over_at ?? null,
+          handed_over_by_name: null,
+          not_collected_reason: m.not_collected_reason ?? null,
+          not_collected_by_name: null,
+        })),
+        external_medicines_count: (visit.prescription?.items ?? []).filter((m) => !m.supplied_by_clinic).length,
+      },
+    });
+  }),
+
+  http.post("/api/v1/visits/:id/return-to-doctor", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason || body.reason.trim().length < 3) {
+      return HttpResponse.json({ message: "Reason is required." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Not found." }, { status: 404 });
+    visit.status = "with_doctor";
+    visit.returned_to_doctor_count = (visit.returned_to_doctor_count ?? 0) + 1;
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/close-with-balance", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Not found." }, { status: 404 });
+    visit.status = "completed";
+    visit.closed_with_balance = true;
+    visit.closed_with_balance_reason = body.reason?.trim() ?? null;
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/medicines/release-early", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Not found." }, { status: 404 });
+    visit.medicine_released_early = true;
+    visit.medicine_released_early_reason = body.reason?.trim() ?? null;
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
   http.get("/api/v1/visits/needing-review", () => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
@@ -2573,6 +2745,7 @@ export const handlers = [
     const search = (url.searchParams.get("search") ?? "").trim().toLowerCase();
     const patientId = url.searchParams.get("patient_id");
     const status = url.searchParams.get("status") ?? "all";
+    const invoiceType = url.searchParams.get("invoice_type") ?? "all";
     const outstandingOnly = url.searchParams.get("outstanding_only") === "true";
     const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
     const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
@@ -2581,7 +2754,8 @@ export const handlers = [
     let list = [...db.invoices];
     if (patientId) list = list.filter((i) => i.patient_id === Number(patientId));
     if (status !== "all") list = list.filter((i) => i.status === status);
-    if (outstandingOnly) list = list.filter((i) => i.balance > 0 && i.status !== "void");
+    if (invoiceType !== "all") list = list.filter((i) => (i.invoice_type ?? "general") === invoiceType);
+    if (outstandingOnly) list = list.filter((i) => i.balance > 0 && i.status !== "void" && i.status !== "abandoned");
     if (search) {
       list = list.filter(
         (i) =>

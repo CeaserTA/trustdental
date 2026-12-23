@@ -10,7 +10,10 @@ import type {
   TreatmentPlan,
   TreatmentPlanItem,
   TreatmentPlanStatus,
+  VisitBillPayload,
+  VisitMedicinesPayload,
   VisitNeedingReviewItem,
+  VisitNeedsAttentionPayload,
   VisitQueueResponse,
   VisitServiceLine,
   VisitSummary,
@@ -346,6 +349,86 @@ export const clinicalApi = {
       method: "POST",
       module: "clinical",
       body: { note },
+    });
+  },
+  getVisitsNeedsAttention() {
+    return apiRequest<SingleResponse<VisitNeedsAttentionPayload>>("/visits/needs-attention", {
+      method: "GET",
+      module: "clinical",
+    });
+  },
+  getVisitBill(visitId: number) {
+    return apiRequest<SingleResponse<VisitBillPayload>>(`/visits/${visitId}/bill`, {
+      method: "GET",
+      module: "clinical",
+    });
+  },
+  issueVisitBill(
+    visitId: number,
+    payload: {
+      discount_amount?: number;
+      discount_reason?: string | null;
+      insurance_amount?: number;
+      insurance_provider_name?: string | null;
+      due_date?: string | null;
+      no_charge_note?: string | null;
+    } = {}
+  ) {
+    return apiRequest<{
+      data: {
+        visit: VisitSummary;
+        invoice: import("@/api/types").Invoice | null;
+        bill: VisitBillPayload;
+      };
+    }>(`/visits/${visitId}/billing/issue`, {
+      method: "POST",
+      module: "clinical",
+      body: payload,
+    });
+  },
+  returnVisitToDoctor(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/return-to-doctor`, {
+      method: "POST",
+      module: "clinical",
+      body: { reason },
+    });
+  },
+  closeVisitWithBalance(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/close-with-balance`, {
+      method: "POST",
+      module: "clinical",
+      body: { reason },
+    });
+  },
+  getVisitMedicines(visitId: number) {
+    return apiRequest<SingleResponse<VisitMedicinesPayload>>(`/visits/${visitId}/medicines`, {
+      method: "GET",
+      module: "clinical",
+    });
+  },
+  handOverVisitMedicines(visitId: number, payload: { item_ids?: number[]; all?: boolean }) {
+    return apiRequest<{
+      data: { visit: VisitSummary; medicines: VisitMedicinesPayload };
+    }>(`/visits/${visitId}/medicines/hand-over`, {
+      method: "POST",
+      module: "clinical",
+      body: payload,
+    });
+  },
+  markMedicineNotCollected(itemId: number, reason: string) {
+    return apiRequest<{
+      data: { visit: VisitSummary; medicines: VisitMedicinesPayload };
+    }>(`/prescription-items/${itemId}/not-collected`, {
+      method: "POST",
+      module: "clinical",
+      body: { reason },
+    });
+  },
+  releaseVisitMedicinesEarly(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/medicines/release-early`, {
+      method: "POST",
+      module: "clinical",
+      body: { reason },
     });
   },
   listTreatmentPlans(patientId: number) {

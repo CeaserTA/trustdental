@@ -7,7 +7,7 @@ export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
   with_doctor: "With doctor",
   ready_for_billing: "Ready for billing",
   awaiting_payment: "Awaiting payment",
-  awaiting_medicine: "Awaiting medicine",
+  awaiting_medicine: "Collect medicine",
   completed: "Completed",
   left_without_being_seen: "Left without being seen",
   cancelled: "Cancelled",
@@ -16,14 +16,26 @@ export const VISIT_STATUS_LABELS: Record<VisitStatus, string> = {
 /**
  * Badge variant mapping:
  * - green (paid): completed
- * - amber (pending): awaiting_consultation_fee, waiting_for_doctor
- * - blue (scheduled): with_doctor
- * - grey/slate (neutral): billing stages, left, cancelled
+ * - amber (pending): awaiting_consultation_fee, waiting_for_doctor, awaiting_payment
+ * - blue (scheduled): with_doctor, ready_for_billing, awaiting_medicine
+ * - grey/slate (neutral): left, cancelled
  */
 export function visitStatusVariant(status: VisitStatus): BadgeProps["variant"] {
   if (status === "completed") return "paid";
-  if (status === "awaiting_consultation_fee" || status === "waiting_for_doctor") return "pending";
-  if (status === "with_doctor") return "scheduled";
+  if (
+    status === "awaiting_consultation_fee" ||
+    status === "waiting_for_doctor" ||
+    status === "awaiting_payment"
+  ) {
+    return "pending";
+  }
+  if (
+    status === "with_doctor" ||
+    status === "ready_for_billing" ||
+    status === "awaiting_medicine"
+  ) {
+    return "scheduled";
+  }
   return "neutral";
 }
 

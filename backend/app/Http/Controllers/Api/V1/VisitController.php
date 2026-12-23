@@ -399,9 +399,11 @@ class VisitController extends Controller
                 'patient',
                 'dentist',
                 'appointment',
-                'consultationInvoice',
+                'consultationInvoice.payments',
+                'treatmentInvoice.payments',
                 'consultationClearedBy',
                 'pendingWaiverRequest.requestedBy',
+                'prescription.items',
             ])
             ->whereBetween('checked_in_at', [$startUtc->toDateTimeString(), $endUtc->toDateTimeString()]);
 
@@ -410,15 +412,15 @@ class VisitController extends Controller
                 Visit::STATUS_WAITING_FOR_DOCTOR => 0,
                 Visit::STATUS_WITH_DOCTOR => 1,
                 Visit::STATUS_AWAITING_CONSULTATION_FEE => 2,
+                Visit::STATUS_READY_FOR_BILLING => 3,
+                Visit::STATUS_AWAITING_PAYMENT => 4,
+                Visit::STATUS_AWAITING_MEDICINE => 5,
+                Visit::STATUS_COMPLETED => 6,
             ];
 
             $visits = (clone $baseQuery)
                 ->where('dentist_id', $user->id)
-                ->whereIn('status', [
-                    Visit::STATUS_AWAITING_CONSULTATION_FEE,
-                    Visit::STATUS_WAITING_FOR_DOCTOR,
-                    Visit::STATUS_WITH_DOCTOR,
-                ])
+                ->whereIn('status', array_keys($dentistOrder))
                 ->get()
                 ->sortBy(fn (Visit $v) => [
                     $dentistOrder[$v->status] ?? 99,
@@ -430,6 +432,10 @@ class VisitController extends Controller
                 Visit::STATUS_AWAITING_CONSULTATION_FEE => $visits->where('status', Visit::STATUS_AWAITING_CONSULTATION_FEE)->count(),
                 Visit::STATUS_WAITING_FOR_DOCTOR => $visits->where('status', Visit::STATUS_WAITING_FOR_DOCTOR)->count(),
                 Visit::STATUS_WITH_DOCTOR => $visits->where('status', Visit::STATUS_WITH_DOCTOR)->count(),
+                Visit::STATUS_READY_FOR_BILLING => $visits->where('status', Visit::STATUS_READY_FOR_BILLING)->count(),
+                Visit::STATUS_AWAITING_PAYMENT => $visits->where('status', Visit::STATUS_AWAITING_PAYMENT)->count(),
+                Visit::STATUS_AWAITING_MEDICINE => $visits->where('status', Visit::STATUS_AWAITING_MEDICINE)->count(),
+                Visit::STATUS_COMPLETED => $visits->where('status', Visit::STATUS_COMPLETED)->count(),
             ];
 
             return response()->json([
@@ -524,6 +530,14 @@ class VisitController extends Controller
         $pendingWaiverCount = $user->role === Role::Admin
             ? WaiverRequest::where('status', WaiverRequest::STATUS_PENDING)->count()
             : 0;
+        $staleOpenCount = $user->role === Role::Admin
+            ? Visit::whereNotIn('status', Visit::TERMINAL_STATUSES)->where('checked_in_at', '<', now()->subDay())->count()
+            : 0;
+        $closedWithBalanceCount = $user->role === Role::Admin
+            ? Visit::where('closed_with_balance', true)
+                ->whereHas('treatmentInvoice', fn ($q) => $q->where('balance', '>', 0))
+                ->count()
+            : 0;
 
         return response()->json([
             'data' => VisitResource::collection($ordered)->resolve($request),
@@ -536,6 +550,7 @@ class VisitController extends Controller
                 'clinic_status_message' => $clinicStatusMessage,
                 'needs_review_count' => $needsReviewCount,
                 'pending_waiver_count' => $pendingWaiverCount,
+                'needs_attention_count' => $needsReviewCount + $staleOpenCount + $closedWithBalanceCount,
             ],
         ]);
     }

@@ -17,6 +17,7 @@ import { PatientDetailPage } from "@/pages/patient-detail-page";
 import { PatientRegisterPage } from "@/pages/patient-register-page";
 import { PatientsPage } from "@/pages/patients-page";
 import { RecordVisitPage } from "@/pages/record-visit-page";
+import { VisitBillingPage } from "@/pages/visit-billing-page";
 import { ReportsPage } from "@/pages/reports-page";
 import { ResetPasswordPage } from "@/pages/reset-password-page";
 import { SettingsPage } from "@/pages/settings-page";
@@ -135,6 +136,7 @@ export function App() {
                     </RequirePermission>
                   }
                 />
+                <Route path="/visits/:visitId/billing" element={<VisitBillingPage />} />
                 <Route
                   path="/appointments"
                   element={

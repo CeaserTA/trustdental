@@ -86,7 +86,14 @@ class Visit extends Model
         'checked_in_at',
         'started_at',
         'sent_to_billing_at',
+        'billing_issued_at',
+        'billing_issued_by',
         'completed_at',
+        'closed_with_balance',
+        'closed_with_balance_reason',
+        'medicine_released_early_by',
+        'medicine_released_early_reason',
+        'returned_to_doctor_count',
         'left_at',
         'status_reason',
         'checked_in_by',
@@ -108,7 +115,10 @@ class Visit extends Model
             'checked_in_at' => 'datetime',
             'started_at' => 'datetime',
             'sent_to_billing_at' => 'datetime',
+            'billing_issued_at' => 'datetime',
             'completed_at' => 'datetime',
+            'closed_with_balance' => 'boolean',
+            'returned_to_doctor_count' => 'integer',
             'left_at' => 'datetime',
             'follow_up_date' => 'date:Y-m-d',
         ];
@@ -137,6 +147,29 @@ class Visit extends Model
     public function consultationInvoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class, 'consultation_invoice_id');
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class, 'visit_id');
+    }
+
+    public function treatmentInvoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class, 'visit_id')
+            ->where('invoice_type', Invoice::TYPE_TREATMENT)
+            ->where('status', '!=', Invoice::STATUS_VOID)
+            ->latestOfMany();
+    }
+
+    public function billingIssuedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'billing_issued_by');
+    }
+
+    public function medicineReleasedEarlyBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'medicine_released_early_by');
     }
 
     public function consultationClearedBy(): BelongsTo

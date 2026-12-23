@@ -49,6 +49,7 @@ import { PendingWaiverAlertBar } from "@/components/dashboard/pending-waiver-ale
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { VISIT_STATUS_LABELS, visitStatusVariant } from "@/lib/visit-utils";
 import { invoiceBadgeVariant, invoiceStatusLabel } from "@/pages/invoice-detail-page";
 
 export function DashboardPage() {
@@ -549,9 +550,18 @@ export function DashboardPage() {
                             {appt.reason}
                           </td>
                           <td className="px-md py-md whitespace-nowrap">
-                            <Badge variant={appointmentStatusVariant(appt.status)} className="whitespace-nowrap">
-                              {APPOINTMENT_STATUS_LABELS[appt.status]}
-                            </Badge>
+                            {appt.visit_status &&
+                            ["ready_for_billing", "awaiting_payment", "awaiting_medicine"].includes(
+                              appt.visit_status
+                            ) ? (
+                              <Badge variant={visitStatusVariant(appt.visit_status)} className="whitespace-nowrap">
+                                {VISIT_STATUS_LABELS[appt.visit_status]}
+                              </Badge>
+                            ) : (
+                              <Badge variant={appointmentStatusVariant(appt.status)} className="whitespace-nowrap">
+                                {APPOINTMENT_STATUS_LABELS[appt.status]}
+                              </Badge>
+                            )}
                           </td>
                           <td className="px-md py-md text-right whitespace-nowrap">
                             {canCheckIn ? (
@@ -564,6 +574,20 @@ export function DashboardPage() {
                               >
                                 <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                 <span>Check in</span>
+                              </Button>
+                            ) : appt.visit_id &&
+                              appt.visit_status &&
+                              ["ready_for_billing", "awaiting_payment", "awaiting_medicine"].includes(
+                                appt.visit_status
+                              ) ? (
+                              <Button variant="secondary" size="sm" className="whitespace-nowrap" asChild>
+                                <Link to={`/visits/${appt.visit_id}/billing`}>
+                                  {appt.visit_status === "ready_for_billing"
+                                    ? "Review bill"
+                                    : appt.visit_status === "awaiting_payment"
+                                      ? "Take payment"
+                                      : "Collect medicine"}
+                                </Link>
                               </Button>
                             ) : (
                               <Button variant="secondary" size="sm" asChild>

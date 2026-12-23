@@ -249,23 +249,29 @@ class DashboardAnalyticsService
         $startDb = $rangeStart->setTimezone($appTz)->toDateTimeString();
         $endDb = $rangeEnd->setTimezone($appTz)->toDateTimeString();
 
-        $rows = DB::table('invoice_items')
+        $baseLines = DB::table('invoice_items')
             ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->leftJoin('services', 'services.id', '=', 'invoice_items.service_id')
             ->whereNull('invoices.deleted_at')
-            ->whereNotIn('invoices.status', ['void', 'draft'])
+            ->whereNotIn('invoices.status', ['void', 'draft', 'abandoned'])
             ->whereBetween('invoices.issued_at', [$startDb, $endDb])
             ->selectRaw("
-                COALESCE(services.name, invoice_items.description) AS service_name,
-                ROUND(SUM(
-                    CASE
-                        WHEN invoices.subtotal > 0 AND invoices.discount_amount > 0
-                        THEN invoice_items.line_total - (invoice_items.line_total * invoices.discount_amount / invoices.subtotal)
-                        ELSE invoice_items.line_total
-                    END
-                )) AS billed_amount
-            ")
-            ->groupByRaw('COALESCE(services.name, invoice_items.description)')
+                CASE
+                    WHEN invoices.invoice_type = 'consultation' OR services.item_type = 'consultation' THEN 'Consultation'
+                    WHEN services.item_type = 'medicine' THEN 'Medicines'
+                    ELSE COALESCE(services.name, invoice_items.description)
+                END AS service_name,
+                CASE
+                    WHEN invoices.subtotal > 0 AND invoices.discount_amount > 0
+                    THEN invoice_items.line_total - (invoice_items.line_total * invoices.discount_amount / invoices.subtotal)
+                    ELSE invoice_items.line_total
+                END AS net_line
+            ");
+
+        $rows = DB::query()
+            ->fromSub($baseLines, 'billed_lines')
+            ->selectRaw('service_name, ROUND(SUM(net_line)) AS billed_amount')
+            ->groupBy('service_name')
             ->orderByDesc('billed_amount')
             ->orderBy('service_name')
             ->limit(6)

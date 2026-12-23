@@ -10,7 +10,10 @@ import {
   CreditCard,
   ExternalLink,
   MoreVertical,
+  Pill,
   Play,
+  Printer,
+  Receipt,
   RotateCcw,
   ShieldCheck,
   ShieldOff,
@@ -52,9 +55,14 @@ const QUEUE_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "waiting_for_doctor", label: "Waiting" },
   { value: "with_doctor", label: "With doctor" },
   { value: "ready_for_billing", label: "Ready for billing" },
+  { value: "awaiting_payment", label: "Awaiting payment" },
+  { value: "awaiting_medicine", label: "Collect medicine" },
+  { value: "completed", label: "Completed" },
   { value: "left_without_being_seen", label: "Left" },
   { value: "cancelled", label: "Cancelled" },
 ];
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export function VisitQueueTab() {
   const { user } = useAuth();
@@ -97,6 +105,13 @@ export function VisitQueueTab() {
     refetchInterval: 60_000,
   });
 
+  const needsAttentionQuery = useQuery({
+    queryKey: ["visits", "needs-attention"],
+    queryFn: () => clinicalApi.getVisitsNeedsAttention(),
+    enabled: isAdmin,
+    refetchInterval: 60_000,
+  });
+
   // Reset minute offset whenever fresh server data arrives
   React.useEffect(() => {
     setTickMinutes(0);
@@ -116,8 +131,9 @@ export function VisitQueueTab() {
     enabled: walkInOpen,
   });
 
-  // Consultation Payment Modal state
+  // Consultation / Treatment Payment Modal state
   const [payingVisit, setPayingVisit] = React.useState<VisitSummary | null>(null);
+  const [payingTreatmentVisit, setPayingTreatmentVisit] = React.useState<VisitSummary | null>(null);
 
   // Insurance clearance dialog state
   const [insuringVisit, setInsuringVisit] = React.useState<VisitSummary | null>(null);
@@ -434,6 +450,11 @@ export function VisitQueueTab() {
   };
 
   const reviewItems = needingReviewQuery.data?.data ?? [];
+  const attentionData = needsAttentionQuery.data?.data;
+  const staleOpenVisits = attentionData?.stale_open ?? [];
+  const closedBalanceVisits = attentionData?.closed_with_balance ?? [];
+  const hasNeedsAttention =
+    reviewItems.length > 0 || staleOpenVisits.length > 0 || closedBalanceVisits.length > 0;
 
   return (
     <section className="flex flex-col gap-md">
@@ -612,6 +633,21 @@ export function VisitQueueTab() {
                         {isAwaitingFee && feeDue > 0 ? (
                           <span className="font-caption text-caption tabular-nums text-status-pending-text">
                             {formatUGX(feeDue)} due
+                          </span>
+                        ) : null}
+                        {visit.status === "awaiting_payment" && (visit.treatment_balance ?? 0) > 0 ? (
+                          <span className="font-caption text-caption tabular-nums text-status-pending-text">
+                            {formatUGX(visit.treatment_balance ?? 0)} due
+                          </span>
+                        ) : null}
+                        {visit.status === "awaiting_medicine" && (visit.pending_medicines_count ?? 0) > 0 ? (
+                          <span className="font-caption text-caption text-text-secondary">
+                            {visit.pending_medicines_count} item(s) pending
+                          </span>
+                        ) : null}
+                        {visit.closed_with_balance ? (
+                          <span className="font-caption text-caption text-status-overdue-text">
+                            Closed with balance
                           </span>
                         ) : null}
                         {isAwaitingFee && hasPendingWaiver ? (
@@ -831,13 +867,96 @@ export function VisitQueueTab() {
                           </>
                         ) : null}
 
+                        {/* Billing, Payment, Handover & Completed actions (Receptionist & Admin) */}
+                        {canManageQueue && visit.status === "ready_for_billing" ? (
+                          <Button type="button" variant="primary" size="sm" asChild>
+                            <Link to={`/visits/${visit.id}/billing`}>
+                              <Receipt className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                              <span>Review bill</span>
+                            </Link>
+                          </Button>
+                        ) : null}
+
+                        {canManageQueue && visit.status === "awaiting_payment" ? (
+                          <>
+                            {visit.treatment_invoice_id && (visit.treatment_balance ?? 0) > 0 ? (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => setPayingTreatmentVisit(visit)}
+                              >
+                                <CreditCard className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>
+                                  Take payment ({formatUGX(visit.treatment_balance ?? 0)})
+                                </span>
+                              </Button>
+                            ) : null}
+                            <Button type="button" variant="secondary" size="sm" asChild>
+                              <a
+                                href={`${API_BASE}/visits/${visit.id}/statement-pdf?format=a4`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Print statement</span>
+                              </a>
+                            </Button>
+                            <Button type="button" variant="ghost" size="sm" asChild>
+                              <Link to={`/visits/${visit.id}/billing`}>Bill</Link>
+                            </Button>
+                          </>
+                        ) : null}
+
+                        {canManageQueue && visit.status === "awaiting_medicine" ? (
+                          <Button type="button" variant="primary" size="sm" asChild>
+                            <Link to={`/visits/${visit.id}/billing#medicines`}>
+                              <Pill className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                              <span>Hand over medicine</span>
+                            </Link>
+                          </Button>
+                        ) : null}
+
+                        {canManageQueue && visit.status === "completed" ? (
+                          <>
+                            <Button type="button" variant="secondary" size="sm" asChild>
+                              <a
+                                href={`${API_BASE}/visits/${visit.id}/statement-pdf?format=a4`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Print statement</span>
+                              </a>
+                            </Button>
+                            {visit.latest_receipt_payment_id ? (
+                              <Button type="button" variant="secondary" size="sm" asChild>
+                                <a
+                                  href={`${API_BASE}/payments/${visit.latest_receipt_payment_id}/receipt-pdf?format=narrow`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  <Receipt className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                  <span>Print receipt</span>
+                                </a>
+                              </Button>
+                            ) : null}
+                          </>
+                        ) : null}
+
                         {!canStart &&
                         !canOpenActive &&
                         !canReceptionManageWaiting &&
-                        !isAwaitingFee ? (
-                          <Button type="button" variant="secondary" size="sm" asChild>
-                            <Link to={`/patients/${visit.patient_id}/visits/${visit.id}`}>View</Link>
-                          </Button>
+                        !isAwaitingFee &&
+                        !(canManageQueue &&
+                          ["ready_for_billing", "awaiting_payment", "awaiting_medicine", "completed"].includes(
+                            visit.status
+                          )) ? (
+                          isDentist ? (
+                            <span className="font-caption text-caption text-text-secondary">
+                              {VISIT_STATUS_LABELS[visit.status]}
+                            </span>
+                          ) : null
                         ) : null}
                       </div>
                     </td>
@@ -849,11 +968,11 @@ export function VisitQueueTab() {
         </div>
       )}
 
-      {/* Admin-only "Needs review" section (paid-but-left visits) */}
-      {isAdmin && reviewItems.length > 0 ? (
+      {/* Admin-only "Needs attention" section (paid-but-left review, stale open >24h, closed with balance) */}
+      {isAdmin && hasNeedsAttention ? (
         <section
-          aria-label="Needs review"
-          className="mt-md flex flex-col gap-sm rounded border border-status-pending-border bg-surface p-lg"
+          aria-label="Needs attention"
+          className="mt-md flex flex-col gap-md rounded border border-status-pending-border bg-surface p-lg"
         >
           <div className="flex items-center justify-between gap-md">
             <div className="flex items-center gap-sm">
@@ -863,88 +982,189 @@ export function VisitQueueTab() {
                 aria-hidden="true"
               />
               <h3 className="font-title text-card-title text-text-primary">
-                Needs review ({reviewItems.length})
+                Needs attention ({reviewItems.length + staleOpenVisits.length + closedBalanceVisits.length})
               </h3>
             </div>
             <span className="font-caption text-caption text-text-secondary">
-              Patients who paid a consultation fee and left before being seen
+              Visits requiring Admin follow-up
             </span>
           </div>
 
-          <div className="overflow-x-auto rounded border border-border">
-            <table className="w-full min-w-[700px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-border bg-surface-subtle">
-                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Date</th>
-                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Patient</th>
-                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Receipt</th>
-                  <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">
-                    Amount paid
-                  </th>
-                  <th className="px-md py-sm font-label text-label-sm text-text-secondary">Note</th>
-                  <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {reviewItems.map((item) => (
-                  <tr key={item.visit_id}>
-                    <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-secondary">
-                      {item.date ? formatDateTime(item.date) : "—"}
-                    </td>
-                    <td className="px-md py-sm">
-                      <Link
-                        to={`/patients/${item.patient_id}`}
-                        className="font-body text-body-medium text-primary hover:underline"
-                      >
-                        {item.patient_name}
-                      </Link>
-                    </td>
-                    <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-primary">
-                      {item.receipt_number || item.invoice_number || "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
-                      {formatUGX(item.amount_paid)}
-                    </td>
-                    <td className="max-w-[240px] truncate px-md py-sm font-caption text-caption text-text-secondary">
-                      {item.review_note || "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-md py-sm text-right">
-                      <div className="inline-flex items-center gap-xs">
-                        {item.payment_id ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                              setReverseReason("");
-                              setReversingReview(item);
-                            }}
+          {reviewItems.length > 0 ? (
+            <div className="flex flex-col gap-xs">
+              <h4 className="font-label text-label-sm text-text-secondary">
+                Needs review ({reviewItems.length}) — paid consultation and left before being seen
+              </h4>
+              <div className="overflow-x-auto rounded border border-border">
+                <table className="w-full min-w-[700px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-subtle">
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Date</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Patient</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Receipt</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">
+                        Amount paid
+                      </th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Note</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {reviewItems.map((item) => (
+                      <tr key={item.visit_id}>
+                        <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-secondary">
+                          {item.date ? formatDateTime(item.date) : "—"}
+                        </td>
+                        <td className="px-md py-sm">
+                          <Link
+                            to={`/patients/${item.patient_id}`}
+                            className="font-body text-body-medium text-primary hover:underline"
                           >
-                            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Reverse payment</span>
+                            {item.patient_name}
+                          </Link>
+                        </td>
+                        <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-primary">
+                          {item.receipt_number || item.invoice_number || "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
+                          {formatUGX(item.amount_paid)}
+                        </td>
+                        <td className="max-w-[240px] truncate px-md py-sm font-caption text-caption text-text-secondary">
+                          {item.review_note || "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-md py-sm text-right">
+                          <div className="inline-flex items-center gap-xs">
+                            {item.payment_id ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setReverseReason("");
+                                  setReversingReview(item);
+                                }}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Reverse payment</span>
+                              </Button>
+                            ) : null}
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setResolveNote("");
+                                setResolvingReview(item);
+                              }}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                              <span>Resolve</span>
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          {staleOpenVisits.length > 0 ? (
+            <div className="flex flex-col gap-xs">
+              <h4 className="font-label text-label-sm text-text-secondary">
+                Open older than 24 hours ({staleOpenVisits.length})
+              </h4>
+              <div className="overflow-x-auto rounded border border-border">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-subtle">
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Checked in</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Patient</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Status</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {staleOpenVisits.map((v) => (
+                      <tr key={v.visit_id}>
+                        <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-secondary">
+                          {v.checked_in_at ? formatDateTime(v.checked_in_at) : "—"}
+                        </td>
+                        <td className="px-md py-sm font-body text-body-medium text-text-primary">
+                          {v.patient_name} ({v.patient_number})
+                        </td>
+                        <td className="px-md py-sm">
+                          <Badge variant={visitStatusVariant(v.status)}>
+                            {VISIT_STATUS_LABELS[v.status]}
+                          </Badge>
+                        </td>
+                        <td className="px-md py-sm text-right">
+                          <Button type="button" variant="secondary" size="sm" asChild>
+                            <Link
+                              to={
+                                ["ready_for_billing", "awaiting_payment", "awaiting_medicine"].includes(v.status)
+                                  ? `/visits/${v.visit_id}/billing`
+                                  : `/patients/${v.patient_id}/visits/${v.visit_id}`
+                              }
+                            >
+                              Open
+                            </Link>
                           </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          onClick={() => {
-                            setResolveNote("");
-                            setResolvingReview(item);
-                          }}
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Resolve</span>
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          {closedBalanceVisits.length > 0 ? (
+            <div className="flex flex-col gap-xs">
+              <h4 className="font-label text-label-sm text-text-secondary">
+                Closed with unpaid balance ({closedBalanceVisits.length})
+              </h4>
+              <div className="overflow-x-auto rounded border border-border">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-subtle">
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Patient</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Invoice</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">Balance</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Reason</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {closedBalanceVisits.map((v) => (
+                      <tr key={v.visit_id}>
+                        <td className="px-md py-sm font-body text-body-medium text-text-primary">
+                          {v.patient_name}
+                        </td>
+                        <td className="px-md py-sm font-body text-body-md tabular-nums">
+                          {v.invoice_number ?? "—"}
+                        </td>
+                        <td className="px-md py-sm text-right font-body text-body-medium tabular-nums text-status-overdue-text">
+                          {formatUGX(v.balance)}
+                        </td>
+                        <td className="max-w-[240px] truncate px-md py-sm font-caption text-caption text-text-secondary">
+                          {v.reason ?? "—"}
+                        </td>
+                        <td className="px-md py-sm text-right">
+                          <Button type="button" variant="secondary" size="sm" asChild>
+                            <Link to={`/visits/${v.visit_id}/billing`}>Open bill</Link>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -961,6 +1181,21 @@ export function VisitQueueTab() {
         methods={["cash", "mobile_money", "card"]}
         defaultMethod="cash"
         showReceiptStepOnSuccess
+      />
+
+      {/* Treatment Payment Modal (from Awaiting payment queue row) */}
+      <RecordPaymentModal
+        open={Boolean(payingTreatmentVisit)}
+        onOpenChange={(open) => {
+          if (!open) setPayingTreatmentVisit(null);
+        }}
+        invoiceId={payingTreatmentVisit?.treatment_invoice_id ?? null}
+        invoiceNumber={payingTreatmentVisit?.treatment_invoice_number}
+        patientName={payingTreatmentVisit?.patient_name}
+        balance={payingTreatmentVisit?.treatment_balance ?? 0}
+        defaultMethod="cash"
+        showReceiptStepOnSuccess
+        onSuccess={() => invalidateQueue()}
       />
 
       {/* Insured Clearance Modal */}

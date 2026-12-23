@@ -25,7 +25,7 @@ import { DataTable, type TableColumn } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { CreateInvoiceModal } from "@/components/billing/create-invoice-modal";
-import { invoiceBadgeVariant, invoiceStatusLabel } from "@/pages/invoice-detail-page";
+import { invoiceBadgeVariant, invoiceStatusLabel, invoiceTypeLabel } from "@/pages/invoice-detail-page";
 
 export function BillingPage() {
   const { user } = useAuth();
@@ -42,6 +42,7 @@ export function BillingPage() {
   );
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [typeFilter, setTypeFilter] = React.useState("all");
   const [createOpen, setCreateOpen] = React.useState(false);
 
   // Add / edit service modal
@@ -70,11 +71,12 @@ export function BillingPage() {
     user?.role === "admin" || user?.role === "accountant" || user?.role === "receptionist";
 
   const invoicesQuery = useQuery({
-    queryKey: ["invoices", { search, statusFilter, outstanding: tab === "outstanding" }],
+    queryKey: ["invoices", { search, statusFilter, typeFilter, outstanding: tab === "outstanding" }],
     queryFn: () =>
       billingApi.listInvoices({
         search: search.trim() || undefined,
         status: tab === "outstanding" ? "all" : statusFilter,
+        invoice_type: typeFilter === "all" ? undefined : typeFilter,
         outstanding_only: tab === "outstanding",
         per_page: 50,
       }),
@@ -214,6 +216,30 @@ export function BillingPage() {
           <span className="font-caption text-caption tabular-nums text-text-secondary">
             {row.patient_number}
           </span>
+        </div>
+      ),
+    },
+    {
+      key: "invoice_type",
+      header: "Type",
+      className: "whitespace-nowrap",
+      render: (row) => (
+        <div className="flex flex-col items-start gap-xs">
+          <Badge variant="neutral">{invoiceTypeLabel(row.invoice_type)}</Badge>
+          {row.visit_id ? (
+            user?.role === "accountant" ? (
+              <span className="font-caption text-caption tabular-nums text-text-secondary">
+                Visit #{row.visit_id}
+              </span>
+            ) : (
+              <Link
+                to={`/visits/${row.visit_id}/billing`}
+                className="font-caption text-caption tabular-nums text-primary hover:underline"
+              >
+                Visit #{row.visit_id}
+              </Link>
+            )
+          ) : null}
         </div>
       ),
     },
@@ -474,20 +500,36 @@ export function BillingPage() {
                 className="w-full sm:w-80"
               />
               {tab === "invoices" ? (
-                <div className="w-44">
-                  <Select value={statusFilter} onValueChange={setStatusFilter}>
-                    <SelectTrigger aria-label="Filter by invoice status">
-                      <SelectValue placeholder="All statuses" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All statuses</SelectItem>
-                      <SelectItem value="issued">Issued</SelectItem>
-                      <SelectItem value="partially_paid">Partially paid</SelectItem>
-                      <SelectItem value="paid">Paid</SelectItem>
-                      <SelectItem value="void">Void</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                <>
+                  <div className="w-44">
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger aria-label="Filter by invoice status">
+                        <SelectValue placeholder="All statuses" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All statuses</SelectItem>
+                        <SelectItem value="issued">Issued</SelectItem>
+                        <SelectItem value="partially_paid">Partially paid</SelectItem>
+                        <SelectItem value="paid">Paid</SelectItem>
+                        <SelectItem value="abandoned">Closed: patient left</SelectItem>
+                        <SelectItem value="void">Void</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="w-40">
+                    <Select value={typeFilter} onValueChange={setTypeFilter}>
+                      <SelectTrigger aria-label="Filter by invoice type">
+                        <SelectValue placeholder="All types" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All types</SelectItem>
+                        <SelectItem value="consultation">Consultation</SelectItem>
+                        <SelectItem value="treatment">Treatment</SelectItem>
+                        <SelectItem value="general">General</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
               ) : null}
             </div>
 
