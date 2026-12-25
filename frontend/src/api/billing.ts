@@ -62,7 +62,6 @@ export interface SaveInsuranceProviderPayload {
   covers_consultation?: boolean;
   default_copay_percent?: number;
   covers_medicines?: boolean;
-  requires_signed_form?: boolean;
   claim_submission_method?: ClaimSubmissionMethod | null;
   claim_email?: string | null;
   portal_url?: string | null;
@@ -74,7 +73,6 @@ export interface SaveInsurerServiceRulePayload {
   service_id?: number | null;
   category?: string | null;
   coverage: InsurerRuleCoverage;
-  requires_preauth?: boolean;
   notes?: string | null;
 }
 

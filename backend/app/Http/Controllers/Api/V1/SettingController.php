@@ -45,6 +45,7 @@ class SettingController extends Controller
             'lunch_break_end' => ['sometimes', 'date_format:H:i'],
             'consultation_fee_required' => ['sometimes', 'boolean'],
             'consultation_service_id' => ['sometimes', 'nullable', 'integer', 'exists:services,id'],
+            'patient_adult_age' => ['sometimes', 'integer', 'min:16', 'max:21'],
         ]);
 
         $before = Setting::getAllAsClinicArray();

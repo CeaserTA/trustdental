@@ -41,7 +41,6 @@ export function ProviderRulesPanel({
   const [category, setCategory] = React.useState("");
   const [serviceId, setServiceId] = React.useState("");
   const [coverage, setCoverage] = React.useState<InsurerRuleCoverage>("covered");
-  const [requiresPreauth, setRequiresPreauth] = React.useState(false);
   const [notes, setNotes] = React.useState("");
 
   const rulesQuery = useQuery({
@@ -70,7 +69,6 @@ export function ProviderRulesPanel({
         service_id: targetType === "service" ? Number(serviceId) : null,
         category: targetType === "category" ? category.trim() : null,
         coverage,
-        requires_preauth: requiresPreauth,
         notes: notes.trim() || null,
       }),
     onSuccess: () => {
@@ -80,7 +78,6 @@ export function ProviderRulesPanel({
       setCategory("");
       setServiceId("");
       setCoverage("covered");
-      setRequiresPreauth(false);
       setNotes("");
     },
     onError: (err) => {
@@ -119,7 +116,7 @@ export function ProviderRulesPanel({
         <div className="flex flex-col gap-0.5">
           <CardTitle>Service rules — {provider.name}</CardTitle>
           <p className="font-caption text-caption text-text-secondary">
-            Specific service rules take precedence over category rules. Services with no matching rule default to Covered with no pre-authorization.
+            Specific service rules take precedence over category rules. Services with no matching rule default to Covered.
           </p>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close service rules">
@@ -134,7 +131,7 @@ export function ProviderRulesPanel({
           <div className="rounded border border-border bg-surface-subtle/50 p-lg text-center">
             <p className="font-body text-body-medium text-text-primary">No custom service rules yet</p>
             <p className="mt-xs font-caption text-caption text-text-secondary">
-              By default, all services are covered with no pre-authorization required. Add a rule below to exclude a category/service or require pre-authorization.
+              By default, all services are covered. Add a rule below to exclude a category or specific service.
             </p>
           </div>
         ) : (
@@ -144,7 +141,6 @@ export function ProviderRulesPanel({
                 <tr className="border-b border-border bg-surface-subtle">
                   <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Applies to</th>
                   <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Coverage</th>
-                  <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Pre-auth</th>
                   <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Notes</th>
                   {canManage ? (
                     <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">
@@ -173,11 +169,6 @@ export function ProviderRulesPanel({
                     <td className="px-md py-sm">
                       <Badge variant={rule.coverage === "excluded" ? "overdue" : "paid"}>
                         {rule.coverage === "excluded" ? "Excluded" : "Covered"}
-                      </Badge>
-                    </td>
-                    <td className="px-md py-sm">
-                      <Badge variant={rule.requires_preauth ? "pending" : "neutral"}>
-                        {rule.requires_preauth ? "Required" : "Not required"}
                       </Badge>
                     </td>
                     <td className="px-md py-sm font-body text-body-md text-text-secondary">
@@ -284,35 +275,27 @@ export function ProviderRulesPanel({
               </FormField>
             </div>
 
-            <div className="grid grid-cols-1 gap-md sm:grid-cols-2 sm:items-end">
-              <FormField label="Notes (optional)" htmlFor="isr-notes">
-                <Input
-                  id="isr-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Submit X-ray before crown work"
-                />
-              </FormField>
-              <div className="flex flex-wrap items-center justify-between gap-md">
-                <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
-                  <input
-                    type="checkbox"
-                    checked={requiresPreauth}
-                    onChange={(e) => setRequiresPreauth(e.target.checked)}
+            <div className="flex flex-col gap-md sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <FormField label="Notes (optional)" htmlFor="isr-notes">
+                  <Input
+                    id="isr-notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="e.g. Cosmetic procedures excluded under standard plan"
                   />
-                  <span>Pre-authorization required</span>
-                </label>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={!canAdd}
-                  onClick={() => addRuleMutation.mutate()}
-                >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{addRuleMutation.isPending ? "Adding..." : "Add rule"}</span>
-                </Button>
+                </FormField>
               </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={!canAdd}
+                onClick={() => addRuleMutation.mutate()}
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>{addRuleMutation.isPending ? "Adding..." : "Add rule"}</span>
+              </Button>
             </div>
           </div>
         ) : null}

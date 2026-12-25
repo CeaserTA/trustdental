@@ -593,7 +593,6 @@ class ServiceAndInsuranceController extends Controller
             'covers_consultation' => ['boolean'],
             'default_copay_percent' => ['sometimes', 'integer', 'min:0', 'max:100'],
             'covers_medicines' => ['boolean'],
-            'requires_signed_form' => ['boolean'],
             'claim_submission_method' => ['nullable', Rule::in(InsuranceProvider::SUBMISSION_METHODS)],
             'claim_email' => ['nullable', 'email', 'max:150'],
             'portal_url' => ['nullable', 'url', 'max:255'],
@@ -623,7 +622,6 @@ class ServiceAndInsuranceController extends Controller
             'service_id' => ['nullable', 'integer', 'exists:services,id'],
             'category' => ['nullable', 'string', 'max:80'],
             'coverage' => ['sometimes', 'required', Rule::in(InsurerServiceRule::COVERAGES)],
-            'requires_preauth' => ['sometimes', 'boolean'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -646,9 +644,6 @@ class ServiceAndInsuranceController extends Controller
             'service_id' => $serviceId,
             'category' => $category,
             'coverage' => $data['coverage'] ?? ($existing?->coverage ?? InsurerServiceRule::COVERAGE_COVERED),
-            'requires_preauth' => array_key_exists('requires_preauth', $data)
-                ? (bool) $data['requires_preauth']
-                : (bool) ($existing?->requires_preauth ?? false),
             'notes' => array_key_exists('notes', $data)
                 ? (trim((string) ($data['notes'] ?? '')) ?: null)
                 : $existing?->notes,
@@ -754,7 +749,6 @@ class ServiceAndInsuranceController extends Controller
             'covers_consultation' => (bool) ($p->covers_consultation ?? true),
             'default_copay_percent' => (int) ($p->default_copay_percent ?? 0),
             'covers_medicines' => (bool) ($p->covers_medicines ?? true),
-            'requires_signed_form' => (bool) ($p->requires_signed_form ?? true),
             'claim_submission_method' => $p->claim_submission_method,
             'claim_email' => $p->claim_email,
             'portal_url' => $p->portal_url,
@@ -774,7 +768,6 @@ class ServiceAndInsuranceController extends Controller
             'service_name' => $rule->service?->name,
             'category' => $rule->category,
             'coverage' => $rule->coverage,
-            'requires_preauth' => (bool) $rule->requires_preauth,
             'notes' => $rule->notes,
         ];
     }

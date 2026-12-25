@@ -2729,8 +2729,6 @@ export const handlers = [
       default_copay_percent: Number(body.default_copay_percent ?? 0),
       covers_medicines:
         body.covers_medicines !== undefined ? Boolean(body.covers_medicines) : true,
-      requires_signed_form:
-        body.requires_signed_form !== undefined ? Boolean(body.requires_signed_form) : true,
       claim_submission_method: (body.claim_submission_method as "email" | "portal" | "hand_delivery" | "other" | null) ?? null,
       claim_email: typeof body.claim_email === "string" ? body.claim_email.trim() || null : null,
       portal_url: typeof body.portal_url === "string" ? body.portal_url.trim() || null : null,
@@ -2787,7 +2785,6 @@ export const handlers = [
       service_id?: number | null;
       category?: string | null;
       coverage?: "covered" | "excluded";
-      requires_preauth?: boolean;
       notes?: string | null;
     };
     const serviceId = body.service_id ? Number(body.service_id) : null;
@@ -2820,7 +2817,6 @@ export const handlers = [
       service_name: svc?.name ?? null,
       category,
       coverage: body.coverage ?? "covered",
-      requires_preauth: Boolean(body.requires_preauth),
       notes: body.notes?.trim() || null,
     };
     db.insurerServiceRules.push(created);
@@ -2865,7 +2861,6 @@ export const handlers = [
         service_name: svc.name,
         service_category: svc.category,
         coverage: matched ? matched.coverage : "covered",
-        requires_preauth: matched ? Boolean(matched.requires_preauth) : false,
         source,
         rule_id: matched ? matched.id : null,
         notes: matched ? matched.notes : null,
@@ -3712,6 +3707,15 @@ export const handlers = [
     if (!user) return unauthenticated();
     if (!can(user.role, "settings.manage")) return forbidden();
     const body = (await request.json()) as Partial<ReturnType<typeof loadMockDb>["settings"]>;
+    if (body.patient_adult_age !== undefined) {
+      const age = Number(body.patient_adult_age);
+      if (!Number.isInteger(age) || age < 16 || age > 21) {
+        return HttpResponse.json(
+          { message: "Patient adult age must be a whole number between 16 and 21." },
+          { status: 422 }
+        );
+      }
+    }
     const db = loadMockDb();
     db.settings = { ...db.settings, ...body };
     saveMockDb(db);

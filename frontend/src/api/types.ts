@@ -749,7 +749,6 @@ export interface InsuranceProvider {
   covers_consultation?: boolean;
   default_copay_percent?: number;
   covers_medicines?: boolean;
-  requires_signed_form?: boolean;
   claim_submission_method?: ClaimSubmissionMethod | null;
   claim_email?: string | null;
   portal_url?: string | null;
@@ -766,7 +765,6 @@ export interface InsurerServiceRule {
   service_name?: string | null;
   category: string | null;
   coverage: InsurerRuleCoverage;
-  requires_preauth: boolean;
   notes: string | null;
 }
 
@@ -776,7 +774,6 @@ export interface ResolvedServiceRule {
   service_name: string;
   service_category: string;
   coverage: InsurerRuleCoverage;
-  requires_preauth: boolean;
   source: "service" | "category" | "default";
   rule_id: number | null;
   notes: string | null;
@@ -912,6 +909,7 @@ export interface ClinicSettings {
   discount_approval_limit: number;
   invoice_due_days?: number;
   recall_months?: number;
+  patient_adult_age?: number;
   invoice_footer: string;
   allow_receptionist_override?: boolean;
   booking_past_grace_minutes?: number;

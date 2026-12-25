@@ -138,12 +138,11 @@ const ACTIVE_PROVIDER: InsuranceProvider = {
   id: 1,
   name: "UAP Old Mutual Uganda",
   contact: "+256 414 332 700",
-  notes: "Requires pre-auth for crowns",
+  notes: "Standard restorative dental cover",
   is_active: true,
   covers_consultation: true,
   default_copay_percent: 10,
   covers_medicines: true,
-  requires_signed_form: true,
   claim_submission_method: "email",
   claim_email: "claims@uap.ug",
   portal_url: "https://portal.uap.ug",
@@ -267,7 +266,6 @@ describe("Insurance Foundation UI", () => {
         service_id: null,
         category: "Prosthodontics",
         coverage: "excluded",
-        requires_preauth: true,
         notes: "No crown coverage",
       },
     });
@@ -288,11 +286,14 @@ describe("Insurance Foundation UI", () => {
     expect(
       within(dialog).getByText(/The patient pays this share; 0 means the insurer pays everything/i)
     ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Requires signed claim form/i)).not.toBeInTheDocument();
 
-    // Service rules panel empty state
+    // Service rules panel empty state and no pre-authorization UI
     await waitFor(() => {
       expect(screen.getByText(/No custom service rules yet/i)).toBeInTheDocument();
     });
+    expect(screen.queryByText(/Pre-authorization/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pre-auth/i)).not.toBeInTheDocument();
   });
 
   it("shows ineligible policy reasons + Verify now in clearance dialog and Revert clearance on waiting rows", async () => {

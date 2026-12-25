@@ -59,7 +59,6 @@ export function ProviderFormModal({
   const [claimEmail, setClaimEmail] = React.useState("");
   const [portalUrl, setPortalUrl] = React.useState("");
   const [paymentTermsDays, setPaymentTermsDays] = React.useState("");
-  const [requiresSignedForm, setRequiresSignedForm] = React.useState(true);
   const [claimNotes, setClaimNotes] = React.useState("");
 
   const [serverError, setServerError] = React.useState<string | null>(null);
@@ -83,7 +82,6 @@ export function ProviderFormModal({
           ? String(provider.payment_terms_days)
           : ""
       );
-      setRequiresSignedForm(provider.requires_signed_form ?? true);
       setClaimNotes(provider.claim_notes ?? "");
     } else {
       setName("");
@@ -97,7 +95,6 @@ export function ProviderFormModal({
       setClaimEmail("");
       setPortalUrl("");
       setPaymentTermsDays("");
-      setRequiresSignedForm(true);
       setClaimNotes("");
     }
   }, [open, provider]);
@@ -124,7 +121,6 @@ export function ProviderFormModal({
         covers_consultation: coversConsultation,
         covers_medicines: coversMedicines,
         default_copay_percent: parsedCopay,
-        requires_signed_form: requiresSignedForm,
         claim_submission_method:
           submissionMethod === "none" ? null : (submissionMethod as ClaimSubmissionMethod),
         claim_email: claimEmail.trim() || null,
@@ -209,7 +205,7 @@ export function ProviderFormModal({
                 id="ip-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Pre-auth rules or billing desk contact"
+                placeholder="Billing desk contact or general cover notes"
               />
             </FormField>
             <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
@@ -323,14 +319,6 @@ export function ProviderFormModal({
                 />
               </FormField>
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
-              <input
-                type="checkbox"
-                checked={requiresSignedForm}
-                onChange={(e) => setRequiresSignedForm(e.target.checked)}
-              />
-              <span>Requires signed claim form from patient</span>
-            </label>
             <FormField label="Claim submission notes" htmlFor="ip-claim-notes">
               <Textarea
                 id="ip-claim-notes"

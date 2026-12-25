@@ -427,6 +427,25 @@ export function SettingsPage() {
                     }
                   />
                 </FormField>
+                <FormField
+                  label="Patient adult age (years)"
+                  htmlFor="st-adult-age"
+                  hint="Age at which a patient signs their own forms (16–21, default 18). Younger patients require a guardian signature."
+                >
+                  <Input
+                    id="st-adult-age"
+                    type="number"
+                    min={16}
+                    max={21}
+                    value={draft.patient_adult_age ?? 18}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        patient_adult_age: Math.max(16, Math.min(21, Number(e.target.value) || 18)),
+                      })
+                    }
+                  />
+                </FormField>
                 <FormField label="Invoice footer text" htmlFor="st-footer" className="md:col-span-2">
                   <Textarea
                     id="st-footer"

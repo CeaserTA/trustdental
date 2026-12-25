@@ -43,6 +43,7 @@ class Setting extends Model
             'consultation_fee_amount' => $consultationService ? (int) $consultationService->default_price : 0,
             'consultation_service_name' => $consultationService?->name,
             'consultation_service_code' => $consultationService?->code,
+            'patient_adult_age' => max(16, min(21, (int) ($rows['patient_adult_age'] ?? 18))),
         ];
     }
 }

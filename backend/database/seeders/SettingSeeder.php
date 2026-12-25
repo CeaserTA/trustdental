@@ -24,6 +24,7 @@ class SettingSeeder extends Seeder
             'lunch_break_enabled' => '1',
             'lunch_break_start' => '13:00',
             'lunch_break_end' => '14:00',
+            'patient_adult_age' => '18',
         ];
 
         foreach ($defaults as $key => $value) {

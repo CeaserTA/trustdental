@@ -23,16 +23,8 @@ class InsurerServiceRule extends Model
         'service_id',
         'category',
         'coverage',
-        'requires_preauth',
         'notes',
     ];
-
-    protected function casts(): array
-    {
-        return [
-            'requires_preauth' => 'boolean',
-        ];
-    }
 
     public function provider(): BelongsTo
     {

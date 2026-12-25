@@ -23,6 +23,7 @@ use Database\Seeders\WebsiteContentSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -568,20 +569,26 @@ class InsuranceFoundationTest extends TestCase
     {
         $this->freeze('2027-02-10T10:00:00+03:00');
 
-        // Accountant can create/edit providers and rules
+        // Accountant can create/edit providers and rules (payment_terms_days may stay empty/null)
         Sanctum::actingAs($this->accountant);
         $provRes = $this->postJson('/api/v1/insurance-providers', [
             'name' => 'Sanlam Dental',
             'contact' => '+256312000777',
             'default_copay_percent' => 10,
             'covers_medicines' => false,
-            'requires_signed_form' => true,
             'claim_submission_method' => 'email',
             'claim_email' => 'claims@sanlam.ug',
             'portal_url' => 'https://portal.sanlam.ug',
-            'payment_terms_days' => 30,
+            'payment_terms_days' => null,
         ])->assertCreated();
-        $provId = $provRes->json('data.id');
+        $provData = $provRes->json('data');
+        $provId = $provData['id'];
+        $this->assertArrayNotHasKey('requires_signed_form', $provData);
+        $this->assertNull($provData['payment_terms_days']);
+
+        // Confirm amended schema dropped requires_preauth and requires_signed_form
+        $this->assertFalse(Schema::hasColumn('insurer_service_rules', 'requires_preauth'));
+        $this->assertFalse(Schema::hasColumn('insurance_providers', 'requires_signed_form'));
 
         // Validation: percent > 100, invalid email/url, payment_terms_days > 365
         $this->putJson("/api/v1/insurance-providers/{$provId}", [
@@ -601,12 +608,12 @@ class InsuranceFoundationTest extends TestCase
             'coverage' => 'excluded',
         ])->assertStatus(422);
 
-        // Category rule (Prosthodontics -> excluded, preauth false)
+        // Category rule (Prosthodontics -> excluded)
         $catRule = $this->postJson("/api/v1/insurance-providers/{$provId}/service-rules", [
             'category' => 'Prosthodontics',
             'coverage' => 'excluded',
-            'requires_preauth' => false,
         ])->assertCreated()->json('data');
+        $this->assertArrayNotHasKey('requires_preauth', $catRule);
 
         // Duplicate category rule -> 409
         $this->postJson("/api/v1/insurance-providers/{$provId}/service-rules", [
@@ -619,27 +626,28 @@ class InsuranceFoundationTest extends TestCase
         // 1. Default (Filling in Restorative has no rule)
         $defaultRes = $resolver->resolve($provId, $this->fillingService);
         $this->assertSame('covered', $defaultRes['coverage']);
-        $this->assertFalse($defaultRes['requires_preauth']);
+        $this->assertArrayNotHasKey('requires_preauth', $defaultRes);
         $this->assertSame('default', $defaultRes['source']);
 
         // 2. Category rule applies to Crown (Prosthodontics)
         $catResolved = $resolver->resolve($provId, $this->crownService);
         $this->assertSame('excluded', $catResolved['coverage']);
+        $this->assertArrayNotHasKey('requires_preauth', $catResolved);
         $this->assertSame('category', $catResolved['source']);
 
         // 3. Specific service rule overrides category rule
         $svcRule = $this->postJson("/api/v1/insurance-providers/{$provId}/service-rules", [
             'service_id' => $this->crownService->id,
             'coverage' => 'covered',
-            'requires_preauth' => true,
-            'notes' => 'Crown allowed with pre-auth',
+            'notes' => 'Crown covered under executive plan',
         ])->assertCreated()->json('data');
+        $this->assertArrayNotHasKey('requires_preauth', $svcRule);
 
         $svcResolved = $this->getJson("/api/v1/insurance-providers/{$provId}/service-rules/resolve?service_id={$this->crownService->id}")
             ->assertOk()
             ->json('data');
         $this->assertSame('covered', $svcResolved['coverage']);
-        $this->assertTrue($svcResolved['requires_preauth']);
+        $this->assertArrayNotHasKey('requires_preauth', $svcResolved);
         $this->assertSame('service', $svcResolved['source']);
 
         // Delete specific service rule -> falls back to category rule
@@ -736,5 +744,33 @@ class InsuranceFoundationTest extends TestCase
         $this->assertSame($this->uap->id, $matchedInv->fresh()->insurance_provider_id);
         $this->assertNull($unmatchedInv->fresh()->insurance_provider_id);
         $this->assertSame(1, DB::table('invoices')->whereNotNull('insurance_provider_id')->count());
+    }
+
+    public function test_patient_adult_age_setting_defaults_validation_and_role_guards(): void
+    {
+        // Default is 18
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/v1/settings')
+            ->assertOk()
+            ->assertJsonPath('data.patient_adult_age', 18);
+
+        // Boundaries 16 and 21 accepted
+        $this->putJson('/api/v1/settings', ['patient_adult_age' => 16])
+            ->assertOk()
+            ->assertJsonPath('data.patient_adult_age', 16);
+
+        $this->putJson('/api/v1/settings', ['patient_adult_age' => 21])
+            ->assertOk()
+            ->assertJsonPath('data.patient_adult_age', 21);
+
+        // Out-of-range values rejected with 422
+        $this->putJson('/api/v1/settings', ['patient_adult_age' => 15])->assertStatus(422);
+        $this->putJson('/api/v1/settings', ['patient_adult_age' => 22])->assertStatus(422);
+
+        // Non-Admin roles receive 403
+        foreach ([$this->reception, $this->accountant, $this->dentist] as $nonAdmin) {
+            Sanctum::actingAs($nonAdmin);
+            $this->putJson('/api/v1/settings', ['patient_adult_age' => 18])->assertForbidden();
+        }
     }
 }

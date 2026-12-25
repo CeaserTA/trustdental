@@ -7,12 +7,12 @@ use App\Models\InsurerServiceRule;
 use App\Models\Service;
 
 /**
- * Single source of truth for resolving an insurer's coverage and pre-authorization rule for a service.
+ * Single source of truth for resolving an insurer's coverage rule for a service.
  *
  * Precedence:
  * 1. Exact service rule (provider + service_id)
  * 2. Category rule (provider + service_id IS NULL + matching category)
- * 3. Default (covered, requires_preauth = false)
+ * 3. Default (covered)
  */
 class RuleResolver
 {
@@ -23,7 +23,6 @@ class RuleResolver
      *   service_name: string,
      *   service_category: string,
      *   coverage: string,
-     *   requires_preauth: bool,
      *   source: 'service'|'category'|'default',
      *   rule_id: ?int,
      *   notes: ?string
@@ -71,7 +70,6 @@ class RuleResolver
             'service_name' => $service->name,
             'service_category' => $service->category,
             'coverage' => $rule ? $rule->coverage : InsurerServiceRule::COVERAGE_COVERED,
-            'requires_preauth' => $rule ? (bool) $rule->requires_preauth : false,
             'source' => $source,
             'rule_id' => $rule?->id,
             'notes' => $rule?->notes,
