@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { billingApi, type InvoiceStatus, type InvoiceType, type Payment, type PaymentMethod } from "@/api";
+import { InsuranceVisitFormCard } from "@/components/billing/insurance-visit-form-card";
 import { RecordPaymentModal } from "@/components/billing/record-payment-modal";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
@@ -189,8 +190,22 @@ export function InvoiceDetailPage() {
                 ({inv.patient_number})
               </span>
               <span className="tabular-nums">Issued: {formatDate(inv.issued_at)}</span>
-              {inv.insurance_provider_name ? (
-                <span>Insurance: {inv.insurance_provider_name}</span>
+              {inv.insurance_amount > 0 ? (
+                <span className="inline-flex flex-wrap items-center gap-xs">
+                  <Badge variant="scheduled">
+                    Insurer: {inv.insurance_snapshot?.provider_name ?? inv.insurance_provider_name ?? "Insured"}
+                  </Badge>
+                  {inv.insurance_snapshot?.member_number ? (
+                    <span className="font-caption text-caption tabular-nums text-text-secondary">
+                      Member #{inv.insurance_snapshot.member_number}
+                    </span>
+                  ) : null}
+                  {inv.insurance_snapshot?.policy_number ? (
+                    <span className="font-caption text-caption tabular-nums text-text-secondary">
+                      · Policy #{inv.insurance_snapshot.policy_number}
+                    </span>
+                  ) : null}
+                </span>
               ) : null}
             </div>
             {inv.void_reason ? (
@@ -250,13 +265,26 @@ export function InvoiceDetailPage() {
                     <th className="px-lg py-md text-right font-label text-label-sm uppercase tracking-wide text-text-secondary">
                       Total (UGX)
                     </th>
+                    {inv.insurance_amount > 0 ? (
+                      <>
+                        <th className="px-lg py-md text-right font-label text-label-sm uppercase tracking-wide text-text-secondary">
+                          Insurer
+                        </th>
+                        <th className="px-lg py-md text-right font-label text-label-sm uppercase tracking-wide text-text-secondary">
+                          Patient
+                        </th>
+                      </>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {inv.items.map((item) => (
                     <tr key={item.id}>
                       <td className="px-lg py-md font-body text-body-medium text-text-primary">
-                        {item.description}
+                        <span>{item.description}</span>
+                        {inv.insurance_amount > 0 && item.coverage_status === "excluded" ? (
+                          <Badge variant="overdue" className="ml-xs">Excluded</Badge>
+                        ) : null}
                       </td>
                       <td className="px-lg py-md font-body text-body-md tabular-nums text-text-secondary">
                         {item.tooth_number || "—"}
@@ -270,6 +298,16 @@ export function InvoiceDetailPage() {
                       <td className="px-lg py-md text-right font-body text-body-medium tabular-nums text-text-primary">
                         {formatUGX(item.line_total)}
                       </td>
+                      {inv.insurance_amount > 0 ? (
+                        <>
+                          <td className="px-lg py-md text-right font-body text-body-md tabular-nums text-text-primary">
+                            {formatUGX(item.insurer_amount ?? 0)}
+                          </td>
+                          <td className="px-lg py-md text-right font-body text-body-medium tabular-nums text-text-primary">
+                            {formatUGX(item.patient_amount ?? item.line_total)}
+                          </td>
+                        </>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -287,21 +325,21 @@ export function InvoiceDetailPage() {
                 </span>
               </div>
               <div className="flex items-center justify-between">
+                <span className="font-body text-body-md text-text-secondary">
+                  Insurer share
+                </span>
+                <span className="font-body text-body-medium tabular-nums text-primary">
+                  - {formatUGX(inv.insurance_amount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
                 <span className="font-body text-body-md text-text-secondary">Discount</span>
                 <span className="font-body text-body-medium tabular-nums text-text-primary">
                   - {formatUGX(inv.discount_amount)}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="font-body text-body-md text-text-secondary">
-                  Insurance portion
-                </span>
-                <span className="font-body text-body-medium tabular-nums text-text-primary">
-                  - {formatUGX(inv.insurance_amount)}
-                </span>
-              </div>
               <div className="flex items-center justify-between border-t border-border pt-md">
-                <span className="font-body text-body-semibold text-text-primary">Patient total</span>
+                <span className="font-body text-body-semibold text-text-primary">Patient pays</span>
                 <span className="font-body text-body-semibold tabular-nums text-text-primary">
                   {formatUGX(inv.total)}
                 </span>
@@ -327,6 +365,13 @@ export function InvoiceDetailPage() {
             </article>
           </div>
         </section>
+
+        {/* Insurance Visit Form Section (for insured visits) */}
+        {inv.visit_id && inv.insurance_amount > 0 ? (
+          <div className="print:hidden">
+            <InsuranceVisitFormCard visitId={inv.visit_id} patientName={inv.patient_name} />
+          </div>
+        ) : null}
 
         {/* Payment history table */}
         <section className="flex flex-col gap-md">
@@ -434,6 +479,14 @@ export function InvoiceDetailPage() {
               <span>Patient:</span>
               <span>{inv.patient_name}</span>
             </div>
+            {inv.insurance_amount > 0 ? (
+              <div className="flex justify-between">
+                <span>
+                  Insurer ({inv.insurance_snapshot?.provider_name ?? inv.insurance_provider_name ?? "Covered"}):
+                </span>
+                <span className="tabular-nums">{formatUGX(inv.insurance_amount)}</span>
+              </div>
+            ) : null}
             <div className="flex justify-between">
               <span>Patient total:</span>
               <span className="tabular-nums">{formatUGX(inv.total)}</span>

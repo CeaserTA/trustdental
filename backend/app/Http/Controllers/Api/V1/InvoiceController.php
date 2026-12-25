@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\InvoiceResource;
 use App\Http\Resources\PaymentResource;
 use App\Models\Invoice;
+use App\Models\PatientInsurance;
 use App\Models\Payment;
 use App\Models\Setting;
+use App\Services\CoverageCalculator;
 use App\Services\InvoiceService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -18,13 +20,21 @@ use Illuminate\Validation\Rule;
 
 class InvoiceController extends Controller
 {
-    public function __construct(private readonly InvoiceService $invoices) {}
+    public function __construct(
+        private readonly InvoiceService $invoices,
+        private readonly ?CoverageCalculator $coverageCalculator = null,
+    ) {}
+
+    private function coverage(): CoverageCalculator
+    {
+        return $this->coverageCalculator ?? app(CoverageCalculator::class);
+    }
 
     public function index(Request $request): JsonResponse
     {
         abort_unless($request->user()->role->canViewBilling(), 403);
 
-        $query = Invoice::query()->with(['patient', 'items', 'payments.receivedBy']);
+        $query = Invoice::query()->with(['patient', 'items', 'payments.receivedBy', 'insuranceSnapshot']);
 
         if ($search = trim((string) $request->query('search', ''))) {
             $query->where(function ($q) use ($search) {
@@ -49,6 +59,9 @@ class InvoiceController extends Controller
             $query->whereNotIn('status', [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED])
                 ->where('balance', '>', 0);
         }
+        if (filter_var($request->query('insured_only'), FILTER_VALIDATE_BOOLEAN)) {
+            $query->where('insurance_amount', '>', 0);
+        }
 
         $query->orderByDesc('issued_at');
 
@@ -66,6 +79,47 @@ class InvoiceController extends Controller
         ]);
     }
 
+    public function previewCoverage(Request $request): JsonResponse
+    {
+        abort_unless(
+            in_array($request->user()->role, [Role::Admin, Role::Receptionist, Role::Accountant], true),
+            403
+        );
+
+        $data = $request->validate([
+            'patient_id' => ['required', 'integer', 'exists:patients,id'],
+            'patient_insurance_id' => ['nullable', 'integer', 'exists:patient_insurances,id'],
+            'discount_amount' => ['nullable', 'integer', 'min:0'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.service_id' => ['nullable', 'integer', 'exists:services,id'],
+            'items.*.description' => ['required', 'string', 'max:255'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.unit_price' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $discount = (int) ($data['discount_amount'] ?? 0);
+        if (empty($data['patient_insurance_id'])) {
+            return response()->json([
+                'data' => $this->coverage()->calculateSelfPay($data['items'], $discount),
+            ]);
+        }
+
+        $policy = PatientInsurance::with('provider')
+            ->where('id', (int) $data['patient_insurance_id'])
+            ->where('patient_id', (int) $data['patient_id'])
+            ->first();
+
+        if (! $policy) {
+            return response()->json([
+                'message' => 'The selected patient insurance policy does not belong to this patient.',
+            ], 422);
+        }
+
+        return response()->json([
+            'data' => $this->coverage()->calculate($policy, $data['items'], $discount),
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         abort_unless(
@@ -80,6 +134,9 @@ class InvoiceController extends Controller
             'due_date' => ['nullable', 'date'],
             'discount_amount' => ['nullable', 'integer', 'min:0'],
             'discount_reason' => ['nullable', 'string', 'max:255'],
+            'apply_insurance' => ['sometimes', 'boolean'],
+            'insurance_mode' => ['nullable', 'string', 'in:computed,manual'],
+            'manual_reason' => ['nullable', 'string', 'max:500'],
             'insurance_amount' => ['nullable', 'integer', 'min:0'],
             'insurance_provider_name' => ['nullable', 'string', 'max:150'],
             'insurance_provider_id' => ['nullable', 'integer', 'exists:insurance_providers,id'],
@@ -103,7 +160,7 @@ class InvoiceController extends Controller
         abort_unless($request->user()->role->canViewBilling(), 403);
 
         return response()->json([
-            'data' => new InvoiceResource($invoice->load(['patient', 'items', 'payments.receivedBy'])),
+            'data' => new InvoiceResource($invoice->load(['patient', 'items', 'payments.receivedBy', 'insuranceSnapshot'])),
         ]);
     }
 
@@ -124,7 +181,7 @@ class InvoiceController extends Controller
     {
         abort_unless($request->user()->role->canViewBilling(), 403);
 
-        $invoice->load(['patient', 'items', 'payments.receivedBy']);
+        $invoice->load(['patient', 'items', 'payments.receivedBy', 'insuranceSnapshot']);
         $clinic = Setting::pluck('value', 'key')->all();
 
         $pdf = Pdf::loadView('pdf.invoice', [
@@ -141,6 +198,15 @@ class InvoiceController extends Controller
             in_array($request->user()->role, [Role::Admin, Role::Receptionist, Role::Accountant], true),
             403
         );
+
+        if ($request->input('method') === 'insurance') {
+            return response()->json([
+                'message' => 'Insurer payments are recorded as insurer remittances.',
+                'errors' => [
+                    'method' => ['Insurer payments are recorded as insurer remittances.'],
+                ],
+            ], 422);
+        }
 
         $data = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],

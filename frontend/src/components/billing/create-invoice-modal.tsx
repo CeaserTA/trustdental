@@ -70,10 +70,16 @@ export function CreateInvoiceModal({
   const [lines, setLines] = React.useState<DraftLine[]>([]);
   const [discountAmount, setDiscountAmount] = React.useState(0);
   const [discountReason, setDiscountReason] = React.useState("");
+  const [applyInsurance, setApplyInsurance] = React.useState(false);
+  const [selectedPolicyId, setSelectedPolicyId] = React.useState<string>("");
+  const [manualMode, setManualMode] = React.useState(false);
   const [insuranceAmount, setInsuranceAmount] = React.useState(0);
   const [insuranceProviderName, setInsuranceProviderName] = React.useState("");
+  const [manualReason, setManualReason] = React.useState("");
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+
+  const canManualOverride = user?.role === "admin" || user?.role === "accountant";
 
   React.useEffect(() => {
     if (open) {
@@ -83,8 +89,12 @@ export function CreateInvoiceModal({
       setLines([]);
       setDiscountAmount(0);
       setDiscountReason("");
+      setApplyInsurance(false);
+      setSelectedPolicyId("");
+      setManualMode(false);
       setInsuranceAmount(0);
       setInsuranceProviderName("");
+      setManualReason("");
       setServerError(null);
     }
   }, [open, lockedPatient]);
@@ -119,30 +129,43 @@ export function CreateInvoiceModal({
     enabled: open && patientId > 0,
   });
 
-  const activePatientInsurances = React.useMemo(() => {
-    const seen = new Set<string>();
-    return (patientInsurancesQuery.data?.data ?? []).filter((ins) => {
-      if (!ins.is_active || ins.provider_is_active === false || !ins.provider_name) return false;
-      if (seen.has(ins.provider_name)) return false;
-      seen.add(ins.provider_name);
-      return true;
-    });
-  }, [patientInsurancesQuery.data]);
+  const eligiblePatientInsurances = React.useMemo(
+    () => (patientInsurancesQuery.data?.data ?? []).filter((ins) => ins.eligibility?.eligible),
+    [patientInsurancesQuery.data]
+  );
 
   React.useEffect(() => {
-    if (insuranceAmount <= 0) {
-      setInsuranceProviderName("");
-      return;
+    if (!applyInsurance) return;
+    if (eligiblePatientInsurances.length === 1 && !selectedPolicyId) {
+      setSelectedPolicyId(String(eligiblePatientInsurances[0].id));
     }
-    if (activePatientInsurances.length === 1) {
-      setInsuranceProviderName(activePatientInsurances[0].provider_name);
-    } else if (
-      activePatientInsurances.length > 1 &&
-      !activePatientInsurances.some((i) => i.provider_name === insuranceProviderName)
-    ) {
-      setInsuranceProviderName("");
-    }
-  }, [insuranceAmount, activePatientInsurances, insuranceProviderName]);
+  }, [applyInsurance, eligiblePatientInsurances, selectedPolicyId]);
+
+  const coveragePreviewQuery = useQuery({
+    queryKey: [
+      "invoices",
+      "preview-coverage",
+      patientId,
+      applyInsurance && !manualMode ? selectedPolicyId : null,
+      discountAmount,
+      lines.map((l) => `${l.service_id ?? "x"}-${l.quantity}-${l.unit_price}`).join("|"),
+    ],
+    queryFn: () =>
+      billingApi.previewInvoiceCoverage({
+        patient_id: patientId,
+        patient_insurance_id:
+          applyInsurance && !manualMode && selectedPolicyId ? Number(selectedPolicyId) : null,
+        discount_amount: discountAmount,
+        items: lines.map((l) => ({
+          service_id: l.service_id,
+          description: l.description || "Service",
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+        })),
+      }),
+    enabled: open && patientId > 0 && lines.length > 0 && applyInsurance && !manualMode && Boolean(selectedPolicyId),
+    retry: false,
+  });
 
   const unbilledPlanItems = React.useMemo(() => {
     const plans = plansQuery.data?.data ?? [];
@@ -188,12 +211,22 @@ export function CreateInvoiceModal({
     ]);
   };
 
-  const totals = calculateInvoiceTotals({
+  const previewData = coveragePreviewQuery.data?.data ?? null;
+  const fallbackTotals = calculateInvoiceTotals({
     items: lines,
     discountAmount,
-    insuranceAmount,
+    insuranceAmount: manualMode ? insuranceAmount : 0,
     amountPaid: 0,
   });
+  const totals =
+    applyInsurance && !manualMode && previewData
+      ? {
+          subtotal: previewData.subtotal,
+          discount_amount: previewData.discount_amount,
+          insurance_amount: previewData.insurer_total,
+          total: previewData.patient_total,
+        }
+      : fallbackTotals;
 
   const needsApproval = requiresDiscountApproval(discountAmount, discountApprovalLimit, user?.role);
 
@@ -208,15 +241,23 @@ export function CreateInvoiceModal({
       setServerError("Add at least one billable line item.");
       return;
     }
-    if (insuranceAmount > 0 && !insuranceProviderName.trim()) {
-      setServerError("Select an insurance provider or enter an insurer name when applying an insurance portion.");
+    if (manualMode && canManualOverride) {
+      if (insuranceAmount > 0 && !insuranceProviderName.trim()) {
+        setServerError("Enter an insurance provider name for the manual insurer share.");
+        return;
+      }
+      if (insuranceAmount > 0 && manualReason.trim().length < 3) {
+        setServerError("Enter a reason (at least 3 characters) for the manual insurer share.");
+        return;
+      }
+    } else if (applyInsurance && !selectedPolicyId) {
+      setServerError("Select an eligible insurance policy.");
       return;
     }
 
-    const matchedPolicy =
-      insuranceAmount > 0
-        ? activePatientInsurances.find((i) => i.provider_name === insuranceProviderName.trim())
-        : undefined;
+    const matchedManualPolicy = manualMode
+      ? eligiblePatientInsurances.find((i) => i.provider_name === insuranceProviderName.trim())
+      : undefined;
 
     setSubmitting(true);
     try {
@@ -227,11 +268,21 @@ export function CreateInvoiceModal({
         due_date: dueDate,
         discount_amount: discountAmount,
         discount_reason: discountReason || null,
-        insurance_amount: insuranceAmount,
+        apply_insurance: !manualMode && applyInsurance,
+        insurance_mode: manualMode && canManualOverride ? "manual" : undefined,
+        manual_reason: manualMode && canManualOverride ? manualReason.trim() || null : null,
+        insurance_amount: manualMode && canManualOverride ? insuranceAmount : undefined,
         insurance_provider_name:
-          insuranceAmount > 0 ? insuranceProviderName.trim() || null : null,
-        insurance_provider_id: matchedPolicy ? matchedPolicy.insurance_provider_id : null,
-        patient_insurance_id: matchedPolicy ? matchedPolicy.id : null,
+          manualMode && canManualOverride && insuranceAmount > 0
+            ? insuranceProviderName.trim() || null
+            : null,
+        insurance_provider_id: matchedManualPolicy ? matchedManualPolicy.insurance_provider_id : null,
+        patient_insurance_id:
+          !manualMode && applyInsurance && selectedPolicyId
+            ? Number(selectedPolicyId)
+            : matchedManualPolicy
+              ? matchedManualPolicy.id
+              : null,
         items: lines.map((l) => ({
           service_id: l.service_id,
           treatment_plan_item_id: l.treatment_plan_item_id,
@@ -429,55 +480,111 @@ export function CreateInvoiceModal({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
-            <FormField label="Discount (UGX)" htmlFor="ci-disc">
-              <MoneyInput id="ci-disc" value={discountAmount} onChange={setDiscountAmount} />
-            </FormField>
+          {/* Insurance section (CoverageCalculator policy select + Apply switch; Admin/Accountant manual override) */}
+          <div className="flex flex-col gap-sm rounded border border-border bg-surface-subtle/40 p-md">
+            <div className="flex flex-wrap items-center justify-between gap-sm">
+              <label className="inline-flex cursor-pointer items-center gap-xs font-body text-body-medium text-text-primary">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={applyInsurance && !manualMode}
+                  disabled={manualMode || eligiblePatientInsurances.length === 0}
+                  onChange={(e) => {
+                    setApplyInsurance(e.target.checked);
+                    if (e.target.checked && eligiblePatientInsurances.length === 1) {
+                      setSelectedPolicyId(String(eligiblePatientInsurances[0].id));
+                    }
+                  }}
+                />
+                <span>Apply insurance</span>
+              </label>
 
-            <FormField label="Insurance portion (UGX)" htmlFor="ci-ins">
-              <MoneyInput id="ci-ins" value={insuranceAmount} onChange={setInsuranceAmount} />
-            </FormField>
+              {canManualOverride ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const next = !manualMode;
+                    setManualMode(next);
+                    if (next) {
+                      setApplyInsurance(false);
+                    } else {
+                      setInsuranceAmount(0);
+                      setManualReason("");
+                    }
+                  }}
+                >
+                  <span>{manualMode ? "Use policy rules" : "Adjust insurer share manually"}</span>
+                </Button>
+              ) : null}
+            </div>
+
+            {!manualMode ? (
+              eligiblePatientInsurances.length > 0 ? (
+                applyInsurance ? (
+                  <FormField label="Eligible policy" htmlFor="ci-policy" required>
+                    <Select value={selectedPolicyId} onValueChange={setSelectedPolicyId}>
+                      <SelectTrigger id="ci-policy">
+                        <SelectValue placeholder="Choose verified policy" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {eligiblePatientInsurances.map((ins) => (
+                          <SelectItem key={ins.id} value={String(ins.id)}>
+                            {ins.provider_name} · #{ins.member_number}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                ) : null
+              ) : patientId > 0 ? (
+                <p className="font-caption text-caption text-text-secondary">
+                  No verified, eligible insurance policy on file for this patient.
+                </p>
+              ) : null
+            ) : (
+              <div className="flex flex-col gap-sm">
+                <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
+                  <FormField label="Manual insurer share (UGX)" htmlFor="ci-ins">
+                    <MoneyInput id="ci-ins" value={insuranceAmount} onChange={setInsuranceAmount} />
+                  </FormField>
+                  <FormField label="Insurance provider" htmlFor="ci-ins-provider" required={insuranceAmount > 0}>
+                    <Input
+                      id="ci-ins-provider"
+                      value={insuranceProviderName}
+                      onChange={(e) => setInsuranceProviderName(e.target.value)}
+                      placeholder="Enter insurance provider name"
+                    />
+                  </FormField>
+                </div>
+                <FormField label="Reason for manual adjustment" htmlFor="ci-manual-reason" required={insuranceAmount > 0}>
+                  <Input
+                    id="ci-manual-reason"
+                    value={manualReason}
+                    onChange={(e) => setManualReason(e.target.value)}
+                    placeholder="Required for audit log"
+                  />
+                </FormField>
+              </div>
+            )}
           </div>
 
-          {discountAmount > 0 ? (
-            <FormField label="Discount reason" htmlFor="ci-disc-reason" required>
-              <Input
-                id="ci-disc-reason"
-                value={discountReason}
-                onChange={(e) => setDiscountReason(e.target.value)}
-                placeholder="e.g. Returning family discount"
-              />
+          <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
+            <FormField label="Discount on patient share (UGX)" htmlFor="ci-disc">
+              <MoneyInput id="ci-disc" value={discountAmount} onChange={setDiscountAmount} />
             </FormField>
-          ) : null}
-
-          {insuranceAmount > 0 ? (
-            <FormField label="Insurance provider" htmlFor="ci-ins-provider" required>
-              {activePatientInsurances.length > 0 ? (
-                <Select
-                  value={insuranceProviderName}
-                  onValueChange={setInsuranceProviderName}
-                >
-                  <SelectTrigger id="ci-ins-provider">
-                    <SelectValue placeholder="Select active insurance provider" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {activePatientInsurances.map((ins) => (
-                      <SelectItem key={ins.id} value={ins.provider_name}>
-                        {ins.provider_name} ({ins.member_number})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
+            {discountAmount > 0 ? (
+              <FormField label="Discount reason" htmlFor="ci-disc-reason" required>
                 <Input
-                  id="ci-ins-provider"
-                  value={insuranceProviderName}
-                  onChange={(e) => setInsuranceProviderName(e.target.value)}
-                  placeholder="Enter insurance provider name"
+                  id="ci-disc-reason"
+                  value={discountReason}
+                  onChange={(e) => setDiscountReason(e.target.value)}
+                  placeholder="e.g. Returning family discount"
                 />
-              )}
-            </FormField>
-          ) : null}
+              </FormField>
+            ) : null}
+          </div>
 
           {needsApproval ? (
             <div className="flex items-center gap-sm rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-caption text-caption text-status-pending-text">

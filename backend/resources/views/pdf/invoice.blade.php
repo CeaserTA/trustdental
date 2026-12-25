@@ -25,6 +25,8 @@
         <div>{{ $clinic['address'] ?? 'Mbarara, Uganda' }} &bull; {{ $clinic['phone'] ?? '' }}</div>
     </div>
 
+    @php $snap = $invoice->insuranceSnapshot; @endphp
+
     <table class="meta">
         <tr>
             <td>
@@ -32,6 +34,15 @@
                 {{ $invoice->patient->full_name }}<br>
                 Patient #: {{ $invoice->patient->patient_number }}<br>
                 Phone: {{ $invoice->patient->phone }}
+                @if($invoice->insurance_amount > 0)
+                    <br><strong>Insurer:</strong> {{ $snap?->provider_name ?? $invoice->insurance_provider_name ?? 'Insured' }}
+                    @if($snap?->member_number)
+                        <br>Member #: {{ $snap->member_number }}
+                    @endif
+                    @if($snap?->policy_number)
+                        &bull; Policy #: {{ $snap->policy_number }}
+                    @endif
+                @endif
             </td>
             <td class="num">
                 <strong>INVOICE {{ $invoice->invoice_number }}</strong><br>
@@ -50,16 +61,29 @@
                 <th class="num">Qty</th>
                 <th class="num">Unit (UGX)</th>
                 <th class="num">Total (UGX)</th>
+                @if($invoice->insurance_amount > 0)
+                    <th class="num">Insurer (UGX)</th>
+                    <th class="num">Patient (UGX)</th>
+                @endif
             </tr>
         </thead>
         <tbody>
             @foreach($invoice->items as $item)
             <tr>
-                <td>{{ $item->description }}</td>
+                <td>
+                    {{ $item->description }}
+                    @if($invoice->insurance_amount > 0 && ($item->coverage_status ?? '') === 'excluded')
+                        <span style="font-size: 9px; color: #b42329;"> (Not covered)</span>
+                    @endif
+                </td>
                 <td>{{ $item->tooth_number ?? '—' }}</td>
                 <td class="num">{{ $item->quantity }}</td>
                 <td class="num">{{ number_format($item->unit_price) }}</td>
                 <td class="num">{{ number_format($item->line_total) }}</td>
+                @if($invoice->insurance_amount > 0)
+                    <td class="num">{{ number_format($item->insurer_amount ?? 0) }}</td>
+                    <td class="num">{{ number_format($item->patient_amount ?? $item->line_total) }}</td>
+                @endif
             </tr>
             @endforeach
         </tbody>
@@ -67,15 +91,15 @@
 
     <table class="totals">
         <tr><td>Subtotal</td><td class="num">UGX {{ number_format($invoice->subtotal) }}</td></tr>
-        @if($invoice->discount_amount > 0)
-        <tr><td>Discount</td><td class="num">- UGX {{ number_format($invoice->discount_amount) }}</td></tr>
-        @endif
         @if($invoice->insurance_amount > 0)
-        <tr><td>Insurance ({{ $invoice->insurance_provider_name ?? 'Covered' }})</td><td class="num">- UGX {{ number_format($invoice->insurance_amount) }}</td></tr>
+        <tr><td>Insurer Share ({{ $snap?->provider_name ?? $invoice->insurance_provider_name ?? 'Covered' }})</td><td class="num">- UGX {{ number_format($invoice->insurance_amount) }}</td></tr>
         @endif
-        <tr class="grand"><td>Patient Total</td><td class="num">UGX {{ number_format($invoice->total) }}</td></tr>
+        @if($invoice->discount_amount > 0)
+        <tr><td>Discount (Patient share)</td><td class="num">- UGX {{ number_format($invoice->discount_amount) }}</td></tr>
+        @endif
+        <tr class="grand"><td>Patient Share / Total</td><td class="num">UGX {{ number_format($invoice->total) }}</td></tr>
         <tr><td>Amount Paid</td><td class="num">UGX {{ number_format($invoice->amount_paid) }}</td></tr>
-        <tr class="grand"><td>Balance Due</td><td class="num">UGX {{ number_format($invoice->balance) }}</td></tr>
+        <tr class="grand"><td>Patient Balance Due</td><td class="num">UGX {{ number_format($invoice->balance) }}</td></tr>
     </table>
 
     <div class="footer">

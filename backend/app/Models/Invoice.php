@@ -6,6 +6,7 @@ use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Invoice extends Model
@@ -109,5 +110,10 @@ class Invoice extends Model
     public function patientInsurance(): BelongsTo
     {
         return $this->belongsTo(PatientInsurance::class, 'patient_insurance_id');
+    }
+
+    public function insuranceSnapshot(): HasOne
+    {
+        return $this->hasOne(InvoiceInsurance::class, 'invoice_id');
     }
 }

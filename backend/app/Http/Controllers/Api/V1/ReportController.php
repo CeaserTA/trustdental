@@ -257,6 +257,21 @@ class ReportController extends Controller
             ];
         }
 
+        // Also count visits where consultation had an insurance split (co-pay > 0) cleared via patient payment
+        $copayVisits = Visit::query()
+            ->with('consultationInvoice')
+            ->where('consultation_cleared_via', Visit::CLEARED_PAYMENT)
+            ->whereNotNull('consultation_cleared_at')
+            ->whereNotIn('status', [Visit::STATUS_CANCELLED, Visit::STATUS_LEFT_WITHOUT_BEING_SEEN])
+            ->whereBetween('consultation_cleared_at', [$fromUtc->toDateTimeString(), $toUtc->toDateTimeString()])
+            ->whereHas('consultationInvoice', fn ($inv) => $inv
+                ->whereNotIn('status', [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED])
+                ->where('insurance_amount', '>', 0))
+            ->get();
+
+        $copayCount = $copayVisits->count();
+        $copayTotal = (int) $copayVisits->sum(fn (Visit $v) => (int) ($v->consultationInvoice?->insurance_amount ?? 0));
+
         return response()->json([
             'data' => [
                 'from' => $from,
@@ -265,6 +280,8 @@ class ReportController extends Controller
                 'totals' => [
                     'insurance_count' => $insuranceCount,
                     'insurance_total' => $insuranceTotal,
+                    'insurance_copay_count' => $copayCount,
+                    'insurance_copay_total' => $copayTotal,
                     'waiver_count' => $waiverCount,
                     'waiver_total' => $waiverTotal,
                     'total_count' => $insuranceCount + $waiverCount,

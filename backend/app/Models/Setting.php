@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Setting extends Model
 {
+    public const DEFAULT_INSURANCE_DECLARATION_TEXT = 'I confirm that the personal and insurance details on this form are correct and that I received the services and medicines listed. I authorise Trust Dental to share this form and the treatment and billing information needed to process my claim with my insurer. I understand that I am responsible for any co-payment and for services or medicines my insurance does not cover.';
+
     protected $fillable = ['key', 'value'];
 
     public static function getAllAsClinicArray(): array
@@ -44,6 +46,10 @@ class Setting extends Model
             'consultation_service_name' => $consultationService?->name,
             'consultation_service_code' => $consultationService?->code,
             'patient_adult_age' => max(16, min(21, (int) ($rows['patient_adult_age'] ?? 18))),
+            'insurance_declaration_text' => (isset($rows['insurance_declaration_text']) && trim((string) $rows['insurance_declaration_text']) !== '')
+                ? (string) $rows['insurance_declaration_text']
+                : self::DEFAULT_INSURANCE_DECLARATION_TEXT,
+            'insurance_declaration_version' => max(1, (int) ($rows['insurance_declaration_version'] ?? 1)),
         ];
     }
 }

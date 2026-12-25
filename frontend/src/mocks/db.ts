@@ -1381,6 +1381,9 @@ export function createInitialSeed(): MockDatabase {
     discount_approval_limit: 50000,
     walk_in_cutoff_minutes: 0,
     patient_adult_age: 18,
+    insurance_declaration_text:
+      "I confirm that the personal and insurance details on this form are correct and that I received the services and medicines listed. I authorise Trust Dental to share this form and the treatment and billing information needed to process my claim with my insurer. I understand that I am responsible for any co-payment and for services or medicines my insurance does not cover.",
+    insurance_declaration_version: 1,
     consultation_fee_required: true,
     consultation_service_id: 1,
     consultation_fee_amount: 50000,

@@ -75,6 +75,10 @@ class Visit extends Model
         'consultation_cleared_via',
         'consultation_cleared_at',
         'consultation_cleared_by',
+        'consultation_cleared_note',
+        'patient_insurance_id',
+        'insurance_card_seen_by',
+        'insurance_card_seen_at',
         'needs_admin_review',
         'review_note',
         'review_resolved_at',
@@ -110,6 +114,7 @@ class Visit extends Model
             'consultation_required' => 'boolean',
             'needs_admin_review' => 'boolean',
             'consultation_cleared_at' => 'datetime',
+            'insurance_card_seen_at' => 'datetime',
             'review_resolved_at' => 'datetime',
             'visited_at' => 'datetime',
             'checked_in_at' => 'datetime',
@@ -207,5 +212,27 @@ class Visit extends Model
     public function prescription(): HasOne
     {
         return $this->hasOne(Prescription::class);
+    }
+
+    public function patientInsurance(): BelongsTo
+    {
+        return $this->belongsTo(PatientInsurance::class, 'patient_insurance_id');
+    }
+
+    public function insuranceCardSeenBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'insurance_card_seen_by');
+    }
+
+    public function insuranceVisitForms(): HasMany
+    {
+        return $this->hasMany(InsuranceVisitForm::class)->orderByDesc('id');
+    }
+
+    public function activeInsuranceVisitForm(): HasOne
+    {
+        return $this->hasOne(InsuranceVisitForm::class)
+            ->where('status', '!=', InsuranceVisitForm::STATUS_VOID)
+            ->latestOfMany();
     }
 }

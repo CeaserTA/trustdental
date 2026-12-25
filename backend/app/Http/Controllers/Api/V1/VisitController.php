@@ -45,6 +45,7 @@ class VisitController extends Controller
                 'appointment',
                 'consultationInvoice',
                 'consultationClearedBy',
+                'activeInsuranceVisitForm',
                 'pendingWaiverRequest.requestedBy',
                 'visitServices.treatmentPlanItem',
                 'prescription.items',
@@ -140,6 +141,7 @@ class VisitController extends Controller
                 'appointment',
                 'consultationInvoice',
                 'consultationClearedBy',
+                'activeInsuranceVisitForm',
                 'pendingWaiverRequest.requestedBy',
                 'visitServices.treatmentPlanItem',
                 'prescription.items',
@@ -212,6 +214,7 @@ class VisitController extends Controller
                 'appointment',
                 'consultationInvoice',
                 'consultationClearedBy',
+                'activeInsuranceVisitForm',
                 'pendingWaiverRequest.requestedBy',
                 'visitServices.treatmentPlanItem',
                 'prescription.items',
@@ -363,6 +366,7 @@ class VisitController extends Controller
                 'appointment',
                 'consultationInvoice',
                 'consultationClearedBy',
+                'activeInsuranceVisitForm',
                 'pendingWaiverRequest.requestedBy',
             ]);
         });
@@ -401,6 +405,7 @@ class VisitController extends Controller
                 'appointment',
                 'consultationInvoice.payments',
                 'treatmentInvoice.payments',
+                'activeInsuranceVisitForm',
                 'consultationClearedBy',
                 'pendingWaiverRequest.requestedBy',
                 'prescription.items',
@@ -700,6 +705,7 @@ class VisitController extends Controller
                 'appointment',
                 'consultationInvoice',
                 'consultationClearedBy',
+                'activeInsuranceVisitForm',
                 'pendingWaiverRequest.requestedBy',
             ]);
         });
@@ -708,17 +714,59 @@ class VisitController extends Controller
     }
 
     /**
-     * Clear consultation fee via an active patient insurance policy (Receptionist, Admin).
+     * Preview consultation coverage split for a policy without saving anything (Receptionist, Admin).
      */
-    public function insuranceClear(Request $request, Visit $visit): JsonResponse
+    public function previewConsultationCoverage(Request $request, Visit $visit): JsonResponse
     {
         $data = $request->validate([
             'patient_insurance_id' => ['required', 'integer', 'exists:patient_insurances,id'],
         ]);
 
+        $preview = $this->consultationGate->previewConsultationCoverage(
+            $visit,
+            (int) $data['patient_insurance_id'],
+            $request->user()
+        );
+
+        return response()->json(['data' => $preview]);
+    }
+
+    /**
+     * Apply an eligible patient insurance policy to the consultation invoice (Receptionist, Admin).
+     * Requires card_seen: true. Clears immediately if co-pay is 0; otherwise leaves awaiting_consultation_fee for co-pay payment.
+     */
+    public function insuranceClear(Request $request, Visit $visit): JsonResponse
+    {
+        $data = $request->validate([
+            'patient_insurance_id' => ['required', 'integer', 'exists:patient_insurances,id'],
+            'card_seen' => ['required', 'accepted'],
+        ], [
+            'card_seen.required' => 'Please confirm that you have seen the patient\'s insurance card.',
+            'card_seen.accepted' => 'Please confirm that you have seen the patient\'s insurance card.',
+        ]);
+
         $updated = $this->consultationGate->clearByInsurance(
             $visit,
             (int) $data['patient_insurance_id'],
+            $request->user(),
+            (bool) $data['card_seen']
+        );
+
+        return response()->json(['data' => new VisitResource($updated)]);
+    }
+
+    /**
+     * Remove consultation insurance while visit is still awaiting_consultation_fee and unpaid.
+     */
+    public function removeConsultationInsurance(Request $request, Visit $visit): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $updated = $this->consultationGate->removeConsultationInsurance(
+            $visit,
+            $data['reason'],
             $request->user()
         );
 

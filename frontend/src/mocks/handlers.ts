@@ -1916,11 +1916,66 @@ export const handlers = [
     return HttpResponse.json({ data: visit });
   }),
 
-  http.post("/api/v1/visits/:id/consultation/insurance-clear", async ({ params, request }) => {
+  http.post("/api/v1/visits/:id/consultation/preview-coverage", async ({ params, request }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
     const body = (await request.json()) as { patient_insurance_id?: number };
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    const pi = (db.patientInsurances ?? []).find((i) => i.id === Number(body.patient_insurance_id));
+    const provider = pi ? (db.insuranceProviders ?? []).find((p) => p.id === pi.insurance_provider_id) : null;
+    const fee = visit.consultation_fee_amount ?? 50000;
+    const covered = provider ? provider.covers_consultation !== false : false;
+    const copay = pi?.copay_percent_override ?? provider?.default_copay_percent ?? 0;
+    const insurerTotal = covered ? Math.floor((fee * (100 - copay)) / 100) : 0;
+    const patientTotal = fee - insurerTotal;
+    return HttpResponse.json({
+      data: {
+        mode: "computed",
+        applied: true,
+        patient_insurance_id: pi?.id ?? null,
+        insurance_provider_id: provider?.id ?? null,
+        provider_name: provider?.name ?? null,
+        member_number: pi?.member_number ?? null,
+        copay_percent: copay,
+        subtotal: fee,
+        insurer_total: insurerTotal,
+        patient_share_before_discount: patientTotal,
+        discount_amount: 0,
+        patient_total: patientTotal,
+        consultation_covered: covered,
+        not_covered_message: covered
+          ? null
+          : "Consultation is not covered by this insurer; the patient pays the full fee.",
+        lines: [
+          {
+            kind: "consultation",
+            description: "General Dental Consultation",
+            quantity: 1,
+            unit_price: fee,
+            line_total: fee,
+            coverage_status: covered ? "covered" : "excluded",
+            insurer_amount: insurerTotal,
+            patient_amount: patientTotal,
+          },
+        ],
+      },
+    });
+  }),
+
+  http.post("/api/v1/visits/:id/consultation/insurance-clear", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { patient_insurance_id?: number; card_seen?: boolean };
+    if (!body.card_seen) {
+      return HttpResponse.json(
+        { message: "Please confirm that you have seen the patient's insurance card." },
+        { status: 422 }
+      );
+    }
     const db = loadMockDb();
     const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
     if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
@@ -1950,13 +2005,46 @@ export const handlers = [
       return HttpResponse.json({ message: `Policy expired on ${pi.valid_to}.` }, { status: 422 });
     }
     if (provider.covers_consultation === false) {
-      return HttpResponse.json({ message: `${provider.name} does not cover consultation fees.` }, { status: 422 });
+      return HttpResponse.json(
+        { message: "Consultation is not covered by this insurer; the patient pays the full fee." },
+        { status: 422 }
+      );
     }
-    visit.status = "waiting_for_doctor";
-    visit.consultation_cleared_via = "insurance";
-    visit.consultation_cleared_at = new Date().toISOString();
-    visit.consultation_balance = 0;
-    visit.consultation_invoice_status = "paid";
+    const fee = visit.consultation_fee_amount ?? 50000;
+    const copay = pi.copay_percent_override ?? provider.default_copay_percent ?? 0;
+    const insurerShare = Math.floor((fee * (100 - copay)) / 100);
+    const patientShare = fee - insurerShare;
+    visit.patient_insurance_id = pi.id;
+    visit.insurance_card_seen_at = new Date().toISOString();
+    visit.consultation_insurance_amount = insurerShare;
+    visit.consultation_insurance_provider_name = provider.name;
+    visit.consultation_balance = patientShare;
+    if (patientShare === 0) {
+      visit.status = "waiting_for_doctor";
+      visit.consultation_cleared_via = "insurance";
+      visit.consultation_cleared_at = new Date().toISOString();
+      visit.consultation_invoice_status = "paid";
+    }
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/consultation/remove-insurance", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason || body.reason.trim().length < 3) {
+      return HttpResponse.json({ message: "A reason is required to remove insurance." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    visit.consultation_insurance_amount = 0;
+    visit.consultation_insurance_provider_name = null;
+    visit.consultation_balance = visit.consultation_fee_amount ?? 50000;
+    visit.patient_insurance_id = null;
+    visit.insurance_card_seen_at = null;
     saveMockDb(db);
     return HttpResponse.json({ data: visit });
   }),
@@ -2185,6 +2273,32 @@ export const handlers = [
       })),
     ];
     const subtotal = previewLines.reduce((s, l) => s + l.line_total, 0);
+    const patientPolicies = (db.patientInsurances ?? [])
+      .filter((pi) => pi.patient_id === visit.patient_id)
+      .map((pi) => {
+        const provider = (db.insuranceProviders ?? []).find((p) => p.id === pi.insurance_provider_id);
+        const effCopay = pi.copay_percent_override ?? provider?.default_copay_percent ?? 0;
+        return {
+          id: pi.id,
+          provider_id: pi.insurance_provider_id,
+          provider_name: provider?.name ?? pi.provider_name,
+          member_number: pi.member_number,
+          is_active: pi.is_active,
+          provider_is_active: provider?.is_active ?? false,
+          effective_copay_percent: effCopay,
+          provider_default_copay_percent: provider?.default_copay_percent ?? 0,
+          verification_status: pi.verification_status ?? "unverified",
+          eligibility: pi.eligibility ?? { eligible: pi.verification_status === "verified", reason: null, message: null },
+        };
+      });
+    const eligiblePolicies = patientPolicies.filter((p) => p.eligibility?.eligible);
+    const selectedPolicyId =
+      visit.patient_insurance_id && eligiblePolicies.some((p) => p.id === visit.patient_insurance_id)
+        ? visit.patient_insurance_id
+        : eligiblePolicies.length === 1
+          ? eligiblePolicies[0].id
+          : null;
+
     return HttpResponse.json({
       data: {
         mode: visit.status === "ready_for_billing" ? "preview" : "issued",
@@ -2209,9 +2323,15 @@ export const handlers = [
           medicine_released_early_by_name: null,
           medicine_released_early_reason: visit.medicine_released_early_reason ?? null,
           consultation_cleared_via: visit.consultation_cleared_via ?? null,
+          patient_insurance_id: visit.patient_insurance_id ?? null,
+          insurance_card_seen_at: visit.insurance_card_seen_at ?? null,
+          insurance_card_seen_by_name: visit.insurance_card_seen_at ? "Nakato Brenda" : null,
           prescription_id: visit.prescription?.id ?? null,
         },
         preview_lines: previewLines,
+        eligible_policies: eligiblePolicies,
+        selected_policy_id: selectedPolicyId,
+        card_already_seen: Boolean(visit.insurance_card_seen_at && visit.patient_insurance_id),
         consultation_invoice: null,
         treatment_invoice: null,
         combined: {
@@ -2229,7 +2349,7 @@ export const handlers = [
           combined_paid: 0,
           combined_balance: subtotal,
         },
-        patient_insurances: [],
+        patient_insurances: patientPolicies,
         discount_approval_limit: db.settings.discount_approval_limit ?? 50000,
         invoice_due_days: db.settings.invoice_due_days ?? 14,
         default_due_date: new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10),
@@ -2242,6 +2362,166 @@ export const handlers = [
           not_collected_by_name: null,
         })),
         external_medicines_count: (visit.prescription?.items ?? []).filter((m) => !m.supplied_by_clinic).length,
+      },
+    });
+  }),
+
+  http.post("/api/v1/visits/:id/billing/preview-coverage", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { patient_insurance_id?: number | null; discount_amount?: number };
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    const services = visit.services ?? [];
+    const meds = (visit.prescription?.items ?? []).filter((m) => m.supplied_by_clinic);
+    const lines = [
+      ...services.map((s) => ({
+        kind: "service" as const,
+        source_id: s.id,
+        service_id: s.service_id,
+        description: s.description,
+        quantity: s.quantity,
+        unit_price: s.unit_price,
+        line_total: s.line_total,
+      })),
+      ...meds.map((m) => ({
+        kind: "medicine" as const,
+        source_id: m.id,
+        service_id: m.service_id,
+        description: `${m.medicine_name}${m.strength ? " " + m.strength : ""}`,
+        quantity: m.quantity,
+        unit_price: m.unit_price,
+        line_total: m.line_total,
+      })),
+    ];
+    const pi = body.patient_insurance_id
+      ? (db.patientInsurances ?? []).find((i) => i.id === Number(body.patient_insurance_id))
+      : null;
+    const provider = pi ? (db.insuranceProviders ?? []).find((p) => p.id === pi.insurance_provider_id) : null;
+    const copay = pi ? (pi.copay_percent_override ?? provider?.default_copay_percent ?? 0) : null;
+    const rules = provider ? (db.insurerServiceRules ?? []).filter((r) => r.insurance_provider_id === provider.id) : [];
+
+    let subtotal = 0;
+    let insurerTotal = 0;
+    const computedLines = lines.map((l) => {
+      subtotal += l.line_total;
+      if (!pi || !provider) {
+        return { ...l, coverage_status: "not_applicable", insurer_amount: 0, patient_amount: l.line_total };
+      }
+      const svc = l.service_id ? db.services.find((s) => s.id === l.service_id) : null;
+      const svcRule = svc ? rules.find((r) => r.service_id === svc.id) : undefined;
+      const catRule = !svcRule && svc ? rules.find((r) => !r.service_id && (r.category ?? "").toLowerCase() === svc.category.toLowerCase()) : undefined;
+      const matched = svcRule ?? catRule;
+      const covered = matched
+        ? matched.coverage === "covered"
+        : l.kind === "medicine"
+          ? provider.covers_medicines !== false
+          : true;
+      const insAmt = covered ? Math.floor((l.line_total * (100 - (copay ?? 0))) / 100) : 0;
+      insurerTotal += insAmt;
+      return {
+        ...l,
+        coverage_status: covered ? "covered" : "excluded",
+        insurer_amount: insAmt,
+        patient_amount: l.line_total - insAmt,
+      };
+    });
+    const discount = Math.max(0, Math.round(body.discount_amount ?? 0));
+    const patientShareBefore = subtotal - insurerTotal;
+    if (discount > patientShareBefore) {
+      return HttpResponse.json({ message: "Discount cannot exceed the patient's share." }, { status: 422 });
+    }
+    return HttpResponse.json({
+      data: {
+        mode: pi ? "computed" : "self_pay",
+        applied: Boolean(pi),
+        patient_insurance_id: pi?.id ?? null,
+        insurance_provider_id: provider?.id ?? null,
+        provider_name: provider?.name ?? null,
+        member_number: pi?.member_number ?? null,
+        copay_percent: copay,
+        subtotal,
+        insurer_total: insurerTotal,
+        patient_share_before_discount: patientShareBefore,
+        discount_amount: discount,
+        patient_total: patientShareBefore - discount,
+        lines: computedLines,
+      },
+    });
+  }),
+
+  http.get("/api/v1/visits/:id/insurance-form", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role === "dentist") return forbidden();
+    return HttpResponse.json({
+      data: {
+        needed: false,
+        insurer_total: 0,
+        form_status: "not_needed",
+        bill_changed_since_print: false,
+        patient_age_on_visit: 30,
+        patient_adult_age: 18,
+        patient_is_minor: false,
+        form: null,
+      },
+    });
+  }),
+
+  http.get("/api/v1/insurance-forms", () => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role === "dentist") return forbidden();
+    return HttpResponse.json({ data: [], meta: { count: 0, status: "unsigned", total_insurer_amount: 0 } });
+  }),
+
+  http.post("/api/v1/invoices/preview-coverage", async ({ request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    const body = (await request.json()) as {
+      patient_insurance_id?: number | null;
+      discount_amount?: number;
+      items?: Array<{ description: string; quantity: number; unit_price: number }>;
+    };
+    const db = loadMockDb();
+    const pi = body.patient_insurance_id
+      ? (db.patientInsurances ?? []).find((i) => i.id === Number(body.patient_insurance_id))
+      : null;
+    const provider = pi ? (db.insuranceProviders ?? []).find((p) => p.id === pi.insurance_provider_id) : null;
+    const copay = pi ? (pi.copay_percent_override ?? provider?.default_copay_percent ?? 0) : null;
+    let subtotal = 0;
+    let insurerTotal = 0;
+    const lines = (body.items ?? []).map((it) => {
+      const lt = it.quantity * it.unit_price;
+      subtotal += lt;
+      const insAmt = pi ? Math.floor((lt * (100 - (copay ?? 0))) / 100) : 0;
+      insurerTotal += insAmt;
+      return {
+        ...it,
+        line_total: lt,
+        coverage_status: pi ? "covered" : "not_applicable",
+        insurer_amount: insAmt,
+        patient_amount: lt - insAmt,
+      };
+    });
+    const discount = Math.max(0, Math.round(body.discount_amount ?? 0));
+    return HttpResponse.json({
+      data: {
+        mode: pi ? "computed" : "self_pay",
+        applied: Boolean(pi),
+        patient_insurance_id: pi?.id ?? null,
+        insurance_provider_id: provider?.id ?? null,
+        provider_name: provider?.name ?? null,
+        member_number: pi?.member_number ?? null,
+        copay_percent: copay,
+        subtotal,
+        insurer_total: insurerTotal,
+        patient_share_before_discount: subtotal - insurerTotal,
+        discount_amount: discount,
+        patient_total: Math.max(0, subtotal - insurerTotal - discount),
+        lines,
       },
     });
   }),
@@ -3083,6 +3363,7 @@ export const handlers = [
     const status = url.searchParams.get("status") ?? "all";
     const invoiceType = url.searchParams.get("invoice_type") ?? "all";
     const outstandingOnly = url.searchParams.get("outstanding_only") === "true";
+    const insuredOnly = url.searchParams.get("insured_only") === "true";
     const page = Math.max(1, Number(url.searchParams.get("page") ?? 1));
     const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get("per_page") ?? 20)));
 
@@ -3092,6 +3373,7 @@ export const handlers = [
     if (status !== "all") list = list.filter((i) => i.status === status);
     if (invoiceType !== "all") list = list.filter((i) => (i.invoice_type ?? "general") === invoiceType);
     if (outstandingOnly) list = list.filter((i) => i.balance > 0 && i.status !== "void" && i.status !== "abandoned");
+    if (insuredOnly) list = list.filter((i) => i.insurance_amount > 0);
     if (search) {
       list = list.filter(
         (i) =>
@@ -3309,6 +3591,12 @@ export const handlers = [
       paid_at?: string;
       notes?: string | null;
     };
+    if (body.method === "insurance") {
+      return HttpResponse.json(
+        { message: "Insurer payments are recorded as insurer remittances." },
+        { status: 422 }
+      );
+    }
     const amount = Math.round(body.amount ?? 0);
     if (amount <= 0) {
       return HttpResponse.json({ message: "Enter a payment amount greater than UGX 0." }, { status: 422 });

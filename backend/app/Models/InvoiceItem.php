@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InvoiceItem extends Model
 {
+    public const COVERAGE_COVERED = 'covered';
+    public const COVERAGE_EXCLUDED = 'excluded';
+    public const COVERAGE_NOT_APPLICABLE = 'not_applicable';
+
     protected $fillable = [
         'invoice_id',
         'service_id',
@@ -16,6 +20,9 @@ class InvoiceItem extends Model
         'quantity',
         'unit_price',
         'line_total',
+        'coverage_status',
+        'insurer_amount',
+        'patient_amount',
     ];
 
     protected function casts(): array
@@ -24,6 +31,8 @@ class InvoiceItem extends Model
             'quantity' => 'integer',
             'unit_price' => 'integer',
             'line_total' => 'integer',
+            'insurer_amount' => 'integer',
+            'patient_amount' => 'integer',
         ];
     }
 

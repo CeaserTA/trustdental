@@ -1,8 +1,16 @@
 import * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, SlidersHorizontal } from "lucide-react";
-import { billingApi, clinicalApi, type InsuranceProvider, type Invoice, type ServiceItem, type ServiceItemType } from "@/api";
+import { CheckCircle2, Pencil, Plus, Printer, SlidersHorizontal } from "lucide-react";
+import {
+  billingApi,
+  clinicalApi,
+  type InsuranceProvider,
+  type Invoice,
+  type ServiceItem,
+  type ServiceItemType,
+  type UnsignedInsuranceFormRow,
+} from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatUGX } from "@/lib/formatters";
@@ -26,6 +34,7 @@ import { DataTable, type TableColumn } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { CreateInvoiceModal } from "@/components/billing/create-invoice-modal";
+import { MarkFormSignedModal } from "@/components/billing/insurance-visit-form-card";
 import { ProviderFormModal } from "@/components/billing/provider-form-modal";
 import { ProviderRulesPanel } from "@/components/billing/provider-rules-panel";
 import { invoiceBadgeVariant, invoiceStatusLabel, invoiceTypeLabel } from "@/pages/invoice-detail-page";
@@ -46,6 +55,9 @@ export function BillingPage() {
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [typeFilter, setTypeFilter] = React.useState("all");
+  const [insuredOnly, setInsuredOnly] = React.useState(false);
+  const [insuranceSubTab, setInsuranceSubTab] = React.useState<"providers" | "unsigned">("providers");
+  const [signingFormRow, setSigningFormRow] = React.useState<UnsignedInsuranceFormRow | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
 
   // Add / edit service modal
@@ -72,16 +84,26 @@ export function BillingPage() {
     user?.role === "admin" || user?.role === "accountant" || user?.role === "receptionist";
 
   const invoicesQuery = useQuery({
-    queryKey: ["invoices", { search, statusFilter, typeFilter, outstanding: tab === "outstanding" }],
+    queryKey: [
+      "invoices",
+      { search, statusFilter, typeFilter, insuredOnly, outstanding: tab === "outstanding" },
+    ],
     queryFn: () =>
       billingApi.listInvoices({
         search: search.trim() || undefined,
         status: tab === "outstanding" || statusFilter === "all" ? undefined : statusFilter,
         invoice_type: typeFilter === "all" ? undefined : typeFilter,
         outstanding_only: tab === "outstanding",
+        insured_only: tab === "invoices" && insuredOnly ? true : undefined,
         per_page: 50,
       }),
     enabled: tab === "invoices" || tab === "outstanding",
+  });
+
+  const unsignedFormsQuery = useQuery({
+    queryKey: ["insurance-forms", "unsigned"],
+    queryFn: () => billingApi.listUnsignedInsuranceForms(),
+    enabled: tab === "insurance" && insuranceSubTab === "unsigned",
   });
 
   const servicesQuery = useQuery({
@@ -262,6 +284,25 @@ export function BillingPage() {
           {formatDate(row.issued_at)}
         </span>
       ),
+    },
+    {
+      key: "insurer_share",
+      header: "Insurer share",
+      align: "right",
+      className: "whitespace-nowrap",
+      render: (row) =>
+        row.insurance_amount > 0 ? (
+          <div className="flex flex-col items-end">
+            <span className="font-body text-body-medium tabular-nums text-primary">
+              {formatUGX(row.insurance_amount)}
+            </span>
+            <Badge variant="scheduled" className="mt-0.5">
+              {row.insurance_snapshot?.provider_name ?? row.insurance_provider_name ?? "Insured"}
+            </Badge>
+          </div>
+        ) : (
+          <span className="font-body text-body-md tabular-nums text-text-muted">—</span>
+        ),
     },
     {
       key: "total",
@@ -608,6 +649,14 @@ export function BillingPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <label className="inline-flex cursor-pointer items-center gap-xs font-body text-body-md text-text-primary">
+                    <input
+                      type="checkbox"
+                      checked={insuredOnly}
+                      onChange={(e) => setInsuredOnly(e.target.checked)}
+                    />
+                    <span>Insured only</span>
+                  </label>
                 </>
               ) : null}
             </div>
@@ -697,11 +746,31 @@ export function BillingPage() {
 
       {tab === "insurance" ? (
         <div className="flex flex-col gap-lg">
-          <div className="flex items-center justify-between">
-            <h2 className="font-title text-section-title text-text-primary">
-              Insurance providers
-            </h2>
-            {canManageCatalog ? (
+          <div className="flex flex-wrap items-center justify-between gap-md">
+            <div className="flex items-center gap-xs" role="tablist" aria-label="Insurance sections">
+              <Button
+                type="button"
+                role="tab"
+                size="sm"
+                aria-selected={insuranceSubTab === "providers"}
+                variant={insuranceSubTab === "providers" ? "primary" : "secondary"}
+                onClick={() => setInsuranceSubTab("providers")}
+              >
+                Providers
+              </Button>
+              <Button
+                type="button"
+                role="tab"
+                size="sm"
+                aria-selected={insuranceSubTab === "unsigned"}
+                variant={insuranceSubTab === "unsigned" ? "primary" : "secondary"}
+                onClick={() => setInsuranceSubTab("unsigned")}
+              >
+                Unsigned forms
+                {unsignedFormsQuery.data?.meta.count ? ` (${unsignedFormsQuery.data.meta.count})` : ""}
+              </Button>
+            </div>
+            {insuranceSubTab === "providers" && canManageCatalog ? (
               <Button
                 variant="primary"
                 onClick={() => {
@@ -714,17 +783,142 @@ export function BillingPage() {
               </Button>
             ) : null}
           </div>
-          <DataTable
-            columns={providerColumns}
-            data={providersQuery.data?.data ?? []}
-            rowKey={(r) => r.id}
-            dense
-          />
-          {selectedRulesProvider ? (
-            <ProviderRulesPanel
-              provider={selectedRulesProvider}
-              canManage={canManageCatalog}
-              onClose={() => setRulesProviderId(null)}
+
+          {insuranceSubTab === "providers" ? (
+            <>
+              <DataTable
+                columns={providerColumns}
+                data={providersQuery.data?.data ?? []}
+                rowKey={(r) => r.id}
+                dense
+              />
+              {selectedRulesProvider ? (
+                <ProviderRulesPanel
+                  provider={selectedRulesProvider}
+                  canManage={canManageCatalog}
+                  onClose={() => setRulesProviderId(null)}
+                />
+              ) : null}
+            </>
+          ) : (
+            <div className="overflow-x-auto rounded border border-border bg-surface">
+              {(unsignedFormsQuery.data?.data ?? []).length === 0 ? (
+                <div className="p-xl text-center">
+                  <p className="font-body text-body-medium text-text-primary">
+                    No unsigned insurance visit forms
+                  </p>
+                  <p className="mt-xs font-caption text-caption text-text-secondary">
+                    All insured visits with claim amounts have signed forms on file.
+                  </p>
+                </div>
+              ) : (
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-subtle">
+                      <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Visit date</th>
+                      <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Patient</th>
+                      <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Insurer</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Insurer share</th>
+                      <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Form status</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Waiting</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {(unsignedFormsQuery.data?.data ?? []).map((row) => {
+                      const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(/\/+$/, "");
+                      const canMarkSigned = user?.role === "admin" || user?.role === "receptionist";
+                      return (
+                        <tr key={row.visit_id}>
+                          <td className="whitespace-nowrap px-md py-sm font-body text-body-md tabular-nums text-text-secondary">
+                            {formatDate(row.visit_date)}
+                          </td>
+                          <td className="px-md py-sm">
+                            <Link
+                              to={`/patients/${row.patient_id}`}
+                              className="font-body text-body-medium text-primary hover:underline"
+                            >
+                              {row.patient_name}
+                            </Link>
+                            <div className="font-caption text-caption tabular-nums text-text-secondary">
+                              {row.patient_number} · Visit #{row.visit_id}
+                            </div>
+                          </td>
+                          <td className="px-md py-sm font-body text-body-md text-text-primary">
+                            <div>{row.insurance_provider_name}</div>
+                            {row.member_number ? (
+                              <div className="font-caption text-caption tabular-nums text-text-secondary">
+                                #{row.member_number}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="whitespace-nowrap px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
+                            {formatUGX(row.insurer_amount)}
+                          </td>
+                          <td className="whitespace-nowrap px-md py-sm">
+                            <Badge variant={row.form_status === "pending_signature" ? "pending" : "neutral"}>
+                              {row.form_status === "pending_signature" ? "Awaiting signature" : "Not printed"}
+                            </Badge>
+                            {row.form_number ? (
+                              <div className="mt-0.5 font-caption text-caption tabular-nums text-text-secondary">
+                                {row.form_number}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="whitespace-nowrap px-md py-sm text-right font-body text-body-md tabular-nums text-text-secondary">
+                            {row.days_waiting}d
+                          </td>
+                          <td className="whitespace-nowrap px-md py-sm text-right">
+                            <div className="inline-flex items-center justify-end gap-xs">
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                asChild
+                                onClick={() => {
+                                  setTimeout(() => {
+                                    queryClient.invalidateQueries({ queryKey: ["insurance-forms"] });
+                                  }, 800);
+                                }}
+                              >
+                                <a
+                                  href={`${apiBase}/visits/${row.visit_id}/insurance-form/pdf`}
+                                  target="_blank"
+                                  rel="noopener"
+                                >
+                                  <Printer className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                  <span>Print</span>
+                                </a>
+                              </Button>
+                              {canMarkSigned && row.form_status === "pending_signature" ? (
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  onClick={() => setSigningFormRow(row)}
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                  <span>Mark signed</span>
+                                </Button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {signingFormRow ? (
+            <MarkFormSignedModal
+              open={Boolean(signingFormRow)}
+              onOpenChange={(open) => !open && setSigningFormRow(null)}
+              visitId={signingFormRow.visit_id}
+              patientName={signingFormRow.patient_name}
+              formNumber={signingFormRow.form_number}
             />
           ) : null}
         </div>

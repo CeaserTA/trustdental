@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Http\Resources\InvoiceResource;
 use App\Models\AuditLog;
 use App\Models\Invoice;
+use App\Models\InvoiceInsurance;
 use App\Models\PatientInsurance;
 use App\Models\Payment;
 use App\Models\PrescriptionItem;
@@ -25,7 +26,19 @@ class VisitBillingService
     public function __construct(
         private readonly InvoiceService $invoices,
         private readonly VisitStateMachine $stateMachine,
+        private readonly ?CoverageCalculator $coverageCalculator = null,
+        private readonly ?InsuranceVisitFormService $formService = null,
     ) {}
+
+    private function coverage(): CoverageCalculator
+    {
+        return $this->coverageCalculator ?? app(CoverageCalculator::class);
+    }
+
+    private function forms(): InsuranceVisitFormService
+    {
+        return $this->formService ?? app(InsuranceVisitFormService::class);
+    }
 
     /**
      * Build the Visit Bill payload (preview before issuing, or issued invoice afterward).
@@ -38,14 +51,19 @@ class VisitBillingService
             'dentist',
             'consultationInvoice.items',
             'consultationInvoice.payments.receivedBy',
+            'consultationInvoice.insuranceSnapshot',
             'treatmentInvoice.items',
             'treatmentInvoice.payments.receivedBy',
             'treatmentInvoice.patient',
+            'treatmentInvoice.insuranceSnapshot',
             'visitServices.treatmentPlanItem',
             'prescription.items.handedOverBy',
             'prescription.items.notCollectedBy',
             'billingIssuedBy',
             'medicineReleasedEarlyBy',
+            'insuranceCardSeenBy',
+            'activeInsuranceVisitForm.generatedBy',
+            'activeInsuranceVisitForm.signatureReceivedBy',
         ]);
 
         $settings = Setting::getAllAsClinicArray();
@@ -59,23 +77,63 @@ class VisitBillingService
         $isPreview = $visit->status === Visit::STATUS_READY_FOR_BILLING && $treatmentInv === null;
         $previewLines = $isPreview ? $this->collectBillablePreviewLines($visit) : [];
 
-        $patientInsurances = PatientInsurance::query()
+        $policyModels = PatientInsurance::query()
             ->with('provider')
             ->where('patient_id', $visit->patient_id)
-            ->where('is_active', true)
-            ->get()
-            ->filter(fn (PatientInsurance $pi) => $pi->provider && $pi->provider->is_active)
-            ->map(fn (PatientInsurance $pi) => [
-                'id' => $pi->id,
-                'provider_id' => $pi->insurance_provider_id,
-                'provider_name' => $pi->provider->name,
-                'member_number' => $pi->member_number,
-                'is_active' => (bool) $pi->is_active,
-                'verification_status' => $pi->verification_status ?? PatientInsurance::VERIFICATION_UNVERIFIED,
-                'eligibility' => $pi->eligibility(),
-            ])
+            ->orderByDesc('is_active')
+            ->orderBy('id')
+            ->get();
+
+        $patientInsurances = $policyModels
+            ->map(function (PatientInsurance $pi) {
+                $elig = $pi->eligibility();
+                $defaultCopay = (int) ($pi->provider?->default_copay_percent ?? 0);
+                $effectiveCopay = $pi->copay_percent_override !== null
+                    ? (int) $pi->copay_percent_override
+                    : $defaultCopay;
+
+                return [
+                    'id' => $pi->id,
+                    'provider_id' => $pi->insurance_provider_id,
+                    'provider_name' => $pi->provider?->name ?? 'Unknown insurer',
+                    'member_number' => $pi->member_number,
+                    'policy_number' => $pi->policy_number,
+                    'scheme_name' => $pi->scheme_name,
+                    'is_active' => (bool) $pi->is_active,
+                    'provider_is_active' => (bool) ($pi->provider?->is_active ?? false),
+                    'covers_consultation' => (bool) ($pi->provider?->covers_consultation ?? true),
+                    'covers_medicines' => (bool) ($pi->provider?->covers_medicines ?? true),
+                    'copay_percent_override' => $pi->copay_percent_override,
+                    'provider_default_copay_percent' => $defaultCopay,
+                    'effective_copay_percent' => $effectiveCopay,
+                    'verification_status' => $pi->verification_status ?? PatientInsurance::VERIFICATION_UNVERIFIED,
+                    'eligibility' => $elig,
+                ];
+            })
             ->values()
             ->all();
+
+        $eligiblePolicies = collect($patientInsurances)
+            ->filter(fn (array $p) => ! empty($p['eligibility']['eligible']))
+            ->values();
+
+        // Default selected policy: visit.patient_insurance_id (if eligible), else the single eligible policy, else null
+        $selectedPolicyId = null;
+        if ($visit->patient_insurance_id && $eligiblePolicies->contains('id', (int) $visit->patient_insurance_id)) {
+            $selectedPolicyId = (int) $visit->patient_insurance_id;
+        } elseif ($eligiblePolicies->count() === 1) {
+            $selectedPolicyId = (int) $eligiblePolicies->first()['id'];
+        }
+
+        $coveragePreview = null;
+        if ($isPreview) {
+            $selectedModel = $selectedPolicyId
+                ? $policyModels->firstWhere('id', $selectedPolicyId)
+                : null;
+            $coveragePreview = $selectedModel
+                ? $this->coverage()->calculate($selectedModel, $previewLines, 0)
+                : $this->coverage()->calculateSelfPay($previewLines, 0);
+        }
 
         $fmt = fn ($dt) => $dt ? $dt->copy()->setTimezone(ClinicTime::ZONE)->toIso8601String() : null;
 
@@ -120,8 +178,12 @@ class VisitBillingService
             ? (int) $treatmentInv->subtotal
             : (int) collect($previewLines)->sum('line_total');
         $treatDiscount = $treatmentInv ? (int) $treatmentInv->discount_amount : 0;
-        $treatInsurance = $treatmentInv ? (int) $treatmentInv->insurance_amount : 0;
-        $treatTotal = $treatmentInv ? (int) $treatmentInv->total : $treatSubtotal;
+        $treatInsurance = $treatmentInv
+            ? (int) $treatmentInv->insurance_amount
+            : (int) ($coveragePreview['insurer_total'] ?? 0);
+        $treatTotal = $treatmentInv
+            ? (int) $treatmentInv->total
+            : (int) ($coveragePreview['patient_total'] ?? $treatSubtotal);
         $treatPaid = $treatmentInv ? (int) $treatmentInv->amount_paid : 0;
         $treatBalance = $treatmentInv ? (int) $treatmentInv->balance : $treatTotal;
 
@@ -155,9 +217,17 @@ class VisitBillingService
                 'medicine_released_early_by_name' => $visit->medicineReleasedEarlyBy?->name,
                 'medicine_released_early_reason' => $visit->medicine_released_early_reason,
                 'consultation_cleared_via' => $visit->consultation_cleared_via,
+                'consultation_cleared_note' => $visit->consultation_cleared_note,
+                'patient_insurance_id' => $visit->patient_insurance_id,
+                'insurance_card_seen_at' => $fmt($visit->insurance_card_seen_at),
+                'insurance_card_seen_by_name' => $visit->insuranceCardSeenBy?->name,
                 'prescription_id' => $visit->prescription?->id,
             ],
             'preview_lines' => $previewLines,
+            'coverage_preview' => $coveragePreview,
+            'eligible_policies' => $eligiblePolicies->all(),
+            'selected_policy_id' => $selectedPolicyId,
+            'card_already_seen' => $visit->insurance_card_seen_at !== null && $visit->patient_insurance_id !== null,
             'consultation_invoice' => $consultationPayload,
             'treatment_invoice' => $treatmentPayload,
             'combined' => [
@@ -176,12 +246,43 @@ class VisitBillingService
                 'combined_balance' => $consBalance + $treatBalance,
             ],
             'patient_insurances' => $patientInsurances,
+            'insurance_form' => $this->forms()->getFormSummary($visit),
             'discount_approval_limit' => $discountLimit,
             'invoice_due_days' => $dueDays,
             'default_due_date' => $defaultDueDate,
             'medicines' => $clinicMedicines,
             'external_medicines_count' => $externalCount,
         ];
+    }
+
+    /**
+     * Preview coverage split for a visit's current billable lines without saving anything.
+     *
+     * @return array<string, mixed>
+     */
+    public function previewCoverage(Visit $visit, ?int $patientInsuranceId, int $discountAmount = 0): array
+    {
+        $visit->load([
+            'visitServices.treatmentPlanItem',
+            'prescription.items',
+        ]);
+
+        $lines = $this->collectBillablePreviewLines($visit);
+
+        if ($patientInsuranceId === null) {
+            return $this->coverage()->calculateSelfPay($lines, max(0, $discountAmount));
+        }
+
+        $policy = PatientInsurance::with('provider')
+            ->where('id', $patientInsuranceId)
+            ->where('patient_id', $visit->patient_id)
+            ->first();
+
+        if (! $policy) {
+            throw new HttpException(422, 'The selected insurance record does not belong to this patient.');
+        }
+
+        return $this->coverage()->calculate($policy, $lines, max(0, $discountAmount));
     }
 
     /**
@@ -312,12 +413,20 @@ class VisitBillingService
                 ];
             }
 
-            // Case 2: Create treatment invoice via InvoiceService (reusing math, numbering, and discount limit)
+            // Case 2: Create treatment invoice via InvoiceService (reusing CoverageCalculator, math, numbering, and discount limit)
             $discountAmount = max(0, (int) ($data['discount_amount'] ?? 0));
             $discountReason = isset($data['discount_reason']) ? trim((string) $data['discount_reason']) : null;
             if ($discountAmount > 0 && ($discountReason === null || $discountReason === '')) {
                 throw new HttpException(422, 'Enter a reason when applying a discount.');
             }
+
+            $hasApplyFlag = array_key_exists('apply_insurance', $data);
+            $applyInsurance = $hasApplyFlag ? (bool) $data['apply_insurance'] : false;
+            $insuranceMode = isset($data['insurance_mode']) && $data['insurance_mode'] !== ''
+                ? (string) $data['insurance_mode']
+                : null;
+            $manualReason = isset($data['manual_reason']) ? (trim((string) $data['manual_reason']) ?: null) : null;
+            $selfPayReason = isset($data['self_pay_reason']) ? (trim((string) $data['self_pay_reason']) ?: null) : null;
 
             $insuranceAmount = max(0, (int) ($data['insurance_amount'] ?? 0));
             $insuranceProviderName = isset($data['insurance_provider_name'])
@@ -329,8 +438,59 @@ class VisitBillingService
             $patientInsuranceId = isset($data['patient_insurance_id']) && $data['patient_insurance_id'] !== ''
                 ? (int) $data['patient_insurance_id']
                 : null;
-            if ($insuranceAmount > 0 && $insuranceProviderName === null && $insuranceProviderId === null && $patientInsuranceId === null) {
-                throw new HttpException(422, 'Select or enter an insurance provider when applying an insurance amount.');
+
+            // Enforce manual insurer override permissions strictly on visit billing:
+            // Only Admin (or Accountant, though billing desk is Receptionist/Admin) may pass arbitrary insurance_amount
+            $isManualAttempt = $insuranceMode === InvoiceInsurance::MODE_MANUAL
+                || (! $applyInsurance && $insuranceAmount > 0);
+
+            if ($isManualAttempt) {
+                if (! in_array($actor->role, [Role::Admin, Role::Accountant], true)) {
+                    throw new HttpException(403, 'Only Admin or Accountant can manually adjust an insurer share.');
+                }
+                if ($manualReason === null || mb_strlen($manualReason) < 3) {
+                    throw new HttpException(422, 'A reason (at least 3 characters) is required when adjusting the insurer share manually.');
+                }
+                $insuranceMode = InvoiceInsurance::MODE_MANUAL;
+            } elseif ($applyInsurance) {
+                // Default to the policy already attached to the visit if none explicitly sent
+                if ($patientInsuranceId === null && $lockedVisit->patient_insurance_id) {
+                    $patientInsuranceId = (int) $lockedVisit->patient_insurance_id;
+                }
+                if ($patientInsuranceId === null) {
+                    throw new HttpException(422, 'Select an eligible patient insurance policy to apply insurance.');
+                }
+                $insuranceMode = InvoiceInsurance::MODE_COMPUTED;
+            } else {
+                // Check if Receptionist/Admin explicitly switched insurance off while patient has an eligible policy
+                if ($hasApplyFlag && ! $applyInsurance) {
+                    $hasEligiblePolicy = PatientInsurance::with('provider')
+                        ->where('patient_id', $lockedVisit->patient_id)
+                        ->where('is_active', true)
+                        ->get()
+                        ->contains(fn (PatientInsurance $pi) => $pi->eligibility()['eligible']);
+
+                    if ($hasEligiblePolicy) {
+                        if ($selfPayReason === null || mb_strlen($selfPayReason) < 3) {
+                            throw new HttpException(422, 'Enter a reason (at least 3 characters) to bill an insured patient as self-pay.');
+                        }
+
+                        AuditLog::record(
+                            action: 'visit_insurance_switched_off',
+                            auditableType: 'Visit',
+                            auditableId: $lockedVisit->id,
+                            oldValues: ['patient_insurance_id' => $lockedVisit->patient_insurance_id],
+                            newValues: [
+                                'apply_insurance' => false,
+                                'reason' => $selfPayReason,
+                                'user_id' => $actor->id,
+                            ],
+                            isFinancial: true
+                        );
+                    }
+                }
+                $insuranceMode = null;
+                $insuranceAmount = 0;
             }
 
             $invoice = $this->invoices->create($actor, [
@@ -340,6 +500,9 @@ class VisitBillingService
                 'due_date' => $data['due_date'] ?? null,
                 'discount_amount' => $discountAmount,
                 'discount_reason' => $discountReason,
+                'apply_insurance' => $insuranceMode === InvoiceInsurance::MODE_COMPUTED,
+                'insurance_mode' => $insuranceMode,
+                'manual_reason' => $manualReason,
                 'insurance_amount' => $insuranceAmount,
                 'insurance_provider_name' => $insuranceProviderName,
                 'insurance_provider_id' => $insuranceProviderId,
@@ -347,6 +510,19 @@ class VisitBillingService
                 'strict_caps' => true,
                 'items' => $items,
             ]);
+
+            // Keep visit's chosen policy and card-seen confirmation in sync (don't overwrite an existing check for the same policy)
+            if ($insuranceMode === InvoiceInsurance::MODE_COMPUTED && $patientInsuranceId !== null) {
+                $policyChanged = (int) $lockedVisit->patient_insurance_id !== $patientInsuranceId;
+                $updates = ['patient_insurance_id' => $patientInsuranceId];
+                if ($policyChanged || $lockedVisit->insurance_card_seen_at === null) {
+                    if (! empty($data['card_seen'])) {
+                        $updates['insurance_card_seen_by'] = $actor->id;
+                        $updates['insurance_card_seen_at'] = now();
+                    }
+                }
+                $lockedVisit->update($updates);
+            }
 
             if ($visitServices->isNotEmpty()) {
                 VisitService::whereIn('id', $visitServices->pluck('id'))
@@ -748,8 +924,10 @@ class VisitBillingService
             'dentist',
             'consultationInvoice.items',
             'consultationInvoice.payments.receivedBy',
+            'consultationInvoice.insuranceSnapshot',
             'treatmentInvoice.items',
             'treatmentInvoice.payments.receivedBy',
+            'treatmentInvoice.insuranceSnapshot',
         ]);
 
         $invoices = collect([$visit->consultationInvoice, $visit->treatmentInvoice])
@@ -785,12 +963,27 @@ class VisitBillingService
         $totalPaid = ($consActive ? (int) $consInv->amount_paid : 0) + ($treatActive ? (int) $treatInv->amount_paid : 0);
         $finalBalance = ($consActive ? (int) $consInv->balance : 0) + ($treatActive ? (int) $treatInv->balance : 0);
 
+        $primaryInsSnap = ($treatActive && $treatInv->insuranceSnapshot)
+            ? $treatInv->insuranceSnapshot
+            : (($consActive && $consInv->insuranceSnapshot) ? $consInv->insuranceSnapshot : null);
+
+        $insuranceSummary = $totalInsurance > 0 ? [
+            'provider_name' => $primaryInsSnap?->provider_name
+                ?? ($treatActive ? $treatInv->insurance_provider_name : null)
+                ?? ($consActive ? $consInv->insurance_provider_name : null)
+                ?? 'Insurance',
+            'member_number' => $primaryInsSnap?->member_number,
+            'policy_number' => $primaryInsSnap?->policy_number,
+            'copay_percent' => $primaryInsSnap?->copay_percent,
+        ] : null;
+
         return [
             'visit' => $visit,
             'visit_date_kampala' => ($visit->checked_in_at ?? $visit->visited_at)?->copy()->setTimezone(ClinicTime::ZONE)->format('d M Y, H:i') ?? '',
             'printed_at_kampala' => ClinicTime::now()->format('d M Y, H:i'),
             'consultation_invoice' => $consInv,
             'treatment_invoice' => $treatInv,
+            'insurance_summary' => $insuranceSummary,
             'payments' => $allPayments,
             'totals' => [
                 'subtotal' => $totalSubtotal,
@@ -886,11 +1079,14 @@ class VisitBillingService
             ->values()
             ->all();
 
+        $unsignedForms = $this->forms()->listUnsignedForms();
+
         return [
             'stale_open' => $staleOpen,
             'needing_review' => $needingReview,
             'closed_with_balance' => $closedWithBalance,
-            'total_count' => count($staleOpen) + count($needingReview) + count($closedWithBalance),
+            'unsigned_forms' => $unsignedForms,
+            'total_count' => count($staleOpen) + count($needingReview) + count($closedWithBalance) + count($unsignedForms),
         ];
     }
 

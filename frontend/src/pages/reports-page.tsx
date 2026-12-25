@@ -423,11 +423,16 @@ export function ReportsPage() {
       {/* CONSULTATION EXCEPTIONS TAB */}
       {tab === "exceptions" ? (
         <div className="flex flex-col gap-lg">
-          <div className="grid grid-cols-1 gap-lg sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-lg sm:grid-cols-3">
             <StatCard
-              label="Insurance clearances"
+              label="Insurance clearances (100%)"
               value={formatUGX(exceptionsQuery.data?.data.totals.insurance_total ?? 0)}
-              context={`${exceptionsQuery.data?.data.totals.insurance_count ?? 0} consultation(s) covered by insurance`}
+              context={`${exceptionsQuery.data?.data.totals.insurance_count ?? 0} consultation(s) fully covered`}
+            />
+            <StatCard
+              label="Insurance co-pay clearances"
+              value={formatUGX(exceptionsQuery.data?.data.totals.insurance_copay_total ?? 0)}
+              context={`${exceptionsQuery.data?.data.totals.insurance_copay_count ?? 0} consultation(s) with patient co-pay`}
             />
             <StatCard
               label="Admin waivers"

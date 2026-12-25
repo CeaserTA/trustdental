@@ -18,12 +18,18 @@ class PatientInsurance extends Model
 {
     use Auditable;
 
+    public const REL_SELF = 'self';
+    public const REL_SPOUSE = 'spouse';
+    public const REL_CHILD = 'child';
+    public const REL_PARENT = 'parent';
+    public const REL_OTHER = 'other';
+
     public const RELATIONSHIPS = [
-        'self',
-        'spouse',
-        'child',
-        'parent',
-        'other',
+        self::REL_SELF,
+        self::REL_SPOUSE,
+        self::REL_CHILD,
+        self::REL_PARENT,
+        self::REL_OTHER,
     ];
 
     public const VERIFICATION_UNVERIFIED = 'unverified';

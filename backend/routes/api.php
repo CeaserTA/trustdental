@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DentistScheduleController;
 use App\Http\Controllers\Api\V1\DoctorWorkspaceController;
 use App\Http\Controllers\Api\V1\ExpenseController;
+use App\Http\Controllers\Api\V1\InsuranceVisitFormController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\PatientFileController;
@@ -152,7 +153,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/visits/{visit}/return-to-doctor', [VisitBillingController::class, 'returnToDoctor']);
         Route::post('/visits/{visit}/close-with-balance', [VisitBillingController::class, 'closeWithBalance']);
         Route::get('/visits/{visit}/bill', [VisitBillingController::class, 'showBill']);
+        Route::post('/visits/{visit}/billing/preview-coverage', [VisitBillingController::class, 'previewCoverage']);
         Route::post('/visits/{visit}/billing/issue', [VisitBillingController::class, 'issueBill']);
+        Route::get('/visits/{visit}/insurance-form', [InsuranceVisitFormController::class, 'show']);
+        Route::get('/visits/{visit}/insurance-form/pdf', [InsuranceVisitFormController::class, 'pdf']);
+        Route::post('/visits/{visit}/insurance-form/mark-signed', [InsuranceVisitFormController::class, 'markSigned']);
+        Route::post('/visits/{visit}/insurance-form/void', [InsuranceVisitFormController::class, 'void']);
+        Route::get('/insurance-forms', [InsuranceVisitFormController::class, 'index']);
+        Route::get('/insurance-forms/{form}/scan', [InsuranceVisitFormController::class, 'downloadScan']);
         Route::get('/visits/{visit}/medicines', [VisitBillingController::class, 'listMedicines']);
         Route::post('/visits/{visit}/medicines/hand-over', [VisitBillingController::class, 'handOverMedicines']);
         Route::post('/visits/{visit}/medicines/release-early', [VisitBillingController::class, 'releaseMedicinesEarly']);
@@ -161,7 +169,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/visits/{visit}/leave', [VisitController::class, 'leave']);
         Route::post('/visits/{visit}/undo-check-in', [VisitController::class, 'undoCheckIn']);
         Route::post('/visits/{visit}/reassign', [VisitController::class, 'reassign']);
+        Route::post('/visits/{visit}/consultation/preview-coverage', [VisitController::class, 'previewConsultationCoverage']);
         Route::post('/visits/{visit}/consultation/insurance-clear', [VisitController::class, 'insuranceClear']);
+        Route::post('/visits/{visit}/consultation/remove-insurance', [VisitController::class, 'removeConsultationInsurance']);
         Route::post('/visits/{visit}/consultation/revert-clearance', [VisitController::class, 'revertClearance']);
         Route::post('/visits/{visit}/consultation/waive', [VisitController::class, 'waiveConsultation']);
         Route::post('/visits/{visit}/consultation/waiver-request', [VisitController::class, 'requestWaiver']);
@@ -221,6 +231,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/patients/{patient}/insurances/{insurance}/reject-verification', [ServiceAndInsuranceController::class, 'rejectPatientInsuranceVerification']);
 
         // Billing, Invoices, Payments & Server-Side PDFs
+        Route::post('/invoices/preview-coverage', [InvoiceController::class, 'previewCoverage']);
         Route::get('/invoices', [InvoiceController::class, 'index']);
         Route::post('/invoices', [InvoiceController::class, 'store']);
         Route::get('/invoices/{invoice}', [InvoiceController::class, 'show']);

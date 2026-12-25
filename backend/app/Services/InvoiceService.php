@@ -6,6 +6,8 @@ use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\InsuranceProvider;
 use App\Models\Invoice;
+use App\Models\InvoiceInsurance;
+use App\Models\InvoiceItem;
 use App\Models\PatientInsurance;
 use App\Models\Payment;
 use App\Models\PrescriptionItem;
@@ -26,11 +28,17 @@ class InvoiceService
     public function __construct(
         private readonly SequenceService $sequences,
         private readonly ?VisitStateMachine $visitStateMachine = null,
+        private readonly ?CoverageCalculator $coverageCalculator = null,
     ) {}
 
     private function stateMachine(): VisitStateMachine
     {
         return $this->visitStateMachine ?? app(VisitStateMachine::class);
+    }
+
+    private function coverage(): CoverageCalculator
+    {
+        return $this->coverageCalculator ?? app(CoverageCalculator::class);
     }
 
     /**
@@ -46,6 +54,12 @@ class InvoiceService
         $invoiceType = (string) ($data['invoice_type'] ?? Invoice::TYPE_GENERAL);
         $discountAmount = max(0, (int) ($data['discount_amount'] ?? 0));
         $insuranceAmount = max(0, (int) ($data['insurance_amount'] ?? 0));
+        $hasApplyFlag = array_key_exists('apply_insurance', $data);
+        $applyInsurance = $hasApplyFlag ? (bool) $data['apply_insurance'] : false;
+        $explicitMode = isset($data['insurance_mode']) && $data['insurance_mode'] !== ''
+            ? (string) $data['insurance_mode']
+            : null;
+        $manualReason = isset($data['manual_reason']) ? (trim((string) $data['manual_reason']) ?: null) : null;
 
         if ($invoiceType === Invoice::TYPE_CONSULTATION && $discountAmount > 0) {
             throw new HttpException(
@@ -58,7 +72,7 @@ class InvoiceService
             throw new HttpException(422, 'A treatment invoice must be linked to a visit.');
         }
 
-        // Resolve optional insurance_provider_id / patient_insurance_id and validate when insurance_amount > 0
+        // Resolve optional insurance_provider_id / patient_insurance_id
         $insuranceProviderId = isset($data['insurance_provider_id']) && $data['insurance_provider_id'] !== ''
             ? (int) $data['insurance_provider_id']
             : null;
@@ -69,13 +83,14 @@ class InvoiceService
             ? (trim((string) $data['insurance_provider_name']) ?: null)
             : null;
 
+        $policy = null;
         if ($patientInsuranceId !== null) {
-            $pi = PatientInsurance::with('provider')->find($patientInsuranceId);
-            if (! $pi || (int) $pi->patient_id !== (int) $data['patient_id']) {
+            $policy = PatientInsurance::with('provider')->find($patientInsuranceId);
+            if (! $policy || (int) $policy->patient_id !== (int) $data['patient_id']) {
                 throw new HttpException(422, 'The selected patient insurance policy does not belong to this patient.');
             }
-            $insuranceProviderId ??= (int) $pi->insurance_provider_id;
-            $insuranceProviderName ??= $pi->provider?->name;
+            $insuranceProviderId ??= (int) $policy->insurance_provider_id;
+            $insuranceProviderName ??= $policy->provider?->name;
         }
 
         if ($insuranceProviderId !== null && $insuranceProviderName === null) {
@@ -86,7 +101,28 @@ class InvoiceService
             $insuranceProviderName = $prov->name;
         }
 
-        if ($insuranceAmount > 0 && $insuranceProviderId === null && $insuranceProviderName === null) {
+        // Determine insurance mode: 'computed', 'manual', or 'none'
+        $resolvedMode = 'none';
+        if ($explicitMode === InvoiceInsurance::MODE_MANUAL) {
+            if (! in_array($actor->role, [Role::Admin, Role::Accountant], true)) {
+                throw new HttpException(403, 'Only Admin or Accountant can manually adjust an insurer share.');
+            }
+            if ($insuranceAmount > 0 && ($manualReason === null || mb_strlen($manualReason) < 3)) {
+                throw new HttpException(422, 'A reason (at least 3 characters) is required when entering a manual insurance amount.');
+            }
+            $resolvedMode = $insuranceAmount > 0 ? InvoiceInsurance::MODE_MANUAL : 'none';
+        } elseif ($applyInsurance) {
+            if (! $policy) {
+                throw new HttpException(422, 'Select an eligible patient insurance policy to apply insurance.');
+            }
+            $resolvedMode = InvoiceInsurance::MODE_COMPUTED;
+        } elseif (! $hasApplyFlag && $explicitMode === null && $insuranceAmount > 0) {
+            // Legacy manual invoice payload compatibility (mapped to manual mode)
+            $resolvedMode = InvoiceInsurance::MODE_MANUAL;
+            $manualReason ??= 'Legacy manual insurance entry';
+        }
+
+        if ($resolvedMode === InvoiceInsurance::MODE_MANUAL && $insuranceAmount > 0 && $insuranceProviderId === null && $insuranceProviderName === null) {
             throw new HttpException(
                 422,
                 'Select an insurance provider or enter an insurer name when applying an insurance amount.'
@@ -129,7 +165,20 @@ class InvoiceService
             }
         }
 
-        return DB::transaction(function () use ($actor, $data, $invoiceType, $discountAmount, $insuranceAmount, $insuranceProviderId, $patientInsuranceId, $insuranceProviderName, $clinicSettings) {
+        return DB::transaction(function () use (
+            $actor,
+            $data,
+            $invoiceType,
+            $discountAmount,
+            $insuranceAmount,
+            $insuranceProviderId,
+            $patientInsuranceId,
+            $insuranceProviderName,
+            $policy,
+            $resolvedMode,
+            $manualReason,
+            $clinicSettings
+        ) {
             $planItemIds = collect($data['items'])
                 ->pluck('treatment_plan_item_id')
                 ->filter()
@@ -205,36 +254,81 @@ class InvoiceService
 
             $subtotal = 0;
             $preparedLines = [];
-            foreach ($data['items'] as $line) {
-                $qty = max(1, (int) $line['quantity']);
-                $unit = max(0, (int) $line['unit_price']);
-                $lineTotal = $qty * $unit;
-                $subtotal += $lineTotal;
+            $copayPercent = null;
+            $cappedDiscount = 0;
+            $cappedInsurance = 0;
+            $patientTotal = 0;
 
-                $preparedLines[] = [
-                    'service_id' => $line['service_id'] ?? null,
-                    'treatment_plan_item_id' => $line['treatment_plan_item_id'] ?? null,
-                    'description' => $line['description'],
-                    'tooth_number' => $line['tooth_number'] ?? null,
-                    'quantity' => $qty,
-                    'unit_price' => $unit,
-                    'line_total' => $lineTotal,
-                ];
-            }
+            if ($resolvedMode === InvoiceInsurance::MODE_COMPUTED && $policy !== null) {
+                $calc = $this->coverage()->calculate(
+                    $policy,
+                    $data['items'],
+                    $discountAmount,
+                    isset($clinicSettings['consultation_service_id']) ? (int) $clinicSettings['consultation_service_id'] : null
+                );
 
-            if (! empty($data['strict_caps'])) {
-                if ($discountAmount > $subtotal) {
-                    throw new HttpException(422, 'Discount cannot exceed the subtotal.');
+                $subtotal = (int) $calc['subtotal'];
+                $cappedInsurance = (int) $calc['insurer_total'];
+                $cappedDiscount = (int) $calc['discount_amount'];
+                $patientTotal = (int) $calc['patient_total'];
+                $copayPercent = (int) $calc['copay_percent'];
+
+                foreach ($calc['lines'] as $cl) {
+                    $preparedLines[] = [
+                        'service_id' => $cl['service_id'] ?? null,
+                        'treatment_plan_item_id' => $cl['treatment_plan_item_id'] ?? null,
+                        'description' => $cl['description'],
+                        'tooth_number' => $cl['tooth_number'] ?? null,
+                        'quantity' => (int) $cl['quantity'],
+                        'unit_price' => (int) $cl['unit_price'],
+                        'line_total' => (int) $cl['line_total'],
+                        'coverage_status' => $cl['coverage_status'],
+                        'insurer_amount' => (int) $cl['insurer_amount'],
+                        'patient_amount' => (int) $cl['patient_amount'],
+                    ];
                 }
-                if ($insuranceAmount > ($subtotal - $discountAmount)) {
-                    throw new HttpException(422, 'Insurance amount cannot exceed the remaining amount after discount.');
-                }
-            }
+            } else {
+                foreach ($data['items'] as $line) {
+                    $qty = max(1, (int) $line['quantity']);
+                    $unit = max(0, (int) $line['unit_price']);
+                    $lineTotal = $qty * $unit;
+                    $subtotal += $lineTotal;
 
-            $cappedDiscount = min($discountAmount, $subtotal);
-            $afterDiscount = max(0, $subtotal - $cappedDiscount);
-            $cappedInsurance = min($insuranceAmount, $afterDiscount);
-            $patientTotal = max(0, $afterDiscount - $cappedInsurance);
+                    $preparedLines[] = [
+                        'service_id' => $line['service_id'] ?? null,
+                        'treatment_plan_item_id' => $line['treatment_plan_item_id'] ?? null,
+                        'description' => $line['description'],
+                        'tooth_number' => $line['tooth_number'] ?? null,
+                        'quantity' => $qty,
+                        'unit_price' => $unit,
+                        'line_total' => $lineTotal,
+                        'coverage_status' => InvoiceItem::COVERAGE_NOT_APPLICABLE,
+                        'insurer_amount' => 0,
+                        'patient_amount' => $lineTotal,
+                    ];
+                }
+
+                $effectiveIns = $resolvedMode === InvoiceInsurance::MODE_MANUAL ? $insuranceAmount : 0;
+
+                if (! empty($data['strict_caps']) || $resolvedMode === InvoiceInsurance::MODE_MANUAL) {
+                    if ($effectiveIns > $subtotal) {
+                        throw new HttpException(422, 'Insurance amount cannot exceed the subtotal.');
+                    }
+                    $patientShareBeforeDiscount = max(0, $subtotal - $effectiveIns);
+                    if ($discountAmount > $patientShareBeforeDiscount) {
+                        throw new HttpException(422, sprintf(
+                            'Discount (UGX %s) cannot exceed the patient\'s share (UGX %s).',
+                            number_format($discountAmount),
+                            number_format($patientShareBeforeDiscount)
+                        ));
+                    }
+                }
+
+                $cappedInsurance = min($effectiveIns, $subtotal);
+                $patientShareBeforeDiscount = max(0, $subtotal - $cappedInsurance);
+                $cappedDiscount = min($discountAmount, $patientShareBeforeDiscount);
+                $patientTotal = max(0, $patientShareBeforeDiscount - $cappedDiscount);
+            }
 
             $dueDays = (int) ($clinicSettings['invoice_due_days'] ?? 14);
             $dueDate = ! empty($data['due_date'])
@@ -264,12 +358,47 @@ class InvoiceService
 
             $invoice->items()->createMany($preparedLines);
 
+            if ($cappedInsurance > 0) {
+                InvoiceInsurance::recordSnapshot(
+                    invoice: $invoice,
+                    policy: $policy,
+                    actor: $actor,
+                    mode: $resolvedMode === InvoiceInsurance::MODE_COMPUTED
+                        ? InvoiceInsurance::MODE_COMPUTED
+                        : InvoiceInsurance::MODE_MANUAL,
+                    copayPercent: $copayPercent,
+                    manualReason: $resolvedMode === InvoiceInsurance::MODE_MANUAL ? $manualReason : null,
+                    fallbackProviderName: $insuranceProviderName,
+                    fallbackProviderId: $insuranceProviderId
+                );
+
+                AuditLog::record(
+                    action: $resolvedMode === InvoiceInsurance::MODE_MANUAL
+                        ? 'invoice_insurance_manual_override'
+                        : 'invoice_insurance_applied',
+                    auditableType: 'Invoice',
+                    auditableId: $invoice->id,
+                    oldValues: ['insurance_amount' => 0],
+                    newValues: [
+                        'mode' => $resolvedMode,
+                        'insurance_amount' => $cappedInsurance,
+                        'patient_total' => $patientTotal,
+                        'provider_name' => $insuranceProviderName,
+                        'patient_insurance_id' => $patientInsuranceId,
+                        'copay_percent' => $copayPercent,
+                        'manual_reason' => $manualReason,
+                        'user_id' => $actor->id,
+                    ],
+                    isFinancial: true
+                );
+            }
+
             if ($lockedPlanItems->isNotEmpty()) {
                 TreatmentPlanItem::whereIn('id', $lockedPlanItems->pluck('id'))
                     ->update(['billed_invoice_id' => $invoice->id]);
             }
 
-            return $invoice->load(['patient', 'items', 'payments.receivedBy']);
+            return $invoice->load(['patient', 'items', 'payments.receivedBy', 'insuranceSnapshot']);
         });
     }
 
@@ -301,24 +430,24 @@ class InvoiceService
     }
 
     /**
-     * Narrowly scoped method for clearing a consultation invoice via an active,
-     * consultation-covering patient insurance policy (sets insurance_amount = subtotal,
-     * patient total = 0, status = paid using the existing total-zero logic).
+     * Apply computed insurance coverage (from CoverageCalculator) onto a consultation invoice,
+     * persisting per-line splits, invoice totals, and an immutable invoice_insurance snapshot.
+     *
+     * @param  array<string, mixed>  $calc
      */
-    public function applyConsultationInsurance(
+    public function applyConsultationInsuranceSplit(
         User $actor,
         Invoice $invoice,
-        string $providerName,
-        ?int $providerId = null,
-        ?int $patientInsuranceId = null
+        PatientInsurance $policy,
+        array $calc
     ): Invoice {
-        return DB::transaction(function () use ($invoice, $providerName, $providerId, $patientInsuranceId) {
-            $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($actor, $invoice, $policy, $calc) {
+            $locked = Invoice::with('items')->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->invoice_type !== Invoice::TYPE_CONSULTATION) {
                 throw new HttpException(422, 'Insurance consultation clearance applies only to consultation invoices.');
             }
-            if ($locked->status === 'void') {
+            if ($locked->status === Invoice::STATUS_VOID) {
                 throw new HttpException(409, 'Cannot apply insurance to a voided consultation invoice.');
             }
             $netPaid = (int) Payment::where('invoice_id', $locked->id)->sum('amount');
@@ -327,27 +456,56 @@ class InvoiceService
                 throw new HttpException(409, 'Payments have already been recorded on this consultation invoice.');
             }
 
+            $calcLinesById = collect($calc['lines'])->keyBy('id');
+            foreach ($locked->items as $index => $item) {
+                $cl = $calcLinesById->get($item->id) ?? ($calc['lines'][$index] ?? null);
+                if ($cl) {
+                    $item->update([
+                        'coverage_status' => $cl['coverage_status'],
+                        'insurer_amount' => (int) $cl['insurer_amount'],
+                        'patient_amount' => (int) $cl['patient_amount'],
+                    ]);
+                }
+            }
+
+            $insurerTotal = (int) $calc['insurer_total'];
+            $patientTotal = (int) $calc['patient_total'];
+            $provider = $policy->provider;
+
             $locked->update([
-                'insurance_amount' => (int) $locked->subtotal,
-                'insurance_provider_name' => $providerName,
-                'insurance_provider_id' => $providerId,
-                'patient_insurance_id' => $patientInsuranceId,
-                'total' => 0,
-                'balance' => 0,
-                'status' => 'paid',
+                'insurance_amount' => $insurerTotal,
+                'insurance_provider_name' => $insurerTotal > 0 ? $provider->name : null,
+                'insurance_provider_id' => $insurerTotal > 0 ? $provider->id : null,
+                'patient_insurance_id' => $insurerTotal > 0 ? $policy->id : null,
+                'total' => $patientTotal,
+                'balance' => $patientTotal,
+                'status' => $patientTotal === 0 ? Invoice::STATUS_PAID : Invoice::STATUS_ISSUED,
             ]);
 
-            return $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']);
+            if ($insurerTotal > 0) {
+                InvoiceInsurance::recordSnapshot(
+                    invoice: $locked,
+                    policy: $policy,
+                    actor: $actor,
+                    mode: InvoiceInsurance::MODE_COMPUTED,
+                    copayPercent: (int) $calc['copay_percent']
+                );
+            } else {
+                InvoiceInsurance::where('invoice_id', $locked->id)->delete();
+            }
+
+            return $locked->fresh()->load(['patient', 'items', 'payments.receivedBy', 'insuranceSnapshot']);
         });
     }
 
     /**
-     * Revert an insurance-cleared consultation invoice back to unpaid/issued.
+     * Revert or remove insurance from a consultation invoice, restoring full patient fee
+     * and deleting the invoice_insurance snapshot.
      */
     public function revertConsultationInsurance(User $actor, Invoice $invoice): Invoice
     {
         return DB::transaction(function () use ($invoice) {
-            $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $locked = Invoice::with('items')->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->invoice_type !== Invoice::TYPE_CONSULTATION) {
                 throw new HttpException(409, 'Only consultation invoices can revert consultation insurance clearance.');
@@ -360,6 +518,16 @@ class InvoiceService
                 throw new HttpException(409, 'Payments have already been recorded on this consultation invoice.');
             }
 
+            foreach ($locked->items as $item) {
+                $item->update([
+                    'coverage_status' => InvoiceItem::COVERAGE_NOT_APPLICABLE,
+                    'insurer_amount' => 0,
+                    'patient_amount' => (int) $item->line_total,
+                ]);
+            }
+
+            InvoiceInsurance::where('invoice_id', $locked->id)->delete();
+
             $subtotal = (int) $locked->subtotal;
             $locked->update([
                 'insurance_amount' => 0,
@@ -371,7 +539,7 @@ class InvoiceService
                 'status' => $subtotal === 0 ? Invoice::STATUS_PAID : Invoice::STATUS_ISSUED,
             ]);
 
-            return $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']);
+            return $locked->fresh()->load(['patient', 'items', 'payments.receivedBy', 'insuranceSnapshot']);
         });
     }
 
@@ -391,6 +559,10 @@ class InvoiceService
             }
             if ($locked->status === Invoice::STATUS_ABANDONED) {
                 throw new HttpException(422, 'Cannot record a payment on an abandoned invoice.');
+            }
+
+            if (($data['method'] ?? '') === 'insurance') {
+                throw new HttpException(422, 'Insurer payments are recorded as insurer remittances.');
             }
 
             $amount = (int) $data['amount'];
@@ -429,10 +601,12 @@ class InvoiceService
                     ->first();
 
                 if ($visit) {
+                    $isInsuredCopay = (int) $locked->insurance_amount > 0;
                     $visit->update([
                         'consultation_cleared_via' => Visit::CLEARED_PAYMENT,
                         'consultation_cleared_at' => now(),
                         'consultation_cleared_by' => $actor->id,
+                        'consultation_cleared_note' => $isInsuredCopay ? 'Insurance co-pay' : null,
                     ]);
 
                     $this->stateMachine()->transition(
@@ -496,7 +670,7 @@ class InvoiceService
             }
 
             return [
-                'invoice' => $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']),
+                'invoice' => $locked->fresh()->load(['patient', 'items', 'payments.receivedBy', 'insuranceSnapshot']),
                 'payment' => $payment->load('receivedBy'),
             ];
         });
@@ -615,6 +789,7 @@ class InvoiceService
                         'consultation_cleared_via' => null,
                         'consultation_cleared_at' => null,
                         'consultation_cleared_by' => null,
+                        'consultation_cleared_note' => null,
                     ]);
 
                     $this->stateMachine()->transition(

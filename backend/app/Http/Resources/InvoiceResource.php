@@ -9,6 +9,10 @@ class InvoiceResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $snap = $this->relationLoaded('insuranceSnapshot')
+            ? $this->insuranceSnapshot
+            : $this->insuranceSnapshot()->first();
+
         return [
             'id' => $this->id,
             'invoice_number' => $this->invoice_number,
@@ -26,6 +30,19 @@ class InvoiceResource extends JsonResource
             'insurance_provider_name' => $this->insurance_provider_name,
             'insurance_provider_id' => $this->insurance_provider_id,
             'patient_insurance_id' => $this->patient_insurance_id,
+            'insurance_snapshot' => $snap ? [
+                'provider_name' => $snap->provider_name,
+                'member_number' => $snap->member_number,
+                'policy_number' => $snap->policy_number,
+                'scheme_name' => $snap->scheme_name,
+                'employer_name' => $snap->employer_name,
+                'principal_name' => $snap->principal_name,
+                'principal_member_number' => $snap->principal_member_number,
+                'relationship_to_principal' => $snap->relationship_to_principal,
+                'copay_percent' => $snap->copay_percent,
+                'mode' => $snap->mode,
+                'manual_reason' => $snap->manual_reason,
+            ] : null,
             'total' => (int) $this->total,
             'amount_paid' => (int) $this->amount_paid,
             'balance' => (int) $this->balance,
@@ -40,6 +57,9 @@ class InvoiceResource extends JsonResource
                 'quantity' => (int) $item->quantity,
                 'unit_price' => (int) $item->unit_price,
                 'line_total' => (int) $item->line_total,
+                'coverage_status' => $item->coverage_status ?? 'not_applicable',
+                'insurer_amount' => (int) ($item->insurer_amount ?? 0),
+                'patient_amount' => $item->patient_amount !== null ? (int) $item->patient_amount : (int) $item->line_total,
             ])->values()->all(), []),
             'payments' => $this->whenLoaded('payments', fn () => PaymentResource::collection($this->payments)->resolve($request), []),
         ];

@@ -14,17 +14,20 @@ import {
   Receipt,
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   XCircle,
 } from "lucide-react";
 import {
   clinicalApi,
+  type CoveragePreviewResult,
   type Invoice,
   type VisitBillMedicineItem,
 } from "@/api";
+import { InsuranceVisitFormCard } from "@/components/billing/insurance-visit-form-card";
 import { RecordPaymentModal } from "@/components/billing/record-payment-modal";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
-import { calculateInvoiceTotals, requiresDiscountApproval } from "@/lib/billing-math";
+import { requiresDiscountApproval } from "@/lib/billing-math";
 import { formatDate, formatDateTime, formatUGX } from "@/lib/formatters";
 import { VISIT_STATUS_LABELS, visitStatusVariant } from "@/lib/visit-utils";
 import { invoiceBadgeVariant, invoiceStatusLabel } from "@/pages/invoice-detail-page";
@@ -66,11 +69,21 @@ export function VisitBillingPage() {
     enabled: canAccess && Number.isFinite(visitId) && visitId > 0,
   });
 
-  // Adjustments form state (preview mode)
+  // Adjustments & Insurance form state (preview mode)
   const [discountAmount, setDiscountAmount] = React.useState(0);
   const [discountReason, setDiscountReason] = React.useState("");
-  const [insuranceAmount, setInsuranceAmount] = React.useState(0);
-  const [insuranceProviderName, setInsuranceProviderName] = React.useState("");
+  const [applyInsurance, setApplyInsurance] = React.useState(false);
+  const [selectedPolicyId, setSelectedPolicyId] = React.useState<number | null>(null);
+  const [cardSeenChecked, setCardSeenChecked] = React.useState(false);
+  const [selfPayReason, setSelfPayReason] = React.useState("");
+  const [insuranceInitialized, setInsuranceInitialized] = React.useState(false);
+
+  // Admin-only manual insurer share adjustment
+  const [manualAdjustOpen, setManualAdjustOpen] = React.useState(false);
+  const [manualInsuranceAmount, setManualInsuranceAmount] = React.useState(0);
+  const [manualInsuranceProviderName, setManualInsuranceProviderName] = React.useState("");
+  const [manualReason, setManualReason] = React.useState("");
+
   const [dueDate, setDueDate] = React.useState("");
   const [dueDateInitialized, setDueDateInitialized] = React.useState(false);
   const [noChargeNote, setNoChargeNote] = React.useState("");
@@ -103,20 +116,54 @@ export function VisitBillingPage() {
     }
   }, [bill, dueDateInitialized]);
 
+  const eligiblePolicies = React.useMemo(
+    () =>
+      bill?.eligible_policies ??
+      (bill?.patient_insurances ?? []).filter((p) => p.eligibility?.eligible),
+    [bill]
+  );
+
   React.useEffect(() => {
-    if (!bill) return;
-    if (insuranceAmount <= 0) {
-      setInsuranceProviderName("");
-      return;
-    }
-    if (bill.patient_insurances.length === 1 && !insuranceProviderName) {
-      setInsuranceProviderName(bill.patient_insurances[0].provider_name);
-    }
-  }, [bill, insuranceAmount, insuranceProviderName]);
+    if (!bill || insuranceInitialized) return;
+    const defaultPolicyId =
+      bill.selected_policy_id ??
+      (eligiblePolicies.length === 1 ? eligiblePolicies[0].id : null);
+    setSelectedPolicyId(defaultPolicyId);
+    setApplyInsurance(defaultPolicyId !== null);
+    setCardSeenChecked(Boolean(bill.card_already_seen && defaultPolicyId === bill.visit.patient_insurance_id));
+    setInsuranceInitialized(true);
+  }, [bill, eligiblePolicies, insuranceInitialized]);
+
+  // Backend coverage preview (single source of truth; never duplicate coverage math in frontend)
+  const effectivePreviewPolicyId =
+    !manualAdjustOpen && applyInsurance && selectedPolicyId ? selectedPolicyId : null;
+
+  const coveragePreviewQuery = useQuery({
+    queryKey: [
+      "visits",
+      "bill-coverage-preview",
+      visitId,
+      effectivePreviewPolicyId,
+      discountAmount,
+    ],
+    queryFn: () =>
+      clinicalApi.previewVisitBillCoverage(visitId, {
+        patient_insurance_id: effectivePreviewPolicyId,
+        discount_amount: discountAmount,
+      }),
+    enabled:
+      canAccess &&
+      bill?.mode === "preview" &&
+      (bill?.preview_lines.length ?? 0) > 0 &&
+      !manualAdjustOpen,
+    retry: false,
+  });
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["visits", "bill", visitId] });
+    queryClient.invalidateQueries({ queryKey: ["visits", "insurance-form", visitId] });
     queryClient.invalidateQueries({ queryKey: ["visits"] });
+    queryClient.invalidateQueries({ queryKey: ["insurance-forms"] });
     queryClient.invalidateQueries({ queryKey: ["invoices"] });
     queryClient.invalidateQueries({ queryKey: ["patients"] });
     queryClient.invalidateQueries({ queryKey: ["appointments"] });
@@ -124,17 +171,33 @@ export function VisitBillingPage() {
 
   const issueMutation = useMutation({
     mutationFn: () => {
-      const matchedPolicy =
-        insuranceAmount > 0
-          ? bill?.patient_insurances.find((i) => i.provider_name === insuranceProviderName.trim())
-          : undefined;
+      if (manualAdjustOpen && isAdmin) {
+        const matchedPolicy = (bill?.patient_insurances ?? []).find(
+          (i) => i.provider_name === manualInsuranceProviderName.trim()
+        );
+        return clinicalApi.issueVisitBill(visitId, {
+          discount_amount: discountAmount,
+          discount_reason: discountAmount > 0 ? discountReason.trim() : null,
+          insurance_mode: "manual",
+          manual_reason: manualReason.trim(),
+          insurance_amount: manualInsuranceAmount,
+          insurance_provider_name: manualInsuranceAmount > 0 ? manualInsuranceProviderName.trim() : null,
+          insurance_provider_id: matchedPolicy ? matchedPolicy.provider_id : null,
+          patient_insurance_id: matchedPolicy ? matchedPolicy.id : null,
+          due_date: dueDate || null,
+          no_charge_note: noChargeNote.trim() || null,
+        });
+      }
+
+      const applying = Boolean(applyInsurance && selectedPolicyId);
       return clinicalApi.issueVisitBill(visitId, {
         discount_amount: discountAmount,
         discount_reason: discountAmount > 0 ? discountReason.trim() : null,
-        insurance_amount: insuranceAmount,
-        insurance_provider_name: insuranceAmount > 0 ? insuranceProviderName.trim() : null,
-        insurance_provider_id: matchedPolicy ? matchedPolicy.provider_id : null,
-        patient_insurance_id: matchedPolicy ? matchedPolicy.id : null,
+        apply_insurance: applying,
+        patient_insurance_id: applying ? selectedPolicyId : null,
+        card_seen: applying ? cardSeenChecked : false,
+        self_pay_reason:
+          !applying && eligiblePolicies.length > 0 ? selfPayReason.trim() : null,
         due_date: dueDate || null,
         no_charge_note: noChargeNote.trim() || null,
       });
@@ -314,42 +377,66 @@ export function VisitBillingPage() {
   const consultationInv = bill.consultation_invoice;
   const previewSubtotal = bill.preview_lines.reduce((s, l) => s + l.line_total, 0);
 
-  const previewCalc = calculateInvoiceTotals({
-    items: bill.preview_lines.map((l) => ({ quantity: l.quantity, unit_price: l.unit_price })),
-    discountAmount,
-    insuranceAmount,
-  });
+  const selectedPolicy =
+    eligiblePolicies.find((p) => p.id === selectedPolicyId) ?? null;
+  const ineligiblePolicies = bill.patient_insurances.filter((p) => !p.eligibility?.eligible);
+
+  const activeCoveragePreview: CoveragePreviewResult | null =
+    coveragePreviewQuery.data?.data ??
+    (discountAmount === 0 && effectivePreviewPolicyId === (bill.selected_policy_id ?? null)
+      ? (bill.coverage_preview ?? null)
+      : null);
+
+  const previewInsurerTotal = manualAdjustOpen
+    ? manualInsuranceAmount
+    : (activeCoveragePreview?.insurer_total ?? 0);
+  const previewPatientShareBeforeDiscount = Math.max(0, previewSubtotal - previewInsurerTotal);
+  const previewPatientTotal = manualAdjustOpen
+    ? Math.max(0, previewPatientShareBeforeDiscount - discountAmount)
+    : (activeCoveragePreview?.patient_total ?? Math.max(0, previewPatientShareBeforeDiscount - discountAmount));
+
+  const previewError = coveragePreviewQuery.isError
+    ? getPlainErrorMessage(coveragePreviewQuery.error)
+    : null;
 
   const overDiscountLimit = requiresDiscountApproval(
     discountAmount,
     bill.discount_approval_limit,
     user?.role
   );
-  const discountExceedsSubtotal = discountAmount > previewSubtotal;
-  const insuranceExceedsRemaining =
-    insuranceAmount > Math.max(0, previewSubtotal - discountAmount);
+  const discountExceedsPatientShare = discountAmount > previewPatientShareBeforeDiscount;
   const missingDiscountReason = discountAmount > 0 && discountReason.trim().length === 0;
-  const missingInsuranceProvider =
-    insuranceAmount > 0 && insuranceProviderName.trim().length === 0;
+  const needsSelfPayReason =
+    !manualAdjustOpen && !applyInsurance && eligiblePolicies.length > 0 && bill.preview_lines.length > 0;
+  const missingSelfPayReason = needsSelfPayReason && selfPayReason.trim().length < 3;
+  const manualInvalid =
+    manualAdjustOpen &&
+    (manualInsuranceAmount > previewSubtotal ||
+      manualReason.trim().length < 3 ||
+      (manualInsuranceAmount > 0 && manualInsuranceProviderName.trim().length === 0));
 
   const canSubmitIssue =
     !issueMutation.isPending &&
     !overDiscountLimit &&
-    !discountExceedsSubtotal &&
-    !insuranceExceedsRemaining &&
+    !discountExceedsPatientShare &&
     !missingDiscountReason &&
-    !missingInsuranceProvider;
+    !missingSelfPayReason &&
+    !manualInvalid &&
+    !previewError;
 
   const canHandleMedicines =
     visit.status === "awaiting_medicine" ||
     (visit.status === "awaiting_payment" && visit.medicine_released_early);
   const pendingMedicines = bill.medicines.filter((m) => m.collection_status === "pending");
 
-  const activeTreatmentTotal = isPreview ? previewCalc.total : bill.combined.treatment_total;
-  const activeTreatmentBalance = isPreview ? previewCalc.total : bill.combined.treatment_balance;
+  const activeTreatmentTotal = isPreview ? previewPatientTotal : bill.combined.treatment_total;
+  const activeTreatmentBalance = isPreview ? previewPatientTotal : bill.combined.treatment_balance;
+  const activeTreatmentInsurer = isPreview ? previewInsurerTotal : bill.combined.treatment_insurance;
   const combinedTotal = bill.combined.consultation_total + activeTreatmentTotal;
   const combinedPaid = bill.combined.consultation_paid + bill.combined.treatment_paid;
   const combinedBalance = bill.combined.consultation_balance + activeTreatmentBalance;
+  const visitHasInsurerShare =
+    (consultationInv?.insurance_amount ?? 0) + (treatmentInv?.insurance_amount ?? 0) > 0;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-lg">
@@ -579,6 +666,13 @@ export function VisitBillingPage() {
                         <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Qty</th>
                         <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Unit price</th>
                         <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Line total</th>
+                        {treatmentInv.insurance_amount > 0 ? (
+                          <>
+                            <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Coverage</th>
+                            <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Insurer</th>
+                            <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Patient</th>
+                          </>
+                        ) : null}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -599,6 +693,25 @@ export function VisitBillingPage() {
                           <td className="px-md py-sm text-right font-body text-body-medium tabular-nums">
                             {formatUGX(item.line_total)}
                           </td>
+                          {treatmentInv.insurance_amount > 0 ? (
+                            <>
+                              <td className="px-md py-sm">
+                                {item.coverage_status === "excluded" ? (
+                                  <Badge variant="overdue">Excluded</Badge>
+                                ) : item.coverage_status === "covered" ? (
+                                  <Badge variant="paid">Covered</Badge>
+                                ) : (
+                                  <span className="font-caption text-caption text-text-secondary">—</span>
+                                )}
+                              </td>
+                              <td className="px-md py-sm text-right font-body text-body-md tabular-nums text-text-primary">
+                                {formatUGX(item.insurer_amount ?? 0)}
+                              </td>
+                              <td className="px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
+                                {formatUGX(item.patient_amount ?? item.line_total)}
+                              </td>
+                            </>
+                          ) : null}
                         </tr>
                       ))}
                     </tbody>
@@ -611,6 +724,318 @@ export function VisitBillingPage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Insurance Coverage Card (Preview Mode — above Adjustments) */}
+          {isPreview && bill.preview_lines.length > 0 ? (
+            <Card>
+              <CardHeader className="flex-wrap gap-sm">
+                <div className="flex items-center gap-sm">
+                  <ShieldCheck className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <CardTitle>Insurance</CardTitle>
+                </div>
+                {eligiblePolicies.length > 0 && !manualAdjustOpen ? (
+                  <label className="inline-flex cursor-pointer items-center gap-xs font-body text-body-medium text-text-primary">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label="Apply insurance"
+                      checked={applyInsurance}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setApplyInsurance(checked);
+                        if (checked && !selectedPolicyId && eligiblePolicies.length > 0) {
+                          setSelectedPolicyId(eligiblePolicies[0].id);
+                        }
+                      }}
+                    />
+                    <span>Apply insurance</span>
+                  </label>
+                ) : null}
+              </CardHeader>
+              <CardContent className="flex flex-col gap-md">
+                {eligiblePolicies.length > 0 ? (
+                  <>
+                    {eligiblePolicies.length > 1 ? (
+                      <FormField label="Insurance policy" htmlFor="vb-policy-select">
+                        <Select
+                          disabled={!applyInsurance || manualAdjustOpen}
+                          value={selectedPolicyId ? String(selectedPolicyId) : ""}
+                          onValueChange={(v) => {
+                            const id = Number(v);
+                            setSelectedPolicyId(id);
+                            setCardSeenChecked(
+                              Boolean(bill.card_already_seen && id === visit.patient_insurance_id)
+                            );
+                          }}
+                        >
+                          <SelectTrigger id="vb-policy-select">
+                            <SelectValue placeholder="Choose eligible policy" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {eligiblePolicies.map((p) => (
+                              <SelectItem key={p.id} value={String(p.id)}>
+                                {p.provider_name} · #{p.member_number} (Co-pay{" "}
+                                {p.effective_copay_percent ?? p.provider_default_copay_percent ?? 0}%)
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </FormField>
+                    ) : selectedPolicy ? (
+                      <div className="flex flex-wrap items-center justify-between gap-sm rounded border border-border bg-surface-subtle/50 px-md py-sm">
+                        <div className="flex flex-wrap items-center gap-sm">
+                          <span className="font-body text-body-semibold text-text-primary">
+                            {selectedPolicy.provider_name}
+                          </span>
+                          <span className="font-body text-body-md tabular-nums text-text-secondary">
+                            Member #{selectedPolicy.member_number}
+                          </span>
+                          <Badge variant="paid">Verified</Badge>
+                          <Badge variant="neutral">
+                            Co-pay{" "}
+                            {selectedPolicy.effective_copay_percent ??
+                              selectedPolicy.provider_default_copay_percent ??
+                              0}
+                            %
+                          </Badge>
+                        </div>
+                        {bill.card_already_seen && selectedPolicy.id === visit.patient_insurance_id ? (
+                          <span className="font-caption text-caption text-status-paid-text">
+                            Card checked
+                            {visit.insurance_card_seen_by_name
+                              ? ` by ${visit.insurance_card_seen_by_name}`
+                              : ""}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {/* Card check checkbox only when not already confirmed for this policy */}
+                    {applyInsurance &&
+                    selectedPolicy &&
+                    !manualAdjustOpen &&
+                    !(bill.card_already_seen && selectedPolicy.id === visit.patient_insurance_id) ? (
+                      <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
+                        <input
+                          type="checkbox"
+                          checked={cardSeenChecked}
+                          onChange={(e) => setCardSeenChecked(e.target.checked)}
+                        />
+                        <span>I have seen the patient&apos;s insurance card for this policy</span>
+                      </label>
+                    ) : null}
+
+                    {/* Switching insurance off requires a reason */}
+                    {needsSelfPayReason ? (
+                      <FormField
+                        label="Reason for billing as self-pay"
+                        htmlFor="vb-self-pay-reason"
+                        required
+                        error={
+                          missingSelfPayReason
+                            ? "Enter a reason (at least 3 characters) to bill as self-pay."
+                            : undefined
+                        }
+                      >
+                        <Input
+                          id="vb-self-pay-reason"
+                          value={selfPayReason}
+                          onChange={(e) => setSelfPayReason(e.target.value)}
+                          placeholder="e.g. Patient chose to pay cash for this visit"
+                        />
+                      </FormField>
+                    ) : null}
+
+                    {/* Backend-computed per-line coverage split table */}
+                    {!manualAdjustOpen && activeCoveragePreview && activeCoveragePreview.lines.length > 0 ? (
+                      <div className="overflow-x-auto rounded border border-border">
+                        <table className="w-full border-collapse text-left">
+                          <thead>
+                            <tr className="border-b border-border bg-surface-subtle">
+                              <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Line</th>
+                              <th className="px-md py-sm font-label text-label-sm uppercase text-text-secondary">Coverage</th>
+                              <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Insurer pays</th>
+                              <th className="px-md py-sm text-right font-label text-label-sm uppercase text-text-secondary">Patient pays</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {activeCoveragePreview.lines.map((line, idx) => (
+                              <tr key={`${line.kind ?? "l"}-${line.source_id ?? idx}`}>
+                                <td className="px-md py-sm font-body text-body-medium text-text-primary">
+                                  {line.description}
+                                </td>
+                                <td className="px-md py-sm">
+                                  {line.coverage_status === "covered" ? (
+                                    <Badge variant="paid">Covered</Badge>
+                                  ) : line.coverage_status === "excluded" ? (
+                                    <Badge variant="overdue">Excluded</Badge>
+                                  ) : (
+                                    <Badge variant="neutral">Self-pay</Badge>
+                                  )}
+                                </td>
+                                <td className="px-md py-sm text-right font-body text-body-md tabular-nums text-text-primary">
+                                  {formatUGX(line.insurer_amount)}
+                                </td>
+                                <td className="px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
+                                  {formatUGX(line.patient_amount)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+
+                    {previewError ? (
+                      <div
+                        role="alert"
+                        className="rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
+                      >
+                        {previewError}
+                      </div>
+                    ) : null}
+
+                    {/* Insurance summary bar */}
+                    <div className="grid grid-cols-1 gap-sm rounded border border-border bg-background p-md sm:grid-cols-3">
+                      <div className="flex flex-col">
+                        <span className="font-caption text-caption text-text-secondary">Insurer pays (claim)</span>
+                        <span className="font-body text-body-semibold tabular-nums text-primary">
+                          {formatUGX(previewInsurerTotal)}
+                        </span>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="font-caption text-caption text-text-secondary">Discount</span>
+                        <span className="font-body text-body-semibold tabular-nums text-text-primary">
+                          {formatUGX(discountAmount)}
+                        </span>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="font-caption text-caption text-text-secondary">Patient pays</span>
+                        <span className="font-body text-body-semibold tabular-nums text-text-primary">
+                          {formatUGX(previewPatientTotal)}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col gap-sm">
+                    {ineligiblePolicies.length > 0 ? (
+                      <div className="rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text">
+                        <strong>No eligible insurance policy:</strong>{" "}
+                        {ineligiblePolicies
+                          .map(
+                            (p) =>
+                              `${p.provider_name}: ${p.eligibility?.message ?? p.eligibility?.reason ?? "Not eligible"}`
+                          )
+                          .join(" · ")}
+                      </div>
+                    ) : (
+                      <p className="font-body text-body-md text-text-secondary">
+                        No insurance policy on file for this patient. You can issue this bill as self-pay or add a policy first.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-md">
+                      {ineligiblePolicies.some(
+                        (p) => p.eligibility?.reason === "unverified" && p.member_number.trim() !== ""
+                      ) ? (
+                        <Link
+                          to={`/patients/${visit.patient_id}?tab=billing`}
+                          className="font-label text-label-sm text-primary hover:underline"
+                        >
+                          Verify now
+                        </Link>
+                      ) : null}
+                      <Link
+                        to={`/patients/${visit.patient_id}?tab=billing`}
+                        className="font-label text-label-sm text-primary hover:underline"
+                      >
+                        Add policy
+                      </Link>
+                    </div>
+                  </div>
+                )}
+
+                {/* Admin-only manual override */}
+                {isAdmin ? (
+                  <div className="border-t border-border pt-sm">
+                    {!manualAdjustOpen ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setManualAdjustOpen(true);
+                          setManualInsuranceAmount(previewInsurerTotal);
+                          setManualInsuranceProviderName(selectedPolicy?.provider_name ?? "");
+                          setManualReason("");
+                        }}
+                      >
+                        <span>Adjust insurer share (Admin override)</span>
+                      </Button>
+                    ) : (
+                      <div className="flex flex-col gap-md rounded border border-status-pending-border bg-status-pending-bg/40 p-md">
+                        <div className="flex items-center justify-between">
+                          <span className="font-label text-label-sm text-text-primary">
+                            Manual insurer share override (audited)
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setManualAdjustOpen(false)}
+                          >
+                            Use automatic split
+                          </Button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
+                          <FormField
+                            label="Insurer share (UGX)"
+                            htmlFor="vb-manual-ins"
+                            error={
+                              manualInsuranceAmount > previewSubtotal
+                                ? "Cannot exceed subtotal."
+                                : undefined
+                            }
+                          >
+                            <MoneyInput
+                              id="vb-manual-ins"
+                              value={manualInsuranceAmount}
+                              onChange={setManualInsuranceAmount}
+                            />
+                          </FormField>
+                          <FormField label="Insurance provider" htmlFor="vb-manual-prov" required>
+                            <Input
+                              id="vb-manual-prov"
+                              value={manualInsuranceProviderName}
+                              onChange={(e) => setManualInsuranceProviderName(e.target.value)}
+                              placeholder="Provider name"
+                            />
+                          </FormField>
+                        </div>
+                        <FormField
+                          label="Reason for manual adjustment"
+                          htmlFor="vb-manual-reason"
+                          required
+                          error={
+                            manualReason.trim().length < 3
+                              ? "Reason must be at least 3 characters."
+                              : undefined
+                          }
+                        >
+                          <Input
+                            id="vb-manual-reason"
+                            value={manualReason}
+                            onChange={(e) => setManualReason(e.target.value)}
+                            placeholder="e.g. Insurer confirmed special tariff cap"
+                          />
+                        </FormField>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
 
           {/* Adjustments Card (Preview Mode Only) */}
           {isPreview ? (
@@ -636,12 +1061,12 @@ export function VisitBillingPage() {
                         htmlFor="vb-discount"
                         hint={
                           isReceptionist
-                            ? `Receptionist limit: ${formatUGX(bill.discount_approval_limit)}`
-                            : "Admin unlimited"
+                            ? `Receptionist limit: ${formatUGX(bill.discount_approval_limit)} · Max patient share: ${formatUGX(previewPatientShareBeforeDiscount)}`
+                            : `Admin unlimited · Max patient share: ${formatUGX(previewPatientShareBeforeDiscount)}`
                         }
                         error={
-                          discountExceedsSubtotal
-                            ? "Discount cannot exceed the subtotal."
+                          discountExceedsPatientShare
+                            ? `Discount cannot exceed the patient's share (${formatUGX(previewPatientShareBeforeDiscount)}).`
                             : overDiscountLimit
                               ? `Discounts above ${formatUGX(bill.discount_approval_limit)} require Admin or Accountant approval.`
                               : undefined
@@ -672,62 +1097,6 @@ export function VisitBillingPage() {
                       </FormField>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
-                      <FormField
-                        label="Insurance portion (UGX)"
-                        htmlFor="vb-insurance"
-                        error={
-                          insuranceExceedsRemaining
-                            ? "Insurance amount cannot exceed the remaining amount after discount."
-                            : undefined
-                        }
-                      >
-                        <MoneyInput
-                          id="vb-insurance"
-                          value={insuranceAmount}
-                          onChange={setInsuranceAmount}
-                        />
-                      </FormField>
-
-                      <FormField
-                        label="Insurance provider"
-                        htmlFor="vb-insurer"
-                        required={insuranceAmount > 0}
-                        error={
-                          missingInsuranceProvider
-                            ? "Select or enter an insurance provider."
-                            : undefined
-                        }
-                      >
-                        {bill.patient_insurances.length > 0 ? (
-                          <Select
-                            disabled={insuranceAmount <= 0}
-                            value={insuranceProviderName}
-                            onValueChange={setInsuranceProviderName}
-                          >
-                            <SelectTrigger id="vb-insurer">
-                              <SelectValue placeholder="Choose active insurer" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {bill.patient_insurances.map((ins) => (
-                                <SelectItem key={ins.id} value={ins.provider_name}>
-                                  {ins.provider_name} ({ins.member_number})
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Input
-                            id="vb-insurer"
-                            disabled={insuranceAmount <= 0}
-                            value={insuranceProviderName}
-                            onChange={(e) => setInsuranceProviderName(e.target.value)}
-                            placeholder="Enter insurer name"
-                          />
-                        )}
-                      </FormField>
-                    </div>
-
                     <div className="max-w-xs">
                       <FormField label="Due date" htmlFor="vb-due-date">
                         <DatePicker id="vb-due-date" value={dueDate} onChange={setDueDate} />
@@ -752,7 +1121,7 @@ export function VisitBillingPage() {
                   <div className="flex flex-wrap items-center gap-sm">
                     <Button
                       type="button"
-                      variant={bill.preview_lines.length > 0 && previewCalc.total > 0 ? "secondary" : "primary"}
+                      variant={bill.preview_lines.length > 0 && previewPatientTotal > 0 ? "secondary" : "primary"}
                       disabled={!canSubmitIssue}
                       onClick={() => {
                         setOpenPaymentAfterIssue(false);
@@ -767,7 +1136,7 @@ export function VisitBillingPage() {
                             : "Issue bill"}
                       </span>
                     </Button>
-                    {bill.preview_lines.length > 0 && previewCalc.total > 0 ? (
+                    {bill.preview_lines.length > 0 && previewPatientTotal > 0 ? (
                       <Button
                         type="button"
                         variant="primary"
@@ -789,6 +1158,15 @@ export function VisitBillingPage() {
                 </div>
               </CardContent>
             </Card>
+          ) : null}
+
+          {/* Insurance Visit Form Section (shown after issue or whenever visit has an insurer share) */}
+          {visitHasInsurerShare || bill.insurance_form?.needed ? (
+            <InsuranceVisitFormCard
+              visitId={visit.id}
+              patientName={visit.patient_name}
+              initialSummary={bill.insurance_form}
+            />
           ) : null}
 
           {/* Payment History Section (After Issuing) */}
@@ -1042,16 +1420,16 @@ export function VisitBillingPage() {
                   </span>
                 </div>
               ) : null}
-              {(isPreview ? insuranceAmount : bill.combined.treatment_insurance) > 0 ? (
+              {activeTreatmentInsurer > 0 ? (
                 <div className="flex items-center justify-between">
-                  <span className="text-text-secondary">Insurance</span>
-                  <span className="tabular-nums">
-                    - {formatUGX(isPreview ? insuranceAmount : bill.combined.treatment_insurance)}
+                  <span className="text-text-secondary">Insurer share (claim)</span>
+                  <span className="tabular-nums text-primary">
+                    - {formatUGX(activeTreatmentInsurer)}
                   </span>
                 </div>
               ) : null}
               <div className="flex items-center justify-between border-t border-border pt-sm font-semibold">
-                <span>Combined total</span>
+                <span>Patient pays (combined)</span>
                 <span className="tabular-nums">{formatUGX(combinedTotal)}</span>
               </div>
               <div className="flex items-center justify-between">

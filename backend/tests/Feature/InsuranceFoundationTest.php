@@ -341,6 +341,7 @@ class InsuranceFoundationTest extends TestCase
         Sanctum::actingAs($this->reception);
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $policy->id,
+            'card_seen' => true,
         ])->assertStatus(422);
 
         // Verify policy -> clearance succeeds and links provider + policy IDs on invoice
@@ -350,6 +351,7 @@ class InsuranceFoundationTest extends TestCase
 
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $policy->id,
+            'card_seen' => true,
         ])->assertOk()
             ->assertJsonPath('data.status', Visit::STATUS_WAITING_FOR_DOCTOR)
             ->assertJsonPath('data.consultation_cleared_via', Visit::CLEARED_INSURANCE);
@@ -390,6 +392,7 @@ class InsuranceFoundationTest extends TestCase
         Sanctum::actingAs($this->reception);
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $policy->id,
+            'card_seen' => true,
         ])->assertOk();
         $this->postJson("/api/v1/visits/{$visit->id}/leave", [
             'reason' => 'Patient could not wait',
@@ -406,6 +409,7 @@ class InsuranceFoundationTest extends TestCase
         Sanctum::actingAs($this->reception);
         $this->postJson("/api/v1/visits/{$visit2->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $policy->id,
+            'card_seen' => true,
         ])->assertOk();
         Sanctum::actingAs($this->dentist);
         $this->postJson("/api/v1/visits/{$visit2->id}/start")->assertOk();

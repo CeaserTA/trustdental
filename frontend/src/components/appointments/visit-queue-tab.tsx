@@ -142,13 +142,31 @@ export function VisitQueueTab() {
   // Insurance clearance dialog state
   const [insuringVisit, setInsuringVisit] = React.useState<VisitSummary | null>(null);
   const [selectedInsuranceId, setSelectedInsuranceId] = React.useState("");
+  const [cardSeenConfirmed, setCardSeenConfirmed] = React.useState(false);
   const [verifyingPolicyInQueue, setVerifyingPolicyInQueue] = React.useState<PatientInsurance | null>(null);
   const [revertingVisit, setRevertingVisit] = React.useState<VisitSummary | null>(null);
   const [revertReason, setRevertReason] = React.useState("");
+  const [removingInsVisit, setRemovingInsVisit] = React.useState<VisitSummary | null>(null);
+  const [removeInsReason, setRemoveInsReason] = React.useState("");
   const patientInsurancesQuery = useQuery({
     queryKey: insuranceKeys.patientPolicies(insuringVisit?.patient_id ?? 0),
     queryFn: () => billingApi.listPatientInsurances(insuringVisit!.patient_id),
     enabled: Boolean(insuringVisit),
+  });
+  const consultationPreviewQuery = useQuery({
+    queryKey: [
+      "visits",
+      "consultation-coverage-preview",
+      insuringVisit?.id ?? 0,
+      selectedInsuranceId,
+    ],
+    queryFn: () =>
+      clinicalApi.previewConsultationCoverage(
+        insuringVisit!.id,
+        Number(selectedInsuranceId)
+      ),
+    enabled: Boolean(insuringVisit && selectedInsuranceId),
+    retry: false,
   });
 
   // Direct Admin Waive modal state
@@ -262,22 +280,62 @@ export function VisitQueueTab() {
   });
 
   const insuranceClearMutation = useMutation({
-    mutationFn: ({ visitId, patientInsuranceId }: { visitId: number; patientInsuranceId: number }) =>
-      clinicalApi.clearConsultationByInsurance(visitId, patientInsuranceId),
+    mutationFn: ({
+      visitId,
+      patientInsuranceId,
+      cardSeen,
+    }: {
+      visitId: number;
+      patientInsuranceId: number;
+      cardSeen: boolean;
+    }) => clinicalApi.clearConsultationByInsurance(visitId, patientInsuranceId, cardSeen),
     onSuccess: (res) => {
       invalidateQueue();
-      toast({
-        variant: "success",
-        title: "Consultation covered by insurance",
-        description: `${res.data.patient_name ?? "Patient"} moved to ${res.data.dentist_name}'s queue.`,
-      });
+      const visit = res.data;
+      if (visit.status === "waiting_for_doctor") {
+        toast({
+          variant: "success",
+          title: "Consultation covered by insurance",
+          description: `${visit.patient_name ?? "Patient"} moved to ${visit.dentist_name}'s queue.`,
+        });
+      } else {
+        const copayDue = visit.consultation_balance ?? 0;
+        toast({
+          variant: "success",
+          title: `Insurance applied — Co-pay ${formatUGX(copayDue)} due`,
+          description: `Collect the co-pay to move ${visit.patient_name ?? "patient"} to ${visit.dentist_name}'s queue.`,
+        });
+      }
       setInsuringVisit(null);
       setSelectedInsuranceId("");
+      setCardSeenConfirmed(false);
     },
     onError: (err) => {
       toast({
         variant: "error",
-        title: "Could not clear via insurance",
+        title: "Could not apply insurance",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
+  const removeConsultationInsMutation = useMutation({
+    mutationFn: ({ visitId, reason }: { visitId: number; reason: string }) =>
+      clinicalApi.removeConsultationInsurance(visitId, reason),
+    onSuccess: (res) => {
+      invalidateQueue();
+      toast({
+        variant: "info",
+        title: "Consultation insurance removed",
+        description: `${res.data.patient_name ?? "Patient"} restored to full consultation fee.`,
+      });
+      setRemovingInsVisit(null);
+      setRemoveInsReason("");
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not remove insurance",
         description: getPlainErrorMessage(err),
       });
     },
@@ -679,8 +737,13 @@ export function VisitQueueTab() {
                         </Badge>
                         {isAwaitingFee && feeDue > 0 ? (
                           <span className="font-caption text-caption tabular-nums text-status-pending-text">
-                            {formatUGX(feeDue)} due
+                            {(visit.consultation_insurance_amount ?? 0) > 0
+                              ? `Co-pay ${formatUGX(feeDue)} due`
+                              : `${formatUGX(feeDue)} due`}
                           </span>
+                        ) : null}
+                        {!isDentist && visit.has_unsigned_insurance_form ? (
+                          <Badge variant="pending">Form unsigned</Badge>
                         ) : null}
                         {visit.status === "awaiting_payment" && (visit.treatment_balance ?? 0) > 0 ? (
                           <span className="font-caption text-caption tabular-nums text-status-pending-text">
@@ -743,18 +806,21 @@ export function VisitQueueTab() {
                               <CreditCard className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                               <span>Take payment</span>
                             </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedInsuranceId("");
-                                setInsuringVisit(visit);
-                              }}
-                            >
-                              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                              <span>Insured</span>
-                            </Button>
+                            {(visit.consultation_insurance_amount ?? 0) === 0 ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedInsuranceId("");
+                                  setCardSeenConfirmed(false);
+                                  setInsuringVisit(visit);
+                                }}
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Insured</span>
+                              </Button>
+                            ) : null}
                             {isAdmin ? (
                               <Button
                                 type="button"
@@ -803,8 +869,24 @@ export function VisitQueueTab() {
                               {openMenuVisitId === visit.id ? (
                                 <div
                                   role="menu"
-                                  className="absolute right-0 z-20 mt-xs w-40 rounded border border-border bg-surface py-xs shadow-sm"
+                                  className="absolute right-0 z-20 mt-xs w-44 rounded border border-border bg-surface py-xs shadow-sm"
                                 >
+                                  {(visit.consultation_insurance_amount ?? 0) > 0 &&
+                                  (visit.consultation_amount_paid ?? 0) === 0 ? (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="flex w-full items-center gap-sm px-md py-xs text-left font-body text-body-md text-alert-danger-text hover:bg-surface-subtle"
+                                      onClick={() => {
+                                        setOpenMenuVisitId(null);
+                                        setRemoveInsReason("");
+                                        setRemovingInsVisit(visit);
+                                      }}
+                                    >
+                                      <ShieldOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                      <span>Remove insurance</span>
+                                    </button>
+                                  ) : null}
                                   <button
                                     type="button"
                                     role="menuitem"
@@ -1029,8 +1111,9 @@ export function VisitQueueTab() {
         </div>
       )}
 
-      {/* Admin-only "Needs attention" section (paid-but-left review, stale open >24h, closed with balance) */}
-      {isAdmin && hasNeedsAttention ? (
+      {/* Admin-only "Needs attention" section (paid-but-left review, stale open >24h, closed with balance, unsigned forms) */}
+      {isAdmin &&
+      (hasNeedsAttention || (needsAttentionQuery.data?.data.unsigned_forms?.length ?? 0) > 0) ? (
         <section
           aria-label="Needs attention"
           className="mt-md flex flex-col gap-md rounded border border-status-pending-border bg-surface p-lg"
@@ -1043,7 +1126,12 @@ export function VisitQueueTab() {
                 aria-hidden="true"
               />
               <h3 className="font-title text-card-title text-text-primary">
-                Needs attention ({reviewItems.length + staleOpenVisits.length + closedBalanceVisits.length})
+                Needs attention (
+                {reviewItems.length +
+                  staleOpenVisits.length +
+                  closedBalanceVisits.length +
+                  (needsAttentionQuery.data?.data.unsigned_forms?.length ?? 0)}
+                )
               </h3>
             </div>
             <span className="font-caption text-caption text-text-secondary">
@@ -1226,6 +1314,52 @@ export function VisitQueueTab() {
               </div>
             </div>
           ) : null}
+
+          {(needsAttentionQuery.data?.data.unsigned_forms?.length ?? 0) > 0 ? (
+            <div className="flex flex-col gap-xs">
+              <h4 className="font-label text-label-sm text-text-secondary">
+                Unsigned insurance visit forms ({needsAttentionQuery.data?.data.unsigned_forms?.length ?? 0})
+              </h4>
+              <div className="overflow-x-auto rounded border border-border">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-subtle">
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Patient</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Insurer</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">Insurer share</th>
+                      <th className="px-md py-sm font-label text-label-sm text-text-secondary">Status</th>
+                      <th className="px-md py-sm text-right font-label text-label-sm text-text-secondary">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {(needsAttentionQuery.data?.data.unsigned_forms ?? []).map((u) => (
+                      <tr key={u.visit_id}>
+                        <td className="px-md py-sm font-body text-body-medium text-text-primary">
+                          {u.patient_name} ({u.patient_number})
+                        </td>
+                        <td className="px-md py-sm font-body text-body-md text-text-secondary">
+                          {u.insurance_provider_name}
+                        </td>
+                        <td className="px-md py-sm text-right font-body text-body-medium tabular-nums text-text-primary">
+                          {formatUGX(u.insurer_amount)}
+                        </td>
+                        <td className="px-md py-sm">
+                          <Badge variant={u.form_status === "pending_signature" ? "pending" : "neutral"}>
+                            {u.form_status === "pending_signature" ? "Awaiting signature" : "Not printed"}
+                          </Badge>
+                        </td>
+                        <td className="px-md py-sm text-right">
+                          <Button type="button" variant="secondary" size="sm" asChild>
+                            <Link to={`/visits/${u.visit_id}/billing`}>Open bill</Link>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -1300,20 +1434,60 @@ export function VisitQueueTab() {
                   ) : null}
                 </div>
               ) : (
-                <FormField label="Select eligible insurance policy" htmlFor="qi-ins" required>
-                  <Select value={selectedInsuranceId} onValueChange={setSelectedInsuranceId}>
-                    <SelectTrigger id="qi-ins">
-                      <SelectValue placeholder="Choose insurance policy" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {qualifyingInsurances.map((ins) => (
-                        <SelectItem key={ins.id} value={String(ins.id)}>
-                          {ins.provider_name} · Member #{ins.member_number}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </FormField>
+                <>
+                  <FormField label="Select eligible insurance policy" htmlFor="qi-ins" required>
+                    <Select value={selectedInsuranceId} onValueChange={setSelectedInsuranceId}>
+                      <SelectTrigger id="qi-ins">
+                        <SelectValue placeholder="Choose insurance policy" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {qualifyingInsurances.map((ins) => (
+                          <SelectItem key={ins.id} value={String(ins.id)}>
+                            {ins.provider_name} · Member #{ins.member_number}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+
+                  {selectedInsuranceId && consultationPreviewQuery.data?.data ? (
+                    consultationPreviewQuery.data.data.consultation_covered === false ? (
+                      <div
+                        role="alert"
+                        className="rounded border border-alert-danger-border bg-alert-danger-bg px-md py-sm font-body text-body-md text-alert-danger-text"
+                      >
+                        {consultationPreviewQuery.data.data.not_covered_message ??
+                          "Consultation is not covered by this insurer; the patient pays the full fee."}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-sm rounded border border-border bg-surface-subtle/50 p-md">
+                        <div className="flex flex-col">
+                          <span className="font-caption text-caption text-text-secondary">Insurer pays</span>
+                          <span className="font-body text-body-semibold tabular-nums text-primary">
+                            {formatUGX(consultationPreviewQuery.data.data.insurer_total)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col">
+                          <span className="font-caption text-caption text-text-secondary">
+                            Patient co-pay ({consultationPreviewQuery.data.data.copay_percent ?? 0}%)
+                          </span>
+                          <span className="font-body text-body-semibold tabular-nums text-text-primary">
+                            {formatUGX(consultationPreviewQuery.data.data.patient_total)}
+                          </span>
+                        </div>
+                      </div>
+                    )
+                  ) : null}
+
+                  <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
+                    <input
+                      type="checkbox"
+                      checked={cardSeenConfirmed}
+                      onChange={(e) => setCardSeenConfirmed(e.target.checked)}
+                    />
+                    <span>I have seen the patient&apos;s insurance card (required)</span>
+                  </label>
+                </>
               )}
 
               {ineligibleInsurances.length > 0 ? (
@@ -1381,6 +1555,8 @@ export function VisitQueueTab() {
               disabled={
                 qualifyingInsurances.length === 0 ||
                 !selectedInsuranceId ||
+                !cardSeenConfirmed ||
+                consultationPreviewQuery.data?.data?.consultation_covered === false ||
                 insuranceClearMutation.isPending
               }
               onClick={() =>
@@ -1388,10 +1564,54 @@ export function VisitQueueTab() {
                 insuranceClearMutation.mutate({
                   visitId: insuringVisit.id,
                   patientInsuranceId: Number(selectedInsuranceId),
+                  cardSeen: cardSeenConfirmed,
                 })
               }
             >
-              {insuranceClearMutation.isPending ? "Clearing..." : "Confirm insurance coverage"}
+              {insuranceClearMutation.isPending ? "Applying..." : "Confirm insurance coverage"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Remove Consultation Insurance Modal (awaiting_consultation_fee with co-pay > 0, no payments) */}
+      <Modal
+        open={Boolean(removingInsVisit)}
+        onOpenChange={(open) => !open && setRemovingInsVisit(null)}
+      >
+        <ModalContent
+          title="Remove consultation insurance"
+          description={
+            removingInsVisit
+              ? `Restore ${removingInsVisit.patient_name ?? "this patient"}'s consultation invoice to the full patient fee and clear the insurance snapshot.`
+              : undefined
+          }
+        >
+          <FormField label="Reason for removing insurance" htmlFor="remove-ins-reason" required>
+            <Textarea
+              id="remove-ins-reason"
+              value={removeInsReason}
+              onChange={(e) => setRemoveInsReason(e.target.value)}
+              placeholder="e.g. Patient paying cash instead of using insurance"
+            />
+          </FormField>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setRemovingInsVisit(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={removeInsReason.trim().length < 3 || removeConsultationInsMutation.isPending}
+              onClick={() =>
+                removingInsVisit &&
+                removeConsultationInsMutation.mutate({
+                  visitId: removingInsVisit.id,
+                  reason: removeInsReason.trim(),
+                })
+              }
+            >
+              {removeConsultationInsMutation.isPending ? "Removing..." : "Remove insurance"}
             </Button>
           </ModalFooter>
         </ModalContent>

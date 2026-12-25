@@ -282,13 +282,33 @@ export const clinicalApi = {
       body: { dentist_id: dentistId },
     });
   },
-  clearConsultationByInsurance(visitId: number, patientInsuranceId: number) {
+  previewConsultationCoverage(visitId: number, patientInsuranceId: number) {
+    return apiRequest<SingleResponse<import("@/api/types").CoveragePreviewResult>>(
+      `/visits/${visitId}/consultation/preview-coverage`,
+      {
+        method: "POST",
+        module: "clinical",
+        body: { patient_insurance_id: patientInsuranceId },
+      }
+    );
+  },
+  clearConsultationByInsurance(visitId: number, patientInsuranceId: number, cardSeen = true) {
     return apiRequest<SingleResponse<VisitSummary>>(
       `/visits/${visitId}/consultation/insurance-clear`,
       {
         method: "POST",
         module: "clinical",
-        body: { patient_insurance_id: patientInsuranceId },
+        body: { patient_insurance_id: patientInsuranceId, card_seen: cardSeen },
+      }
+    );
+  },
+  removeConsultationInsurance(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(
+      `/visits/${visitId}/consultation/remove-insurance`,
+      {
+        method: "POST",
+        module: "clinical",
+        body: { reason },
       }
     );
   },
@@ -373,11 +393,29 @@ export const clinicalApi = {
       module: "clinical",
     });
   },
+  previewVisitBillCoverage(
+    visitId: number,
+    payload: { patient_insurance_id: number | null; discount_amount?: number }
+  ) {
+    return apiRequest<SingleResponse<import("@/api/types").CoveragePreviewResult>>(
+      `/visits/${visitId}/billing/preview-coverage`,
+      {
+        method: "POST",
+        module: "clinical",
+        body: payload,
+      }
+    );
+  },
   issueVisitBill(
     visitId: number,
     payload: {
       discount_amount?: number;
       discount_reason?: string | null;
+      apply_insurance?: boolean;
+      insurance_mode?: "computed" | "manual";
+      manual_reason?: string | null;
+      self_pay_reason?: string | null;
+      card_seen?: boolean;
       insurance_amount?: number;
       insurance_provider_name?: string | null;
       insurance_provider_id?: number | null;

@@ -266,6 +266,7 @@ class JourneyEndToEndTest extends TestCase
 
         $this->postJson("/api/v1/visits/{$vIns['id']}/consultation/insurance-clear", [
             'patient_insurance_id' => $pi->id,
+            'card_seen' => true,
         ])->assertOk()->assertJsonPath('data.status', Visit::STATUS_WAITING_FOR_DOCTOR);
 
         Sanctum::actingAs($this->dentist);
@@ -284,12 +285,16 @@ class JourneyEndToEndTest extends TestCase
         ])->assertCreated();
         $this->postJson("/api/v1/visits/{$vIns['id']}/send-to-billing")->assertOk();
 
-        Sanctum::actingAs($this->reception);
+        // Admin issues treatment bill with manual partial insurance (or computed 0% co-pay)
+        Sanctum::actingAs($this->admin);
         $insPortion = 100000;
         $tIns = $this->postJson("/api/v1/visits/{$vIns['id']}/billing/issue", [
+            'insurance_mode' => 'manual',
+            'manual_reason' => 'Insurer approved partial cover for this procedure',
             'insurance_amount' => $insPortion,
             'insurance_provider_name' => $provider->name,
         ])->assertCreated()->json('data.invoice');
+        Sanctum::actingAs($this->reception);
         $patientRemainder = ($servicePrice + $medTotal) - $insPortion;
         $this->postJson("/api/v1/invoices/{$tIns['id']}/payments", [
             'amount' => $patientRemainder,
@@ -437,5 +442,156 @@ class JourneyEndToEndTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.totals.insurance_count', 1)
             ->assertJsonPath('data.totals.waiver_count', 1);
+    }
+
+    public function test_insured_copay_end_to_end_with_excluded_service_and_signed_form(): void
+    {
+        $this->freeze('2027-01-13T09:00:00+03:00');
+
+        $consPrice = (int) $this->consultService->default_price; // 50,000
+        $fillingPrice = (int) $this->fillingService->default_price;
+        $crownService = Service::where('code', 'CRWN-01')->firstOrFail();
+        $crownPrice = (int) $crownService->default_price;
+
+        $provider = InsuranceProvider::create([
+            'name' => 'Jubilee Copay Dental',
+            'contact' => '+256312999000',
+            'is_active' => true,
+            'covers_consultation' => true,
+            'covers_medicines' => true,
+            'default_copay_percent' => 20,
+        ]);
+
+        // Exclude Crown service via service rule
+        \App\Models\InsurerServiceRule::create([
+            'insurance_provider_id' => $provider->id,
+            'service_id' => $crownService->id,
+            'coverage' => \App\Models\InsurerServiceRule::COVERAGE_EXCLUDED,
+            'notes' => 'Crowns excluded',
+        ]);
+
+        $patient = Patient::create([
+            'patient_number' => 'TD-009301',
+            'first_name' => 'Rebecca',
+            'last_name' => 'Kiconco',
+            'date_of_birth' => '1994-06-15',
+            'gender' => 'female',
+            'phone' => '+256772930001',
+            'registered_by' => $this->reception->id,
+        ]);
+
+        $policy = PatientInsurance::create([
+            'patient_id' => $patient->id,
+            'insurance_provider_id' => $provider->id,
+            'member_number' => 'JUB-20-881',
+            'policy_number' => 'POL-JUB-20',
+            'verification_status' => PatientInsurance::VERIFICATION_VERIFIED,
+            'verified_by' => $this->reception->id,
+            'verified_at' => now(),
+            'verification_note' => 'Verified active 20% co-pay plan',
+            'is_active' => true,
+        ]);
+
+        // 1. Check in walk-in
+        Sanctum::actingAs($this->reception);
+        $visit = $this->postJson('/api/v1/visits/walk-in', [
+            'patient_id' => $patient->id,
+            'dentist_id' => $this->dentist->id,
+            'reason' => 'Filling and crown review',
+        ])->assertCreated()->json('data');
+
+        // 2. Apply consultation insurance (20% co-pay => insurer 40,000, patient co-pay 10,000 -> stays awaiting_consultation_fee)
+        $consInsurer = intdiv($consPrice * 80, 100);
+        $consCopay = $consPrice - $consInsurer;
+        $this->postJson("/api/v1/visits/{$visit['id']}/consultation/insurance-clear", [
+            'patient_insurance_id' => $policy->id,
+            'card_seen' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.status', Visit::STATUS_AWAITING_CONSULTATION_FEE)
+            ->assertJsonPath('data.consultation_insurance_amount', $consInsurer)
+            ->assertJsonPath('data.consultation_balance', $consCopay);
+
+        // Pay consultation co-pay -> clears visit with consultation_cleared_note = 'Insurance co-pay'
+        $this->postJson("/api/v1/invoices/{$visit['consultation_invoice_id']}/payments", [
+            'amount' => $consCopay,
+            'method' => 'cash',
+        ])->assertCreated();
+
+        $freshVisit = Visit::findOrFail($visit['id']);
+        $this->assertSame(Visit::STATUS_WAITING_FOR_DOCTOR, $freshVisit->status);
+        $this->assertSame(Visit::CLEARED_PAYMENT, $freshVisit->consultation_cleared_via);
+        $this->assertSame('Insurance co-pay', $freshVisit->consultation_cleared_note);
+
+        // 3. Dentist performs covered filling + excluded crown, sends to billing
+        Sanctum::actingAs($this->dentist);
+        $this->postJson("/api/v1/visits/{$visit['id']}/start")->assertOk();
+        $this->putJson("/api/v1/visits/{$visit['id']}", ['diagnosis' => 'Caries and fracture'])->assertOk();
+        $this->postJson("/api/v1/visits/{$visit['id']}/services", [
+            'service_id' => $this->fillingService->id,
+            'quantity' => 1,
+        ])->assertCreated();
+        $this->postJson("/api/v1/visits/{$visit['id']}/services", [
+            'service_id' => $crownService->id,
+            'quantity' => 1,
+        ])->assertCreated();
+        $this->postJson("/api/v1/visits/{$visit['id']}/send-to-billing")->assertOk();
+
+        // 4. Reception previews & issues treatment bill using CoverageCalculator
+        Sanctum::actingAs($this->reception);
+        $expectedFillingIns = intdiv($fillingPrice * 80, 100);
+        $expectedFillingPat = $fillingPrice - $expectedFillingIns;
+        $expectedTreatPat = $expectedFillingPat + $crownPrice; // crown 100% patient
+
+        $this->postJson("/api/v1/visits/{$visit['id']}/billing/preview-coverage", [
+            'patient_insurance_id' => $policy->id,
+            'discount_amount' => 0,
+        ])->assertOk()
+            ->assertJsonPath('data.insurer_total', $expectedFillingIns)
+            ->assertJsonPath('data.patient_total', $expectedTreatPat);
+
+        $treatInv = $this->postJson("/api/v1/visits/{$visit['id']}/billing/issue", [
+            'apply_insurance' => true,
+            'patient_insurance_id' => $policy->id,
+        ])->assertCreated()->json('data.invoice');
+
+        $this->assertSame($expectedFillingIns, (int) $treatInv['insurance_amount']);
+        $this->assertSame($expectedTreatPat, (int) $treatInv['total']);
+
+        // Pay patient's share -> visit completes even before form is signed (non-blocking)
+        $this->postJson("/api/v1/invoices/{$treatInv['id']}/payments", [
+            'amount' => $expectedTreatPat,
+            'method' => 'mobile_money',
+        ])->assertCreated();
+        $this->assertSame(Visit::STATUS_COMPLETED, Visit::findOrFail($visit['id'])->status);
+
+        // 5. Print Insurance Visit Form PDF and mark as signed
+        $this->get("/api/v1/visits/{$visit['id']}/insurance-form/pdf")
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->getJson('/api/v1/insurance-forms?status=unsigned')
+            ->assertOk()
+            ->assertJsonPath('meta.count', 1);
+
+        $this->postJson("/api/v1/visits/{$visit['id']}/insurance-form/mark-signed", [
+            'signer_type' => 'patient',
+        ])->assertOk()
+            ->assertJsonPath('data.form_status', 'signed');
+
+        $this->getJson('/api/v1/insurance-forms?status=unsigned')
+            ->assertOk()
+            ->assertJsonPath('meta.count', 0);
+
+        // 6. Reports: cash = ONLY patient co-pays paid, never insurer shares; billed service revenue = full lines
+        Sanctum::actingAs($this->accountant);
+        $this->getJson('/api/v1/reports/daily-cash-summary?date=2027-01-13')
+            ->assertOk()
+            ->assertJsonPath('data.total_collected', $consCopay + $expectedTreatPat);
+
+        $this->getJson('/api/v1/reports/consultation-exceptions?from=2027-01-13&to=2027-01-13')
+            ->assertOk()
+            ->assertJsonPath('data.totals.insurance_count', 0)
+            ->assertJsonPath('data.totals.insurance_copay_count', 1)
+            ->assertJsonPath('data.totals.insurance_copay_total', $consInsurer);
     }
 }

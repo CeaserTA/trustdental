@@ -25,6 +25,8 @@ class SettingSeeder extends Seeder
             'lunch_break_start' => '13:00',
             'lunch_break_end' => '14:00',
             'patient_adult_age' => '18',
+            'insurance_declaration_text' => Setting::DEFAULT_INSURANCE_DECLARATION_TEXT,
+            'insurance_declaration_version' => '1',
         ];
 
         foreach ($defaults as $key => $value) {

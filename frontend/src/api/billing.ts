@@ -1,8 +1,11 @@
 import { apiRequest } from "@/api/client";
 import type {
   ClaimSubmissionMethod,
+  CoveragePreviewResult,
   InsuranceProvider,
   InsuranceRelationship,
+  InsuranceVisitFormRecord,
+  InsuranceVisitFormSummary,
   InsurerRuleCoverage,
   InsurerServiceRule,
   Invoice,
@@ -14,6 +17,7 @@ import type {
   ResolvedServiceRule,
   ServiceItem,
   SingleResponse,
+  UnsignedInsuranceFormRow,
 } from "@/api/types";
 
 export interface InvoiceListParams {
@@ -24,6 +28,7 @@ export interface InvoiceListParams {
   status?: string;
   invoice_type?: InvoiceType | string;
   outstanding_only?: boolean;
+  insured_only?: boolean;
 }
 
 export interface CreateInvoicePayload {
@@ -32,6 +37,9 @@ export interface CreateInvoicePayload {
   due_date?: string;
   discount_amount?: number;
   discount_reason?: string | null;
+  apply_insurance?: boolean;
+  insurance_mode?: "computed" | "manual";
+  manual_reason?: string | null;
   insurance_amount?: number;
   insurance_provider_name?: string | null;
   insurance_provider_id?: number | null;
@@ -112,6 +120,94 @@ export const billingApi = {
       method: "POST",
       module: "billing",
       body: payload,
+    });
+  },
+  previewInvoiceCoverage(payload: {
+    patient_id: number;
+    patient_insurance_id: number | null;
+    discount_amount?: number;
+    items: Array<{
+      service_id?: number | null;
+      description: string;
+      quantity: number;
+      unit_price: number;
+    }>;
+  }) {
+    return apiRequest<SingleResponse<CoveragePreviewResult>>("/invoices/preview-coverage", {
+      method: "POST",
+      module: "billing",
+      body: payload,
+    });
+  },
+  getVisitInsuranceForm(visitId: number) {
+    return apiRequest<SingleResponse<InsuranceVisitFormSummary>>(
+      `/visits/${visitId}/insurance-form`,
+      { method: "GET", module: "billing" }
+    );
+  },
+  markInsuranceFormSigned(
+    visitId: number,
+    payload: {
+      signer_type: "patient" | "guardian";
+      guardian_name?: string;
+      guardian_relationship?: string;
+      guardian_phone?: string;
+      signed_at?: string;
+      scan?: File | null;
+    }
+  ) {
+    if (payload.scan) {
+      const formData = new FormData();
+      formData.append("signer_type", payload.signer_type);
+      if (payload.guardian_name) formData.append("guardian_name", payload.guardian_name);
+      if (payload.guardian_relationship) {
+        formData.append("guardian_relationship", payload.guardian_relationship);
+      }
+      if (payload.guardian_phone) formData.append("guardian_phone", payload.guardian_phone);
+      if (payload.signed_at) formData.append("signed_at", payload.signed_at);
+      formData.append("scan", payload.scan);
+      return apiRequest<{ data: InsuranceVisitFormSummary; form: InsuranceVisitFormRecord }>(
+        `/visits/${visitId}/insurance-form/mark-signed`,
+        {
+          method: "POST",
+          module: "billing",
+          body: formData,
+        }
+      );
+    }
+    return apiRequest<{ data: InsuranceVisitFormSummary; form: InsuranceVisitFormRecord }>(
+      `/visits/${visitId}/insurance-form/mark-signed`,
+      {
+        method: "POST",
+        module: "billing",
+        body: {
+          signer_type: payload.signer_type,
+          guardian_name: payload.guardian_name || null,
+          guardian_relationship: payload.guardian_relationship || null,
+          guardian_phone: payload.guardian_phone || null,
+          signed_at: payload.signed_at || null,
+        },
+      }
+    );
+  },
+  voidInsuranceForm(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<InsuranceVisitFormSummary>>(
+      `/visits/${visitId}/insurance-form/void`,
+      {
+        method: "POST",
+        module: "billing",
+        body: { reason },
+      }
+    );
+  },
+  listUnsignedInsuranceForms(params?: { from?: string; to?: string; provider_id?: number }) {
+    return apiRequest<{
+      data: UnsignedInsuranceFormRow[];
+      meta: { count: number; status: string; total_insurer_amount?: number };
+    }>("/insurance-forms", {
+      method: "GET",
+      module: "billing",
+      query: { status: "unsigned", ...(params ?? {}) },
     });
   },
   voidInvoice(id: number, reason: string) {

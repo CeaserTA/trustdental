@@ -36,6 +36,24 @@ class VisitBillingController extends Controller
         ]);
     }
 
+    public function previewCoverage(Request $request, Visit $visit): JsonResponse
+    {
+        $this->ensureBillingDesk($request);
+
+        $data = $request->validate([
+            'patient_insurance_id' => ['nullable', 'integer', 'exists:patient_insurances,id'],
+            'discount_amount' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $preview = $this->billing->previewCoverage(
+            $visit,
+            isset($data['patient_insurance_id']) ? (int) $data['patient_insurance_id'] : null,
+            (int) ($data['discount_amount'] ?? 0)
+        );
+
+        return response()->json(['data' => $preview]);
+    }
+
     public function issueBill(Request $request, Visit $visit): JsonResponse
     {
         $this->ensureBillingDesk($request);
@@ -43,6 +61,11 @@ class VisitBillingController extends Controller
         $data = $request->validate([
             'discount_amount' => ['nullable', 'integer', 'min:0'],
             'discount_reason' => ['nullable', 'string', 'max:255'],
+            'apply_insurance' => ['sometimes', 'boolean'],
+            'insurance_mode' => ['nullable', 'string', 'in:computed,manual'],
+            'manual_reason' => ['nullable', 'string', 'max:500'],
+            'self_pay_reason' => ['nullable', 'string', 'max:500'],
+            'card_seen' => ['sometimes', 'boolean'],
             'insurance_amount' => ['nullable', 'integer', 'min:0'],
             'insurance_provider_name' => ['nullable', 'string', 'max:150'],
             'insurance_provider_id' => ['nullable', 'integer', 'exists:insurance_providers,id'],

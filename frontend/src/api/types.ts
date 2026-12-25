@@ -188,11 +188,18 @@ export interface VisitSummary {
   consultation_invoice_number?: string | null;
   consultation_invoice_status?: InvoiceStatus | null;
   consultation_fee_amount?: number | null;
+  consultation_insurance_amount?: number;
+  consultation_insurance_provider_name?: string | null;
   consultation_amount_paid?: number | null;
   consultation_balance?: number | null;
   consultation_cleared_via?: ConsultationClearedVia | null;
+  consultation_cleared_note?: string | null;
   consultation_cleared_at?: string | null;
   consultation_cleared_by_name?: string | null;
+  patient_insurance_id?: number | null;
+  insurance_card_seen_at?: string | null;
+  insurance_form_status?: "not_needed" | "not_printed" | "pending_signature" | "signed" | null;
+  has_unsigned_insurance_form?: boolean;
   credited_from_visit_id?: number | null;
   treatment_invoice_id?: number | null;
   treatment_invoice_number?: string | null;
@@ -267,6 +274,8 @@ export interface ConsultationExceptionsReport {
   totals: {
     insurance_count: number;
     insurance_total: number;
+    insurance_copay_count?: number;
+    insurance_copay_total?: number;
     waiver_count: number;
     waiver_total: number;
     total_count: number;
@@ -331,6 +340,128 @@ export interface VisitBillMedicineItem {
   not_collected_by_name: string | null;
 }
 
+export type CoverageStatus = "covered" | "excluded" | "not_applicable";
+
+export interface CoveragePreviewLine {
+  kind?: "service" | "medicine" | "consultation";
+  source_id?: number;
+  service_id?: number | null;
+  treatment_plan_item_id?: number | null;
+  description: string;
+  tooth_number?: string | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  coverage_status: CoverageStatus;
+  rule_source?: string;
+  insurer_amount: number;
+  patient_amount: number;
+}
+
+export interface CoveragePreviewResult {
+  mode: "computed" | "self_pay";
+  applied: boolean;
+  patient_insurance_id: number | null;
+  insurance_provider_id: number | null;
+  provider_name: string | null;
+  member_number: string | null;
+  copay_percent: number | null;
+  subtotal: number;
+  insurer_total: number;
+  patient_share_before_discount: number;
+  discount_amount: number;
+  patient_total: number;
+  lines: CoveragePreviewLine[];
+  consultation_covered?: boolean;
+  not_covered_message?: string | null;
+}
+
+export interface InvoiceInsuranceSnapshot {
+  provider_name: string;
+  member_number: string | null;
+  policy_number: string | null;
+  scheme_name: string | null;
+  employer_name: string | null;
+  principal_name: string | null;
+  principal_member_number: string | null;
+  relationship_to_principal: InsuranceRelationship;
+  copay_percent: number | null;
+  mode: "computed" | "manual";
+  manual_reason: string | null;
+}
+
+export interface InsuranceVisitFormRecord {
+  id: number;
+  visit_id: number;
+  form_number: string;
+  patient_insurance_id: number | null;
+  status: "pending_signature" | "signed" | "void";
+  generated_at: string | null;
+  generated_by_name: string | null;
+  signed_at: string | null;
+  signer_type: "patient" | "guardian" | null;
+  guardian_name: string | null;
+  guardian_relationship: string | null;
+  guardian_phone: string | null;
+  signature_received_by_name: string | null;
+  has_scan: boolean;
+  scan_mime: string | null;
+  scan_size: number | null;
+  void_reason: string | null;
+  voided_at: string | null;
+  declaration_version: number | null;
+  totals_hash: string | null;
+}
+
+export interface InsuranceVisitFormSummary {
+  needed: boolean;
+  insurer_total: number;
+  form_status: "not_needed" | "not_printed" | "pending_signature" | "signed";
+  bill_changed_since_print: boolean;
+  patient_age_on_visit: number | null;
+  patient_adult_age: number;
+  patient_is_minor: boolean;
+  form: InsuranceVisitFormRecord | null;
+}
+
+export interface UnsignedInsuranceFormRow {
+  visit_id: number;
+  visit_date: string;
+  visit_datetime?: string;
+  visit_status: VisitStatus;
+  patient_id: number;
+  patient_name: string;
+  patient_number: string;
+  dentist_name: string;
+  insurance_provider_id: number | null;
+  insurance_provider_name: string;
+  member_number: string | null;
+  insurer_amount: number;
+  form_id: number | null;
+  form_number: string | null;
+  form_status: "not_printed" | "pending_signature";
+  bill_changed_since_print: boolean;
+  days_waiting: number;
+}
+
+export interface VisitBillPatientInsuranceOption {
+  id: number;
+  provider_id: number;
+  provider_name: string;
+  member_number: string;
+  policy_number?: string | null;
+  scheme_name?: string | null;
+  is_active: boolean;
+  provider_is_active?: boolean;
+  covers_consultation?: boolean;
+  covers_medicines?: boolean;
+  copay_percent_override?: number | null;
+  provider_default_copay_percent?: number;
+  effective_copay_percent?: number;
+  verification_status?: InsuranceVerificationStatus;
+  eligibility?: PolicyEligibility;
+}
+
 export interface VisitBillPayload {
   mode: "preview" | "issued" | "no_charge";
   visit: {
@@ -354,9 +485,18 @@ export interface VisitBillPayload {
     medicine_released_early_by_name: string | null;
     medicine_released_early_reason: string | null;
     consultation_cleared_via: ConsultationClearedVia | null;
+    consultation_cleared_note?: string | null;
+    patient_insurance_id?: number | null;
+    insurance_card_seen_at?: string | null;
+    insurance_card_seen_by_name?: string | null;
     prescription_id: number | null;
   };
   preview_lines: VisitBillPreviewLine[];
+  coverage_preview?: CoveragePreviewResult | null;
+  eligible_policies?: VisitBillPatientInsuranceOption[];
+  selected_policy_id?: number | null;
+  card_already_seen?: boolean;
+  insurance_form?: InsuranceVisitFormSummary | null;
   consultation_invoice: {
     id: number;
     invoice_number: string;
@@ -396,15 +536,7 @@ export interface VisitBillPayload {
     combined_paid: number;
     combined_balance: number;
   };
-  patient_insurances: Array<{
-    id: number;
-    provider_id: number;
-    provider_name: string;
-    member_number: string;
-    is_active: boolean;
-    verification_status?: InsuranceVerificationStatus;
-    eligibility?: PolicyEligibility;
-  }>;
+  patient_insurances: VisitBillPatientInsuranceOption[];
   discount_approval_limit: number;
   invoice_due_days: number;
   default_due_date: string;
@@ -448,6 +580,7 @@ export interface VisitNeedsAttentionPayload {
     balance: number;
     reason: string | null;
   }>;
+  unsigned_forms?: UnsignedInsuranceFormRow[];
   total_count: number;
 }
 
@@ -694,6 +827,9 @@ export interface InvoiceItem {
   quantity: number;
   unit_price: number;
   line_total: number;
+  coverage_status?: CoverageStatus;
+  insurer_amount?: number;
+  patient_amount?: number;
 }
 
 export interface Payment {
@@ -827,6 +963,7 @@ export interface Invoice {
   insurance_provider_name?: string | null;
   insurance_provider_id?: number | null;
   patient_insurance_id?: number | null;
+  insurance_snapshot?: InvoiceInsuranceSnapshot | null;
   total: number;
   amount_paid: number;
   balance: number;
@@ -910,6 +1047,8 @@ export interface ClinicSettings {
   invoice_due_days?: number;
   recall_months?: number;
   patient_adult_age?: number;
+  insurance_declaration_text?: string;
+  insurance_declaration_version?: number;
   invoice_footer: string;
   allow_receptionist_override?: boolean;
   booking_past_grace_minutes?: number;

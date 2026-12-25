@@ -277,24 +277,29 @@ class ConsultationGateTest extends TestCase
         Sanctum::actingAs($this->dentist);
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $validIns->id,
+            'card_seen' => true,
         ])->assertForbidden();
         Sanctum::actingAs($this->accountant);
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $validIns->id,
+            'card_seen' => true,
         ])->assertForbidden();
 
         // Inactive insurance & non-covering provider rejected with 422
         Sanctum::actingAs($this->reception);
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $inactiveIns->id,
+            'card_seen' => true,
         ])->assertStatus(422);
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $nonCoveringIns->id,
+            'card_seen' => true,
         ])->assertStatus(422);
 
         // Success sets insurance_amount = 50000, total = 0, status = paid, moves visit to waiting_for_doctor
         $this->postJson("/api/v1/visits/{$visit->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $validIns->id,
+            'card_seen' => true,
         ])->assertOk()
             ->assertJsonPath('data.status', 'waiting_for_doctor')
             ->assertJsonPath('data.consultation_cleared_via', 'insurance');
@@ -316,6 +321,7 @@ class ConsultationGateTest extends TestCase
         ])->assertCreated();
         $this->postJson("/api/v1/visits/{$visit2->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $validIns->id,
+            'card_seen' => true,
         ])->assertStatus(409);
     }
 
@@ -677,6 +683,7 @@ class ConsultationGateTest extends TestCase
         Sanctum::actingAs($this->reception);
         $this->postJson("/api/v1/visits/{$vIns->id}/consultation/insurance-clear", [
             'patient_insurance_id' => $patIns->id,
+            'card_seen' => true,
         ])->assertOk();
 
         $vWaiv = $this->checkIn($this->appt('2027-01-12T11:00:00+03:00'));

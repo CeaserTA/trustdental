@@ -53,6 +53,18 @@ vi.mock("@/api", () => ({
     undoCheckIn: mocks.undoCheckIn,
     reassignVisit: mocks.reassignVisit,
     clearConsultationByInsurance: mocks.clearConsultationByInsurance,
+    previewConsultationCoverage: vi.fn().mockResolvedValue({
+      data: {
+        mode: "computed",
+        applied: true,
+        insurer_total: 50000,
+        patient_total: 0,
+        copay_percent: 0,
+        consultation_covered: true,
+        lines: [],
+      },
+    }),
+    removeConsultationInsurance: vi.fn(),
     waiveConsultation: mocks.waiveConsultation,
     requestConsultationWaiver: mocks.requestConsultationWaiver,
     listVisitsNeedingReview: mocks.listVisitsNeedingReview,
@@ -280,12 +292,14 @@ describe("Consultation fee gate UI", () => {
     });
 
     fireEvent.click(within(row).getByRole("button", { name: /Insured/i }));
+    const cardCheckbox = await screen.findByLabelText(/I have seen the patient's insurance card/i);
+    fireEvent.click(cardCheckbox);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Confirm insurance coverage/i })).not.toBeDisabled();
     });
     fireEvent.click(screen.getByRole("button", { name: /Confirm insurance coverage/i }));
     await waitFor(() => {
-      expect(mocks.clearConsultationByInsurance).toHaveBeenCalledWith(40, 8);
+      expect(mocks.clearConsultationByInsurance).toHaveBeenCalledWith(40, 8, true);
     });
   });
 

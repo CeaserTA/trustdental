@@ -364,10 +364,12 @@ class VisitBillingAndHandoverTest extends TestCase
             'discount_reason' => 'Too high',
         ])->assertStatus(422);
 
-        // Insurance exceeding remaining after discount -> 422
+        // Discount exceeding remaining patient share after Admin manual insurance -> 422
         $this->postJson("/api/v1/visits/{$visit->id}/billing/issue", [
             'discount_amount' => 20000,
             'discount_reason' => 'Courtesy',
+            'insurance_mode' => 'manual',
+            'manual_reason' => 'Admin manual test',
             'insurance_amount' => $expectedSubtotal - 10000,
             'insurance_provider_name' => 'AAR',
         ])->assertStatus(422);

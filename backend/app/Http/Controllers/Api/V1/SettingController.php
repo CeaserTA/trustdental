@@ -46,6 +46,7 @@ class SettingController extends Controller
             'consultation_fee_required' => ['sometimes', 'boolean'],
             'consultation_service_id' => ['sometimes', 'nullable', 'integer', 'exists:services,id'],
             'patient_adult_age' => ['sometimes', 'integer', 'min:16', 'max:21'],
+            'insurance_declaration_text' => ['sometimes', 'string', 'min:20', 'max:2000'],
         ]);
 
         $before = Setting::getAllAsClinicArray();
@@ -83,6 +84,16 @@ class SettingController extends Controller
                         ], 422);
                     }
                 }
+            }
+        }
+
+        // Increment insurance_declaration_version whenever insurance_declaration_text actually changes
+        if (array_key_exists('insurance_declaration_text', $validated)) {
+            $newText = trim((string) $validated['insurance_declaration_text']);
+            $validated['insurance_declaration_text'] = $newText;
+            $oldText = trim((string) ($before['insurance_declaration_text'] ?? ''));
+            if ($newText !== $oldText) {
+                $validated['insurance_declaration_version'] = ((int) ($before['insurance_declaration_version'] ?? 1)) + 1;
             }
         }
 

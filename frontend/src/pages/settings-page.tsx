@@ -453,6 +453,31 @@ export function SettingsPage() {
                     onChange={(e) => setDraft({ ...draft, invoice_footer: e.target.value })}
                   />
                 </FormField>
+                <div className="md:col-span-2 flex flex-col gap-xs">
+                  <div className="flex items-center justify-between gap-sm">
+                    <label
+                      htmlFor="st-ins-decl"
+                      className="font-label text-label-sm text-text-primary"
+                    >
+                      Insurance visit form declaration
+                    </label>
+                    <Badge variant="neutral">
+                      Version v{draft.insurance_declaration_version ?? 1}
+                    </Badge>
+                  </div>
+                  <Textarea
+                    id="st-ins-decl"
+                    rows={4}
+                    value={draft.insurance_declaration_text ?? ""}
+                    onChange={(e) =>
+                      setDraft({ ...draft, insurance_declaration_text: e.target.value })
+                    }
+                  />
+                  <span className="font-caption text-caption text-text-secondary">
+                    Changes increment the version number and apply to insurance visit forms printed
+                    from now on. Previously signed forms keep their stored declaration text.
+                  </span>
+                </div>
                 <div className="md:col-span-2 flex flex-col gap-md rounded border border-border bg-surface-subtle p-md">
                   <label className="inline-flex cursor-pointer items-start gap-sm">
                     <input

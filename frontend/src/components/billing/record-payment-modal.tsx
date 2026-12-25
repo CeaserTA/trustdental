@@ -23,7 +23,6 @@ const ALL_METHOD_OPTIONS: Array<{ value: PaymentMethod; label: string }> = [
   { value: "cash", label: "Cash" },
   { value: "mobile_money", label: "Mobile Money (MTN / Airtel)" },
   { value: "card", label: "Card (POS)" },
-  { value: "insurance", label: "Insurance" },
   { value: "other", label: "Other" },
 ];
 
@@ -47,7 +46,7 @@ export function RecordPaymentModal({
   invoiceNumber,
   patientName,
   balance,
-  methods = ["cash", "mobile_money", "card", "insurance", "other"],
+  methods = ["cash", "mobile_money", "card", "other"],
   defaultMethod = "cash",
   showReceiptStepOnSuccess = false,
   onSuccess,

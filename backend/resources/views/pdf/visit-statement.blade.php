@@ -53,6 +53,24 @@
             <td>Printed</td>
             <td class="num">{{ $statement['printed_at_kampala'] }}</td>
         </tr>
+        @if(!empty($statement['insurance_summary']))
+            <tr>
+                <td>Insurer</td>
+                <td class="num">{{ $statement['insurance_summary']['provider_name'] }}</td>
+            </tr>
+            @if(!empty($statement['insurance_summary']['member_number']))
+                <tr>
+                    <td>Member #</td>
+                    <td class="num">{{ $statement['insurance_summary']['member_number'] }}</td>
+                </tr>
+            @endif
+            @if(!empty($statement['insurance_summary']['policy_number']))
+                <tr>
+                    <td>Policy #</td>
+                    <td class="num">{{ $statement['insurance_summary']['policy_number'] }}</td>
+                </tr>
+            @endif
+        @endif
     </table>
 
     @if($statement['consultation_invoice'])
@@ -115,20 +133,20 @@
             <td>Subtotal</td>
             <td class="num">UGX {{ number_format($statement['totals']['subtotal']) }}</td>
         </tr>
-        @if($statement['totals']['discount'] > 0)
-            <tr>
-                <td>Discount</td>
-                <td class="num">- UGX {{ number_format($statement['totals']['discount']) }}</td>
-            </tr>
-        @endif
         @if($statement['totals']['insurance'] > 0)
             <tr>
-                <td>Insurance Covered</td>
+                <td>Insurer Share ({{ $statement['insurance_summary']['provider_name'] ?? 'Insurance' }})</td>
                 <td class="num">- UGX {{ number_format($statement['totals']['insurance']) }}</td>
             </tr>
         @endif
+        @if($statement['totals']['discount'] > 0)
+            <tr>
+                <td>Discount (Patient share)</td>
+                <td class="num">- UGX {{ number_format($statement['totals']['discount']) }}</td>
+            </tr>
+        @endif
         <tr>
-            <td class="bold">Total Payable</td>
+            <td class="bold">Patient Share / Payable</td>
             <td class="num bold">UGX {{ number_format($statement['totals']['patient_total']) }}</td>
         </tr>
         <tr>

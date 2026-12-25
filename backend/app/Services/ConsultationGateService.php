@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Events\WaiverRequested;
 use App\Models\AuditLog;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\PatientInsurance;
 use App\Models\Payment;
 use App\Models\Service;
@@ -22,7 +23,13 @@ class ConsultationGateService
     public function __construct(
         private readonly InvoiceService $invoices,
         private readonly VisitStateMachine $stateMachine,
+        private readonly ?CoverageCalculator $coverageCalculator = null,
     ) {}
+
+    private function coverage(): CoverageCalculator
+    {
+        return $this->coverageCalculator ?? app(CoverageCalculator::class);
+    }
 
     public function isRequired(): bool
     {
@@ -177,13 +184,66 @@ class ConsultationGateService
     }
 
     /**
-     * Clear consultation fee via an active patient insurance policy whose provider covers consultation.
+     * Preview the coverage split for a visit's consultation invoice without saving anything.
+     *
+     * @return array<string, mixed>
+     */
+    public function previewConsultationCoverage(Visit $visit, int $patientInsuranceId, User $actor): array
+    {
+        if (! in_array($actor->role, [Role::Admin, Role::Receptionist], true)) {
+            throw new HttpException(403, 'Only Receptionist or Admin can preview consultation coverage.');
+        }
+
+        if (! $visit->consultation_invoice_id) {
+            throw new HttpException(409, 'No consultation invoice is linked to this visit.');
+        }
+
+        $patientInsurance = PatientInsurance::with('provider')
+            ->where('id', $patientInsuranceId)
+            ->where('patient_id', $visit->patient_id)
+            ->first();
+
+        if (! $patientInsurance) {
+            throw new HttpException(422, 'The selected insurance record does not belong to this patient.');
+        }
+
+        $invoice = Invoice::with('items')->findOrFail($visit->consultation_invoice_id);
+        $lines = $invoice->items->map(fn ($item) => [
+            'id' => $item->id,
+            'service_id' => $item->service_id,
+            'description' => $item->description,
+            'quantity' => (int) $item->quantity,
+            'unit_price' => (int) $item->unit_price,
+            'kind' => 'consultation',
+        ])->values()->all();
+
+        $calc = $this->coverage()->calculate($patientInsurance, $lines, 0);
+        $firstLine = $calc['lines'][0] ?? null;
+        $covered = $firstLine && $firstLine['coverage_status'] === InvoiceItem::COVERAGE_COVERED;
+
+        return array_merge($calc, [
+            'consultation_covered' => $covered,
+            'not_covered_message' => $covered
+                ? null
+                : 'Consultation is not covered by this insurer; the patient pays the full fee.',
+        ]);
+    }
+
+    /**
+     * Apply an eligible patient insurance policy to the consultation invoice (requires card_seen = true).
+     * - If consultation is excluded by rule or provider setting -> 422.
+     * - If patient co-pay is 0 -> clears immediately (cleared_via 'insurance', moves to waiting_for_doctor).
+     * - If patient co-pay > 0 -> saves split & snapshot, sets visit policy/card_seen, keeps awaiting_consultation_fee.
      * Receptionist & Admin only.
      */
-    public function clearByInsurance(Visit $visit, int $patientInsuranceId, User $actor): Visit
+    public function clearByInsurance(Visit $visit, int $patientInsuranceId, User $actor, bool $cardSeen = false): Visit
     {
         if (! in_array($actor->role, [Role::Admin, Role::Receptionist], true)) {
             throw new HttpException(403, 'Only Receptionist or Admin can clear a consultation fee via insurance.');
+        }
+
+        if (! $cardSeen) {
+            throw new HttpException(422, 'Please confirm that you have seen the patient\'s insurance card before applying insurance.');
         }
 
         return DB::transaction(function () use ($visit, $patientInsuranceId, $actor) {
@@ -192,7 +252,7 @@ class ConsultationGateService
             if ($lockedVisit->status !== Visit::STATUS_AWAITING_CONSULTATION_FEE) {
                 throw new HttpException(
                     409,
-                    "Cannot clear consultation via insurance because visit status is '{$lockedVisit->status}'."
+                    "Cannot apply consultation insurance because visit status is '{$lockedVisit->status}'."
                 );
             }
 
@@ -209,83 +269,216 @@ class ConsultationGateService
                 throw new HttpException(422, 'The selected insurance record does not belong to this patient.');
             }
 
-            $eligibility = $patientInsurance->eligibility();
-            if (! $eligibility['eligible']) {
-                throw new HttpException(422, $eligibility['message'] ?? 'This insurance policy is not eligible.');
-            }
+            $invoice = Invoice::with('items')->whereKey($lockedVisit->consultation_invoice_id)->lockForUpdate()->firstOrFail();
+            $oldInsuranceAmount = (int) $invoice->insurance_amount;
+            $oldTotal = (int) $invoice->total;
 
-            if (! $patientInsurance->provider->covers_consultation) {
+            $lines = $invoice->items->map(fn ($item) => [
+                'id' => $item->id,
+                'service_id' => $item->service_id,
+                'description' => $item->description,
+                'quantity' => (int) $item->quantity,
+                'unit_price' => (int) $item->unit_price,
+                'kind' => 'consultation',
+            ])->values()->all();
+
+            $calc = $this->coverage()->calculate($patientInsurance, $lines, 0);
+            $firstLine = $calc['lines'][0] ?? null;
+            if (! $firstLine || $firstLine['coverage_status'] !== InvoiceItem::COVERAGE_COVERED) {
                 throw new HttpException(
                     422,
-                    "{$patientInsurance->provider->name} does not cover consultation fees."
+                    'Consultation is not covered by this insurer; the patient pays the full fee.'
                 );
             }
 
-            $invoice = Invoice::whereKey($lockedVisit->consultation_invoice_id)->lockForUpdate()->firstOrFail();
-            $this->invoices->applyConsultationInsurance(
-                $actor,
-                $invoice,
-                $patientInsurance->provider->name,
-                $patientInsurance->provider->id,
-                $patientInsurance->id
-            );
+            $updatedInvoice = $this->invoices->applyConsultationInsuranceSplit($actor, $invoice, $patientInsurance, $calc);
+            $insurerTotal = (int) $calc['insurer_total'];
+            $patientCopay = (int) $calc['patient_total'];
 
             $lockedVisit->update([
-                'consultation_cleared_via' => Visit::CLEARED_INSURANCE,
-                'consultation_cleared_at' => now(),
-                'consultation_cleared_by' => $actor->id,
+                'patient_insurance_id' => $patientInsurance->id,
+                'insurance_card_seen_by' => $actor->id,
+                'insurance_card_seen_at' => now(),
             ]);
 
-            $updated = $this->stateMachine->transition(
-                $lockedVisit,
-                Visit::STATUS_WAITING_FOR_DOCTOR,
-                $actor,
-                null,
-                systemTransition: true
-            );
-
-            WaiverRequest::where('visit_id', $lockedVisit->id)
-                ->where('status', WaiverRequest::STATUS_PENDING)
-                ->update([
-                    'status' => WaiverRequest::STATUS_REJECTED,
-                    'decided_by' => $actor->id,
-                    'decided_at' => now(),
-                    'decision_note' => 'Cleared via insurance (' . $patientInsurance->provider->name . ')',
+            if ($patientCopay === 0) {
+                $lockedVisit->update([
+                    'consultation_cleared_via' => Visit::CLEARED_INSURANCE,
+                    'consultation_cleared_at' => now(),
+                    'consultation_cleared_by' => $actor->id,
+                    'consultation_cleared_note' => null,
                 ]);
 
+                $updated = $this->stateMachine->transition(
+                    $lockedVisit,
+                    Visit::STATUS_WAITING_FOR_DOCTOR,
+                    $actor,
+                    null,
+                    systemTransition: true
+                );
+
+                WaiverRequest::where('visit_id', $lockedVisit->id)
+                    ->where('status', WaiverRequest::STATUS_PENDING)
+                    ->update([
+                        'status' => WaiverRequest::STATUS_REJECTED,
+                        'decided_by' => $actor->id,
+                        'decided_at' => now(),
+                        'decision_note' => 'Cleared via insurance (' . $patientInsurance->provider->name . ')',
+                    ]);
+
+                AuditLog::record(
+                    action: 'insured_clearance',
+                    auditableType: 'Visit',
+                    auditableId: $lockedVisit->id,
+                    oldValues: [
+                        'insurance_amount' => $oldInsuranceAmount,
+                        'patient_total' => $oldTotal,
+                    ],
+                    newValues: [
+                        'via' => Visit::CLEARED_INSURANCE,
+                        'patient_insurance_id' => $patientInsurance->id,
+                        'provider_id' => $patientInsurance->provider->id,
+                        'provider_name' => $patientInsurance->provider->name,
+                        'member_number' => $patientInsurance->member_number,
+                        'copay_percent' => (int) $calc['copay_percent'],
+                        'invoice_id' => $updatedInvoice->id,
+                        'invoice_number' => $updatedInvoice->invoice_number,
+                        'amount' => $insurerTotal,
+                        'insurer_amount' => $insurerTotal,
+                        'patient_copay' => 0,
+                        'card_seen' => true,
+                        'user_id' => $actor->id,
+                    ],
+                    isFinancial: true
+                );
+
+                AuditLog::record(
+                    action: 'consultation_cleared',
+                    auditableType: 'Visit',
+                    auditableId: $lockedVisit->id,
+                    newValues: [
+                        'via' => Visit::CLEARED_INSURANCE,
+                        'provider_name' => $patientInsurance->provider->name,
+                        'invoice_number' => $updatedInvoice->invoice_number,
+                        'amount' => $insurerTotal,
+                        'user_id' => $actor->id,
+                    ],
+                    isFinancial: true
+                );
+
+                return $updated;
+            }
+
+            // Co-pay > 0: keep visit in awaiting_consultation_fee until co-pay is paid
             AuditLog::record(
-                action: 'insured_clearance',
+                action: 'consultation_insurance_applied',
                 auditableType: 'Visit',
                 auditableId: $lockedVisit->id,
+                oldValues: [
+                    'insurance_amount' => $oldInsuranceAmount,
+                    'patient_total' => $oldTotal,
+                ],
                 newValues: [
-                    'via' => Visit::CLEARED_INSURANCE,
                     'patient_insurance_id' => $patientInsurance->id,
                     'provider_id' => $patientInsurance->provider->id,
                     'provider_name' => $patientInsurance->provider->name,
                     'member_number' => $patientInsurance->member_number,
-                    'invoice_id' => $invoice->id,
-                    'invoice_number' => $invoice->invoice_number,
-                    'amount' => (int) $invoice->subtotal,
+                    'copay_percent' => (int) $calc['copay_percent'],
+                    'invoice_id' => $updatedInvoice->id,
+                    'invoice_number' => $updatedInvoice->invoice_number,
+                    'insurer_amount' => $insurerTotal,
+                    'patient_copay' => $patientCopay,
+                    'card_seen' => true,
                     'user_id' => $actor->id,
                 ],
                 isFinancial: true
             );
+
+            return $lockedVisit->fresh([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice.insuranceSnapshot',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+            ]);
+        });
+    }
+
+    /**
+     * Remove applied consultation insurance while the visit is still awaiting_consultation_fee
+     * and has zero payments on the consultation invoice. Restores full patient fee and clears snapshot.
+     */
+    public function removeConsultationInsurance(Visit $visit, string $reason, User $actor): Visit
+    {
+        if (! in_array($actor->role, [Role::Admin, Role::Receptionist], true)) {
+            throw new HttpException(403, 'Only Receptionist or Admin can remove consultation insurance.');
+        }
+
+        $cleanReason = trim($reason);
+        if (mb_strlen($cleanReason) < 3) {
+            throw new HttpException(422, 'A reason is required to remove insurance.');
+        }
+
+        return DB::transaction(function () use ($visit, $cleanReason, $actor) {
+            $lockedVisit = Visit::whereKey($visit->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedVisit->status !== Visit::STATUS_AWAITING_CONSULTATION_FEE) {
+                throw new HttpException(
+                    409,
+                    "Cannot remove consultation insurance because visit status is '{$lockedVisit->status}'."
+                );
+            }
+
+            if (! $lockedVisit->consultation_invoice_id) {
+                throw new HttpException(409, 'No consultation invoice is linked to this visit.');
+            }
+
+            $invoice = Invoice::whereKey($lockedVisit->consultation_invoice_id)->lockForUpdate()->firstOrFail();
+            if ((int) $invoice->insurance_amount <= 0) {
+                throw new HttpException(409, 'No insurance is currently applied to this consultation invoice.');
+            }
+
+            $oldProviderName = $invoice->insurance_provider_name;
+            $oldInsuranceAmount = (int) $invoice->insurance_amount;
+            $oldPatientInsuranceId = $lockedVisit->patient_insurance_id;
+
+            $this->invoices->revertConsultationInsurance($actor, $invoice);
+
+            $lockedVisit->update([
+                'patient_insurance_id' => null,
+                'insurance_card_seen_by' => null,
+                'insurance_card_seen_at' => null,
+            ]);
 
             AuditLog::record(
-                action: 'consultation_cleared',
+                action: 'consultation_insurance_removed',
                 auditableType: 'Visit',
                 auditableId: $lockedVisit->id,
+                oldValues: [
+                    'patient_insurance_id' => $oldPatientInsuranceId,
+                    'insurance_provider_name' => $oldProviderName,
+                    'insurance_amount' => $oldInsuranceAmount,
+                ],
                 newValues: [
-                    'via' => Visit::CLEARED_INSURANCE,
-                    'provider_name' => $patientInsurance->provider->name,
+                    'insurance_amount' => 0,
+                    'patient_total' => (int) $invoice->subtotal,
+                    'invoice_id' => $invoice->id,
                     'invoice_number' => $invoice->invoice_number,
-                    'amount' => (int) $invoice->subtotal,
+                    'reason' => $cleanReason,
                     'user_id' => $actor->id,
                 ],
                 isFinancial: true
             );
 
-            return $updated;
+            return $lockedVisit->fresh([
+                'patient',
+                'dentist',
+                'appointment',
+                'consultationInvoice',
+                'consultationClearedBy',
+                'pendingWaiverRequest.requestedBy',
+            ]);
         });
     }
 
@@ -335,6 +528,10 @@ class ConsultationGateService
                 'consultation_cleared_via' => null,
                 'consultation_cleared_at' => null,
                 'consultation_cleared_by' => null,
+                'consultation_cleared_note' => null,
+                'patient_insurance_id' => null,
+                'insurance_card_seen_by' => null,
+                'insurance_card_seen_at' => null,
             ]);
 
             $updated = $this->stateMachine->transition(

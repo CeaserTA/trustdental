@@ -2,6 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\Role;
+use App\Models\InsuranceVisitForm;
+use App\Models\Invoice;
 use App\Models\PrescriptionItem;
 use App\Models\Visit;
 use App\Models\VisitService;
@@ -63,6 +66,36 @@ class VisitResource extends JsonResource
             ->filter(fn (PrescriptionItem $i) => ($i->collection_status ?? PrescriptionItem::COLLECTION_PENDING) === PrescriptionItem::COLLECTION_PENDING)
             ->count();
 
+        $canSeeFormFlag = $request->user() && in_array(
+            $request->user()->role,
+            [Role::Admin, Role::Receptionist, Role::Accountant],
+            true
+        );
+
+        $consInsActive = $consultationInvoice && ! in_array($consultationInvoice->status, [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED], true)
+            ? (int) $consultationInvoice->insurance_amount
+            : 0;
+        $treatInsActive = $treatmentInvoice && ! in_array($treatmentInvoice->status, [Invoice::STATUS_VOID, Invoice::STATUS_ABANDONED], true)
+            ? (int) $treatmentInvoice->insurance_amount
+            : 0;
+        $visitInsurerTotal = $consInsActive + $treatInsActive;
+
+        $insuranceFormStatus = 'not_needed';
+        $hasUnsignedInsuranceForm = false;
+        if ($canSeeFormFlag && $visitInsurerTotal > 0 && ! in_array($this->status, [Visit::STATUS_CANCELLED, Visit::STATUS_LEFT_WITHOUT_BEING_SEEN], true)) {
+            $activeForm = $this->relationLoaded('activeInsuranceVisitForm')
+                ? $this->activeInsuranceVisitForm
+                : $this->activeInsuranceVisitForm()->first();
+            $insuranceFormStatus = $activeForm ? $activeForm->status : 'not_printed';
+            $hasUnsignedInsuranceForm = $insuranceFormStatus !== InsuranceVisitForm::STATUS_SIGNED
+                && in_array($this->status, [
+                    Visit::STATUS_READY_FOR_BILLING,
+                    Visit::STATUS_AWAITING_PAYMENT,
+                    Visit::STATUS_AWAITING_MEDICINE,
+                    Visit::STATUS_COMPLETED,
+                ], true);
+        }
+
         return [
             'id' => $this->id,
             'patient_id' => $this->patient_id,
@@ -100,11 +133,18 @@ class VisitResource extends JsonResource
             'consultation_invoice_number' => $consultationInvoice?->invoice_number,
             'consultation_invoice_status' => $consultationInvoice?->status,
             'consultation_fee_amount' => $consultationInvoice ? (int) $consultationInvoice->subtotal : null,
+            'consultation_insurance_amount' => $consultationInvoice ? (int) $consultationInvoice->insurance_amount : 0,
+            'consultation_insurance_provider_name' => $consultationInvoice?->insurance_provider_name,
             'consultation_amount_paid' => $consultationInvoice ? (int) $consultationInvoice->amount_paid : null,
             'consultation_balance' => $consultationInvoice ? (int) $consultationInvoice->balance : null,
             'consultation_cleared_via' => $this->consultation_cleared_via,
+            'consultation_cleared_note' => $this->consultation_cleared_note,
             'consultation_cleared_at' => $fmt($this->consultation_cleared_at),
             'consultation_cleared_by_name' => $this->consultationClearedBy?->name,
+            'patient_insurance_id' => $this->patient_insurance_id,
+            'insurance_card_seen_at' => $fmt($this->insurance_card_seen_at),
+            'insurance_form_status' => $canSeeFormFlag ? $insuranceFormStatus : null,
+            'has_unsigned_insurance_form' => $canSeeFormFlag ? $hasUnsignedInsuranceForm : false,
             'credited_from_visit_id' => $this->credited_from_visit_id,
             // Treatment billing & handover summary for queue & visit pages
             'treatment_invoice_id' => $treatmentInvoice?->id,
