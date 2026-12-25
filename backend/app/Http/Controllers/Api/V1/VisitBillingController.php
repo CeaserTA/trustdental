@@ -45,6 +45,8 @@ class VisitBillingController extends Controller
             'discount_reason' => ['nullable', 'string', 'max:255'],
             'insurance_amount' => ['nullable', 'integer', 'min:0'],
             'insurance_provider_name' => ['nullable', 'string', 'max:150'],
+            'insurance_provider_id' => ['nullable', 'integer', 'exists:insurance_providers,id'],
+            'patient_insurance_id' => ['nullable', 'integer', 'exists:patient_insurances,id'],
             'due_date' => ['nullable', 'date'],
             'no_charge_note' => ['nullable', 'string', 'max:500'],
         ]);

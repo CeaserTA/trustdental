@@ -24,6 +24,8 @@ class InvoiceResource extends JsonResource
             'discount_reason' => $this->discount_reason,
             'insurance_amount' => (int) $this->insurance_amount,
             'insurance_provider_name' => $this->insurance_provider_name,
+            'insurance_provider_id' => $this->insurance_provider_id,
+            'patient_insurance_id' => $this->patient_insurance_id,
             'total' => (int) $this->total,
             'amount_paid' => (int) $this->amount_paid,
             'balance' => (int) $this->balance,

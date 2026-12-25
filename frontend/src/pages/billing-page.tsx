@@ -1,11 +1,12 @@
 import * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { billingApi, clinicalApi, type InsuranceProvider, type Invoice, type ServiceItem, type ServiceItemType } from "@/api";
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatUGX } from "@/lib/formatters";
+import { insuranceKeys } from "@/lib/insurance-keys";
 import { can } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,8 @@ import { DataTable, type TableColumn } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { CreateInvoiceModal } from "@/components/billing/create-invoice-modal";
+import { ProviderFormModal } from "@/components/billing/provider-form-modal";
+import { ProviderRulesPanel } from "@/components/billing/provider-rules-panel";
 import { invoiceBadgeVariant, invoiceStatusLabel, invoiceTypeLabel } from "@/pages/invoice-detail-page";
 
 export function BillingPage() {
@@ -58,12 +61,10 @@ export function BillingPage() {
   const [svcPrice, setSvcPrice] = React.useState(100000);
   const [svcOutOfStock, setSvcOutOfStock] = React.useState(false);
 
-  // Add insurer modal
+  // Add / edit insurer modal & service rules panel
   const [insModalOpen, setInsModalOpen] = React.useState(false);
-  const [insName, setInsName] = React.useState("");
-  const [insContact, setInsContact] = React.useState("+256 ");
-  const [insNotes, setInsNotes] = React.useState("");
-  const [insCoversConsultation, setInsCoversConsultation] = React.useState(true);
+  const [editingProvider, setEditingProvider] = React.useState<InsuranceProvider | null>(null);
+  const [rulesProviderId, setRulesProviderId] = React.useState<number | null>(null);
 
   const canCreateInvoice = can(user?.role, "billing.create_invoice");
   const canManageCatalog = can(user?.role, "billing.manage_catalog");
@@ -90,7 +91,7 @@ export function BillingPage() {
   });
 
   const providersQuery = useQuery({
-    queryKey: ["insurance-providers"],
+    queryKey: insuranceKeys.providers(),
     queryFn: () => billingApi.listInsuranceProviders(),
     enabled: tab === "insurance",
   });
@@ -154,35 +155,44 @@ export function BillingPage() {
     },
   });
 
-  const addProviderMutation = useMutation({
-    mutationFn: () =>
-      billingApi.createInsuranceProvider({
-        name: insName,
-        contact: insContact,
-        notes: insNotes || null,
-        is_active: true,
-        covers_consultation: insCoversConsultation,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["insurance-providers"] });
-      toast({ variant: "success", title: "Insurance provider added" });
-      setInsModalOpen(false);
-      setInsName("");
-      setInsNotes("");
-      setInsCoversConsultation(true);
-    },
-  });
-
   const toggleCoversConsultationMutation = useMutation({
     mutationFn: ({ id, covers }: { id: number; covers: boolean }) =>
       billingApi.updateInsuranceProvider(id, { covers_consultation: covers }),
     onSuccess: (_res, vars) => {
-      queryClient.invalidateQueries({ queryKey: ["insurance-providers"] });
+      queryClient.invalidateQueries({ queryKey: insuranceKeys.all });
       toast({
         variant: "success",
         title: vars.covers
           ? "Provider now covers consultation fees"
           : "Consultation fee coverage disabled for provider",
+      });
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not update provider",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
+  const toggleProviderActiveMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
+      billingApi.updateInsuranceProvider(id, { is_active: isActive }),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: insuranceKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["patients"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      toast({
+        variant: vars.isActive ? "success" : "info",
+        title: vars.isActive ? "Insurance provider activated" : "Insurance provider deactivated",
+      });
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not update provider status",
+        description: getPlainErrorMessage(err),
       });
     },
   });
@@ -426,7 +436,18 @@ export function BillingPage() {
     {
       key: "name",
       header: "Insurance provider",
-      render: (row) => <span className="font-body text-body-medium text-text-primary">{row.name}</span>,
+      render: (row) => (
+        <div className="flex flex-col">
+          <span className="font-body text-body-medium text-text-primary">{row.name}</span>
+          <span className="font-caption text-caption text-text-secondary tabular-nums">
+            Co-pay: {row.default_copay_percent ?? 0}%
+            {row.covers_medicines === false ? " · Excludes medicines" : " · Covers medicines"}
+            {row.payment_terms_days !== null && row.payment_terms_days !== undefined
+              ? ` · ${row.payment_terms_days}d terms`
+              : ""}
+          </span>
+        </div>
+      ),
     },
     {
       key: "contact",
@@ -439,15 +460,8 @@ export function BillingPage() {
       ),
     },
     {
-      key: "notes",
-      header: "Coverage notes",
-      render: (row) => (
-        <span className="font-body text-body-md text-text-secondary">{row.notes || "—"}</span>
-      ),
-    },
-    {
       key: "covers_consultation",
-      header: "Covers consultation",
+      header: "Consultation",
       className: "whitespace-nowrap",
       render: (row) => (
         <label className="inline-flex cursor-pointer items-center gap-xs font-body text-body-md text-text-primary">
@@ -470,10 +484,75 @@ export function BillingPage() {
     },
     {
       key: "status",
-      header: "Status",
-      render: (row) => <Badge variant={row.is_active ? "paid" : "neutral"}>{row.is_active ? "Active" : "Inactive"}</Badge>,
+      header: "Active",
+      className: "whitespace-nowrap",
+      render: (row) => (
+        <label className="inline-flex cursor-pointer items-center gap-xs font-body text-body-md text-text-primary">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={`Active status for ${row.name}`}
+            checked={Boolean(row.is_active)}
+            disabled={!canManageCatalog || toggleProviderActiveMutation.isPending}
+            onChange={(e) =>
+              toggleProviderActiveMutation.mutate({
+                id: row.id,
+                isActive: e.target.checked,
+              })
+            }
+          />
+          <Badge variant={row.is_active ? "paid" : "neutral"}>
+            {row.is_active ? "Active" : "Inactive"}
+          </Badge>
+        </label>
+      ),
+    },
+    {
+      key: "action",
+      header: "Actions",
+      align: "right",
+      className: "whitespace-nowrap",
+      render: (row) => (
+        <div className="inline-flex items-center justify-end gap-xs">
+          <Button
+            type="button"
+            variant={rulesProviderId === row.id ? "primary" : "secondary"}
+            size="sm"
+            onClick={() =>
+              setRulesProviderId((cur) => (cur === row.id ? null : row.id))
+            }
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span>
+              Service rules
+              {typeof row.service_rules_count === "number" && row.service_rules_count > 0
+                ? ` (${row.service_rules_count})`
+                : ""}
+            </span>
+          </Button>
+          {canManageCatalog ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setEditingProvider(row);
+                setInsModalOpen(true);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              <span>Edit</span>
+            </Button>
+          ) : null}
+        </div>
+      ),
     },
   ];
+
+  const selectedRulesProvider = React.useMemo(
+    () => (providersQuery.data?.data ?? []).find((p) => p.id === rulesProviderId) ?? null,
+    [providersQuery.data, rulesProviderId]
+  );
 
   return (
     <div className="flex flex-col gap-lg">
@@ -617,13 +696,19 @@ export function BillingPage() {
       ) : null}
 
       {tab === "insurance" ? (
-        <div className="flex flex-col gap-md">
+        <div className="flex flex-col gap-lg">
           <div className="flex items-center justify-between">
             <h2 className="font-title text-section-title text-text-primary">
               Insurance providers
             </h2>
             {canManageCatalog ? (
-              <Button variant="primary" onClick={() => setInsModalOpen(true)}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setEditingProvider(null);
+                  setInsModalOpen(true);
+                }}
+              >
                 <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Add provider</span>
               </Button>
@@ -635,6 +720,13 @@ export function BillingPage() {
             rowKey={(r) => r.id}
             dense
           />
+          {selectedRulesProvider ? (
+            <ProviderRulesPanel
+              provider={selectedRulesProvider}
+              canManage={canManageCatalog}
+              onClose={() => setRulesProviderId(null)}
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -724,34 +816,14 @@ export function BillingPage() {
         </ModalContent>
       </Modal>
 
-      {/* Add Insurance Provider Modal */}
-      <Modal open={insModalOpen} onOpenChange={setInsModalOpen}>
-        <ModalContent title="Add insurance provider" description="Register an insurer accepted by Trust Dental.">
-          <div className="flex flex-col gap-md">
-            <FormField label="Provider name" htmlFor="ip-name" required>
-              <Input id="ip-name" value={insName} onChange={(e) => setInsName(e.target.value)} placeholder="e.g. ICEA Lion Health" />
-            </FormField>
-            <FormField label="Contact phone" htmlFor="ip-contact">
-              <Input id="ip-contact" value={insContact} onChange={(e) => setInsContact(e.target.value)} />
-            </FormField>
-            <FormField label="Coverage notes" htmlFor="ip-notes">
-              <Input id="ip-notes" value={insNotes} onChange={(e) => setInsNotes(e.target.value)} placeholder="Pre-auth rules or billing contact" />
-            </FormField>
-            <label className="inline-flex cursor-pointer items-center gap-sm font-body text-body-md text-text-primary">
-              <input
-                type="checkbox"
-                checked={insCoversConsultation}
-                onChange={(e) => setInsCoversConsultation(e.target.checked)}
-              />
-              <span>Covers consultation fees</span>
-            </label>
-          </div>
-          <ModalFooter>
-            <Button variant="secondary" onClick={() => setInsModalOpen(false)}>Cancel</Button>
-            <Button variant="primary" disabled={!insName.trim()} onClick={() => addProviderMutation.mutate()}>Save provider</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+      <ProviderFormModal
+        open={insModalOpen}
+        onOpenChange={(open) => {
+          setInsModalOpen(open);
+          if (!open) setEditingProvider(null);
+        }}
+        provider={editingProvider}
+      />
     </div>
   );
 }

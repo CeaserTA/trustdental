@@ -123,15 +123,22 @@ export function VisitBillingPage() {
   };
 
   const issueMutation = useMutation({
-    mutationFn: () =>
-      clinicalApi.issueVisitBill(visitId, {
+    mutationFn: () => {
+      const matchedPolicy =
+        insuranceAmount > 0
+          ? bill?.patient_insurances.find((i) => i.provider_name === insuranceProviderName.trim())
+          : undefined;
+      return clinicalApi.issueVisitBill(visitId, {
         discount_amount: discountAmount,
         discount_reason: discountAmount > 0 ? discountReason.trim() : null,
         insurance_amount: insuranceAmount,
         insurance_provider_name: insuranceAmount > 0 ? insuranceProviderName.trim() : null,
+        insurance_provider_id: matchedPolicy ? matchedPolicy.provider_id : null,
+        patient_insurance_id: matchedPolicy ? matchedPolicy.id : null,
         due_date: dueDate || null,
         no_charge_note: noChargeNote.trim() || null,
-      }),
+      });
+    },
     onSuccess: (res) => {
       setFormError(null);
       invalidateAll();

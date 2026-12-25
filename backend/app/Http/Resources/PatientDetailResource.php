@@ -25,6 +25,7 @@ class PatientDetailResource extends PatientResource
         $base['upcoming_appointments'] = AppointmentResource::collection($upcoming)->resolve($request);
         if ($request->user()?->role->canViewBilling()) {
             $base['latest_invoice'] = null;
+            $base['reported_online_insurance'] = $this->reportedOnlineInsurance();
         }
 
         $canViewHistory = in_array($request->user()?->role, [Role::Admin, Role::Dentist], true);

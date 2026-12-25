@@ -252,11 +252,11 @@ describe("Consultation fee gate UI", () => {
     const row = (await screen.findByText("Namukasa Grace")).closest("tr")!;
     fireEvent.click(within(row).getByRole("button", { name: /Insured/i }));
     expect(
-      await screen.findByText(/No active insurance policy on file covers consultation fees/i)
+      await screen.findByText(/No verified, eligible insurance policy on file covers consultation fees/i)
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Cancel/i }));
 
-    // Second: qualifying active insurance -> confirm clears consultation
+    // Second: qualifying verified active insurance -> confirm clears consultation
     mocks.listPatientInsurances.mockResolvedValueOnce({
       data: [
         {
@@ -269,7 +269,9 @@ describe("Consultation fee gate UI", () => {
           member_number: "UAP-99",
           policy_number: null,
           coverage_notes: null,
+          verification_status: "verified",
           is_active: true,
+          eligibility: { eligible: true, reason: null, message: null },
         },
       ],
     });

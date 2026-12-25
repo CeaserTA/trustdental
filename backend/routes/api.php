@@ -162,6 +162,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/visits/{visit}/undo-check-in', [VisitController::class, 'undoCheckIn']);
         Route::post('/visits/{visit}/reassign', [VisitController::class, 'reassign']);
         Route::post('/visits/{visit}/consultation/insurance-clear', [VisitController::class, 'insuranceClear']);
+        Route::post('/visits/{visit}/consultation/revert-clearance', [VisitController::class, 'revertClearance']);
         Route::post('/visits/{visit}/consultation/waive', [VisitController::class, 'waiveConsultation']);
         Route::post('/visits/{visit}/consultation/waiver-request', [VisitController::class, 'requestWaiver']);
         Route::post('/visits/{visit}/resolve-review', [VisitController::class, 'resolveReview']);
@@ -208,9 +209,16 @@ Route::prefix('v1')->group(function () {
         Route::get('/insurance-providers', [ServiceAndInsuranceController::class, 'listProviders']);
         Route::post('/insurance-providers', [ServiceAndInsuranceController::class, 'storeProvider']);
         Route::put('/insurance-providers/{provider}', [ServiceAndInsuranceController::class, 'updateProvider']);
+        Route::get('/insurance-providers/{provider}/service-rules', [ServiceAndInsuranceController::class, 'listProviderRules']);
+        Route::post('/insurance-providers/{provider}/service-rules', [ServiceAndInsuranceController::class, 'storeProviderRule']);
+        Route::put('/insurance-providers/{provider}/service-rules/{rule}', [ServiceAndInsuranceController::class, 'updateProviderRule']);
+        Route::delete('/insurance-providers/{provider}/service-rules/{rule}', [ServiceAndInsuranceController::class, 'destroyProviderRule']);
+        Route::get('/insurance-providers/{provider}/service-rules/resolve', [ServiceAndInsuranceController::class, 'resolveProviderRule']);
         Route::get('/patients/{patient}/insurances', [ServiceAndInsuranceController::class, 'listPatientInsurances']);
         Route::post('/patients/{patient}/insurances', [ServiceAndInsuranceController::class, 'storePatientInsurance']);
         Route::put('/patients/{patient}/insurances/{insurance}', [ServiceAndInsuranceController::class, 'updatePatientInsurance']);
+        Route::post('/patients/{patient}/insurances/{insurance}/verify', [ServiceAndInsuranceController::class, 'verifyPatientInsurance']);
+        Route::post('/patients/{patient}/insurances/{insurance}/reject-verification', [ServiceAndInsuranceController::class, 'rejectPatientInsuranceVerification']);
 
         // Billing, Invoices, Payments & Server-Side PDFs
         Route::get('/invoices', [InvoiceController::class, 'index']);

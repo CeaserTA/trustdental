@@ -157,6 +157,7 @@ export interface VisitSummary {
   patient_id: number;
   patient_name?: string;
   patient_number?: string;
+  insurance_summary?: InsuranceSummary | null;
   appointment_id: number | null;
   dentist_id: number;
   dentist_name: string;
@@ -401,6 +402,8 @@ export interface VisitBillPayload {
     provider_name: string;
     member_number: string;
     is_active: boolean;
+    verification_status?: InsuranceVerificationStatus;
+    eligibility?: PolicyEligibility;
   }>;
   discount_approval_limit: number;
   invoice_due_days: number;
@@ -541,6 +544,7 @@ export interface Patient {
   primary_dentist_name?: string | null;
   registered_by: number;
   registration_source?: RegistrationSource;
+  insurance_summary?: InsuranceSummary | null;
   created_at: string;
 }
 
@@ -646,6 +650,7 @@ export interface PatientDetail extends Patient {
     balance: number;
     status: InvoiceStatus;
   } | null;
+  reported_online_insurance?: ReportedOnlineInsurance | null;
 }
 
 export type AppointmentStatus =
@@ -705,6 +710,36 @@ export interface Payment {
   notes: string | null;
 }
 
+export type ClaimSubmissionMethod = "email" | "portal" | "hand_delivery" | "other";
+export type InsuranceRelationship = "self" | "spouse" | "child" | "parent" | "other";
+export type InsuranceVerificationStatus = "unverified" | "verified" | "rejected";
+export type InsurerRuleCoverage = "covered" | "excluded";
+
+export interface InsuranceSummary {
+  provider_name: string;
+  verified: boolean;
+}
+
+export interface ReportedOnlineInsurance {
+  booking_reference: string;
+  provider_id: number;
+  provider_name: string;
+}
+
+export interface PolicyEligibility {
+  eligible: boolean;
+  reason:
+    | "inactive_policy"
+    | "inactive_provider"
+    | "member_number_missing"
+    | "rejected"
+    | "unverified"
+    | "not_yet_valid"
+    | "expired"
+    | null;
+  message: string | null;
+}
+
 export interface InsuranceProvider {
   id: number;
   name: string;
@@ -712,6 +747,39 @@ export interface InsuranceProvider {
   notes: string | null;
   is_active: boolean;
   covers_consultation?: boolean;
+  default_copay_percent?: number;
+  covers_medicines?: boolean;
+  requires_signed_form?: boolean;
+  claim_submission_method?: ClaimSubmissionMethod | null;
+  claim_email?: string | null;
+  portal_url?: string | null;
+  payment_terms_days?: number | null;
+  claim_notes?: string | null;
+  service_rules_count?: number | null;
+}
+
+export interface InsurerServiceRule {
+  id: number;
+  insurance_provider_id: number;
+  service_id: number | null;
+  service_code?: string | null;
+  service_name?: string | null;
+  category: string | null;
+  coverage: InsurerRuleCoverage;
+  requires_preauth: boolean;
+  notes: string | null;
+}
+
+export interface ResolvedServiceRule {
+  insurance_provider_id: number;
+  service_id: number;
+  service_name: string;
+  service_category: string;
+  coverage: InsurerRuleCoverage;
+  requires_preauth: boolean;
+  source: "service" | "category" | "default";
+  rule_id: number | null;
+  notes: string | null;
 }
 
 export interface PatientInsurance {
@@ -721,10 +789,26 @@ export interface PatientInsurance {
   provider_name: string;
   provider_is_active?: boolean;
   covers_consultation?: boolean;
+  provider_default_copay_percent?: number;
   member_number: string;
+  member_number_missing?: boolean;
   policy_number: string | null;
   coverage_notes: string | null;
+  relationship_to_principal?: InsuranceRelationship;
+  principal_name?: string | null;
+  principal_member_number?: string | null;
+  employer_name?: string | null;
+  scheme_name?: string | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+  copay_percent_override?: number | null;
+  verification_status?: InsuranceVerificationStatus;
+  verified_by?: number | null;
+  verified_by_name?: string | null;
+  verified_at?: string | null;
+  verification_note?: string | null;
   is_active: boolean;
+  eligibility?: PolicyEligibility;
 }
 
 export type InvoiceType = "general" | "consultation" | "treatment";
@@ -744,6 +828,8 @@ export interface Invoice {
   discount_reason: string | null;
   insurance_amount: number;
   insurance_provider_name?: string | null;
+  insurance_provider_id?: number | null;
+  patient_insurance_id?: number | null;
   total: number;
   amount_paid: number;
   balance: number;

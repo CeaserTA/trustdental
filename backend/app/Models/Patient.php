@@ -102,4 +102,75 @@ class Patient extends Model
     {
         return $this->hasMany(PatientInsurance::class);
     }
+
+    public function bookingRequests(): HasMany
+    {
+        return $this->hasMany(BookingRequest::class);
+    }
+
+    /**
+     * Minimal read-only summary safe for all roles (including Dentist — no member numbers or billing amounts).
+     * Excludes inactive policies and inactive providers.
+     *
+     * @return array{provider_name: string, verified: bool}|null
+     */
+    public function insuranceSummary(): ?array
+    {
+        $policies = $this->relationLoaded('insurances')
+            ? $this->insurances
+            : $this->insurances()->with('provider')->get();
+
+        $activeWithActiveProvider = $policies->filter(
+            fn (PatientInsurance $pi) => $pi->is_active && $pi->provider && $pi->provider->is_active
+        );
+
+        if ($activeWithActiveProvider->isEmpty()) {
+            return null;
+        }
+
+        // Prefer an eligible (verified & valid) policy; otherwise the most recently updated active one.
+        $eligible = $activeWithActiveProvider->first(fn (PatientInsurance $pi) => $pi->isEligible());
+        $best = $eligible ?? $activeWithActiveProvider->sortByDesc('id')->first();
+
+        return [
+            'provider_name' => $best->provider->name,
+            'verified' => $best->isEligible(),
+        ];
+    }
+
+    /**
+     * Latest website booking request's reported insurer hint, if not yet linked as an active policy.
+     *
+     * @return array{booking_reference: string, provider_id: int, provider_name: string}|null
+     */
+    public function reportedOnlineInsurance(): ?array
+    {
+        $booking = $this->bookingRequests()
+            ->with('insurer')
+            ->whereNotNull('insurance_provider_id')
+            ->latest('id')
+            ->first();
+
+        if (! $booking || ! $booking->insurer || ! $booking->insurer->is_active) {
+            return null;
+        }
+
+        $policies = $this->relationLoaded('insurances')
+            ? $this->insurances
+            : $this->insurances()->get();
+
+        $alreadyHasActive = $policies->contains(
+            fn (PatientInsurance $pi) => $pi->is_active && (int) $pi->insurance_provider_id === (int) $booking->insurance_provider_id
+        );
+
+        if ($alreadyHasActive) {
+            return null;
+        }
+
+        return [
+            'booking_reference' => $booking->reference,
+            'provider_id' => (int) $booking->insurance_provider_id,
+            'provider_name' => $booking->insurer->name,
+        ];
+    }
 }

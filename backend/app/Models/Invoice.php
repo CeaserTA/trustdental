@@ -52,6 +52,8 @@ class Invoice extends Model
         'discount_reason',
         'insurance_amount',
         'insurance_provider_name',
+        'insurance_provider_id',
+        'patient_insurance_id',
         'total',
         'amount_paid',
         'balance',
@@ -97,5 +99,15 @@ class Invoice extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function insuranceProvider(): BelongsTo
+    {
+        return $this->belongsTo(InsuranceProvider::class, 'insurance_provider_id');
+    }
+
+    public function patientInsurance(): BelongsTo
+    {
+        return $this->belongsTo(PatientInsurance::class, 'patient_insurance_id');
     }
 }

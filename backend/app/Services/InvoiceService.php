@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Enums\Role;
 use App\Models\AuditLog;
+use App\Models\InsuranceProvider;
 use App\Models\Invoice;
+use App\Models\PatientInsurance;
 use App\Models\Payment;
 use App\Models\PrescriptionItem;
 use App\Models\Service;
@@ -56,6 +58,41 @@ class InvoiceService
             throw new HttpException(422, 'A treatment invoice must be linked to a visit.');
         }
 
+        // Resolve optional insurance_provider_id / patient_insurance_id and validate when insurance_amount > 0
+        $insuranceProviderId = isset($data['insurance_provider_id']) && $data['insurance_provider_id'] !== ''
+            ? (int) $data['insurance_provider_id']
+            : null;
+        $patientInsuranceId = isset($data['patient_insurance_id']) && $data['patient_insurance_id'] !== ''
+            ? (int) $data['patient_insurance_id']
+            : null;
+        $insuranceProviderName = isset($data['insurance_provider_name'])
+            ? (trim((string) $data['insurance_provider_name']) ?: null)
+            : null;
+
+        if ($patientInsuranceId !== null) {
+            $pi = PatientInsurance::with('provider')->find($patientInsuranceId);
+            if (! $pi || (int) $pi->patient_id !== (int) $data['patient_id']) {
+                throw new HttpException(422, 'The selected patient insurance policy does not belong to this patient.');
+            }
+            $insuranceProviderId ??= (int) $pi->insurance_provider_id;
+            $insuranceProviderName ??= $pi->provider?->name;
+        }
+
+        if ($insuranceProviderId !== null && $insuranceProviderName === null) {
+            $prov = InsuranceProvider::find($insuranceProviderId);
+            if (! $prov) {
+                throw new HttpException(422, 'Selected insurance provider was not found.');
+            }
+            $insuranceProviderName = $prov->name;
+        }
+
+        if ($insuranceAmount > 0 && $insuranceProviderId === null && $insuranceProviderName === null) {
+            throw new HttpException(
+                422,
+                'Select an insurance provider or enter an insurer name when applying an insurance amount.'
+            );
+        }
+
         $clinicSettings = Setting::getAllAsClinicArray();
 
         // Enforce discount approval limit for Receptionist
@@ -92,7 +129,7 @@ class InvoiceService
             }
         }
 
-        return DB::transaction(function () use ($actor, $data, $invoiceType, $discountAmount, $insuranceAmount, $clinicSettings) {
+        return DB::transaction(function () use ($actor, $data, $invoiceType, $discountAmount, $insuranceAmount, $insuranceProviderId, $patientInsuranceId, $insuranceProviderName, $clinicSettings) {
             $planItemIds = collect($data['items'])
                 ->pluck('treatment_plan_item_id')
                 ->filter()
@@ -215,7 +252,9 @@ class InvoiceService
                 'discount_amount' => $cappedDiscount,
                 'discount_reason' => $data['discount_reason'] ?? null,
                 'insurance_amount' => $cappedInsurance,
-                'insurance_provider_name' => $data['insurance_provider_name'] ?? null,
+                'insurance_provider_name' => $cappedInsurance > 0 ? $insuranceProviderName : null,
+                'insurance_provider_id' => $cappedInsurance > 0 ? $insuranceProviderId : null,
+                'patient_insurance_id' => $cappedInsurance > 0 ? $patientInsuranceId : null,
                 'total' => $patientTotal,
                 'amount_paid' => 0,
                 'balance' => $patientTotal,
@@ -266,9 +305,14 @@ class InvoiceService
      * consultation-covering patient insurance policy (sets insurance_amount = subtotal,
      * patient total = 0, status = paid using the existing total-zero logic).
      */
-    public function applyConsultationInsurance(User $actor, Invoice $invoice, string $providerName): Invoice
-    {
-        return DB::transaction(function () use ($invoice, $providerName) {
+    public function applyConsultationInsurance(
+        User $actor,
+        Invoice $invoice,
+        string $providerName,
+        ?int $providerId = null,
+        ?int $patientInsuranceId = null
+    ): Invoice {
+        return DB::transaction(function () use ($invoice, $providerName, $providerId, $patientInsuranceId) {
             $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->invoice_type !== Invoice::TYPE_CONSULTATION) {
@@ -286,9 +330,45 @@ class InvoiceService
             $locked->update([
                 'insurance_amount' => (int) $locked->subtotal,
                 'insurance_provider_name' => $providerName,
+                'insurance_provider_id' => $providerId,
+                'patient_insurance_id' => $patientInsuranceId,
                 'total' => 0,
                 'balance' => 0,
                 'status' => 'paid',
+            ]);
+
+            return $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']);
+        });
+    }
+
+    /**
+     * Revert an insurance-cleared consultation invoice back to unpaid/issued.
+     */
+    public function revertConsultationInsurance(User $actor, Invoice $invoice): Invoice
+    {
+        return DB::transaction(function () use ($invoice) {
+            $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->invoice_type !== Invoice::TYPE_CONSULTATION) {
+                throw new HttpException(409, 'Only consultation invoices can revert consultation insurance clearance.');
+            }
+            if ($locked->status === Invoice::STATUS_VOID) {
+                throw new HttpException(409, 'Cannot revert insurance on a voided consultation invoice.');
+            }
+            $netPaid = (int) Payment::where('invoice_id', $locked->id)->sum('amount');
+            if ($netPaid > 0) {
+                throw new HttpException(409, 'Payments have already been recorded on this consultation invoice.');
+            }
+
+            $subtotal = (int) $locked->subtotal;
+            $locked->update([
+                'insurance_amount' => 0,
+                'insurance_provider_name' => null,
+                'insurance_provider_id' => null,
+                'patient_insurance_id' => null,
+                'total' => $subtotal,
+                'balance' => $subtotal,
+                'status' => $subtotal === 0 ? Invoice::STATUS_PAID : Invoice::STATUS_ISSUED,
             ]);
 
             return $locked->fresh()->load(['patient', 'items', 'payments.receivedBy']);

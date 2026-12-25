@@ -396,7 +396,7 @@ class VisitController extends Controller
 
         $baseQuery = Visit::query()
             ->with([
-                'patient',
+                'patient.insurances.provider',
                 'dentist',
                 'appointment',
                 'consultationInvoice.payments',
@@ -719,6 +719,24 @@ class VisitController extends Controller
         $updated = $this->consultationGate->clearByInsurance(
             $visit,
             (int) $data['patient_insurance_id'],
+            $request->user()
+        );
+
+        return response()->json(['data' => new VisitResource($updated)]);
+    }
+
+    /**
+     * Revert a mistaken consultation insurance clearance while the visit is still waiting_for_doctor.
+     */
+    public function revertClearance(Request $request, Visit $visit): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $updated = $this->consultationGate->revertInsuranceClearance(
+            $visit,
+            $data['reason'],
             $request->user()
         );
 

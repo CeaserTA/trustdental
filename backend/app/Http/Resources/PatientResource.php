@@ -32,6 +32,7 @@ class PatientResource extends JsonResource
             'last_visit_at' => $this->last_visit_at ?? null,
             'registered_by' => $this->registered_by,
             'registration_source' => $this->registration_source ?? 'walk_in',
+            'insurance_summary' => $this->insuranceSummary(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
 

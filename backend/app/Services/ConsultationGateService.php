@@ -208,12 +208,12 @@ class ConsultationGateService
             if (! $patientInsurance) {
                 throw new HttpException(422, 'The selected insurance record does not belong to this patient.');
             }
-            if (! $patientInsurance->is_active) {
-                throw new HttpException(422, 'The selected patient insurance policy is inactive.');
+
+            $eligibility = $patientInsurance->eligibility();
+            if (! $eligibility['eligible']) {
+                throw new HttpException(422, $eligibility['message'] ?? 'This insurance policy is not eligible.');
             }
-            if (! $patientInsurance->provider || ! $patientInsurance->provider->is_active) {
-                throw new HttpException(422, 'The selected insurance provider is inactive.');
-            }
+
             if (! $patientInsurance->provider->covers_consultation) {
                 throw new HttpException(
                     422,
@@ -222,7 +222,13 @@ class ConsultationGateService
             }
 
             $invoice = Invoice::whereKey($lockedVisit->consultation_invoice_id)->lockForUpdate()->firstOrFail();
-            $this->invoices->applyConsultationInsurance($actor, $invoice, $patientInsurance->provider->name);
+            $this->invoices->applyConsultationInsurance(
+                $actor,
+                $invoice,
+                $patientInsurance->provider->name,
+                $patientInsurance->provider->id,
+                $patientInsurance->id
+            );
 
             $lockedVisit->update([
                 'consultation_cleared_via' => Visit::CLEARED_INSURANCE,
@@ -274,6 +280,85 @@ class ConsultationGateService
                     'provider_name' => $patientInsurance->provider->name,
                     'invoice_number' => $invoice->invoice_number,
                     'amount' => (int) $invoice->subtotal,
+                    'user_id' => $actor->id,
+                ],
+                isFinancial: true
+            );
+
+            return $updated;
+        });
+    }
+
+    /**
+     * Revert a mistaken consultation insurance clearance while the visit is still in `waiting_for_doctor`.
+     * Receptionist & Admin only; reason required.
+     */
+    public function revertInsuranceClearance(Visit $visit, string $reason, User $actor): Visit
+    {
+        if (! in_array($actor->role, [Role::Admin, Role::Receptionist], true)) {
+            throw new HttpException(403, 'Only Receptionist or Admin can revert a consultation insurance clearance.');
+        }
+
+        $cleanReason = trim($reason);
+        if (mb_strlen($cleanReason) < 3) {
+            throw new HttpException(422, 'A reason is required to revert insurance clearance.');
+        }
+
+        return DB::transaction(function () use ($visit, $cleanReason, $actor) {
+            $lockedVisit = Visit::whereKey($visit->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedVisit->status !== Visit::STATUS_WAITING_FOR_DOCTOR) {
+                throw new HttpException(
+                    409,
+                    "Cannot revert insurance clearance because visit status is '{$lockedVisit->status}'."
+                );
+            }
+
+            if ($lockedVisit->consultation_cleared_via !== Visit::CLEARED_INSURANCE) {
+                throw new HttpException(
+                    409,
+                    'This visit was not cleared via insurance and cannot be reverted here.'
+                );
+            }
+
+            if (! $lockedVisit->consultation_invoice_id) {
+                throw new HttpException(409, 'No consultation invoice is linked to this visit.');
+            }
+
+            $invoice = Invoice::whereKey($lockedVisit->consultation_invoice_id)->lockForUpdate()->firstOrFail();
+            $oldProviderName = $invoice->insurance_provider_name;
+            $oldInsuranceAmount = (int) $invoice->insurance_amount;
+
+            $this->invoices->revertConsultationInsurance($actor, $invoice);
+
+            $lockedVisit->update([
+                'consultation_cleared_via' => null,
+                'consultation_cleared_at' => null,
+                'consultation_cleared_by' => null,
+            ]);
+
+            $updated = $this->stateMachine->transition(
+                $lockedVisit,
+                Visit::STATUS_AWAITING_CONSULTATION_FEE,
+                $actor,
+                'Insurance clearance reverted: ' . $cleanReason,
+                systemTransition: true
+            );
+
+            AuditLog::record(
+                action: 'consultation_clearance_reverted',
+                auditableType: 'Visit',
+                auditableId: $lockedVisit->id,
+                oldValues: [
+                    'consultation_cleared_via' => Visit::CLEARED_INSURANCE,
+                    'insurance_provider_name' => $oldProviderName,
+                    'insurance_amount' => $oldInsuranceAmount,
+                ],
+                newValues: [
+                    'status' => Visit::STATUS_AWAITING_CONSULTATION_FEE,
+                    'invoice_id' => $invoice->id,
+                    'invoice_number' => $invoice->invoice_number,
+                    'reason' => $cleanReason,
                     'user_id' => $actor->id,
                 ],
                 isFinancial: true

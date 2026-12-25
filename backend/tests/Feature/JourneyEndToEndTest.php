@@ -250,6 +250,10 @@ class JourneyEndToEndTest extends TestCase
             'patient_id' => $pIns->id,
             'insurance_provider_id' => $provider->id,
             'member_number' => 'UAP-100',
+            'verification_status' => PatientInsurance::VERIFICATION_VERIFIED,
+            'verified_by' => $this->reception->id,
+            'verified_at' => now(),
+            'verification_note' => 'Verified active UAP policy',
             'is_active' => true,
         ]);
 

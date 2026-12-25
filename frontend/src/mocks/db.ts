@@ -7,6 +7,7 @@ import type {
   Expense,
   ExpenseCategory,
   InsuranceProvider,
+  InsurerServiceRule,
   Invoice,
   MedicalHistory,
   Patient,
@@ -50,6 +51,7 @@ export interface MockDatabase {
   waiverRequests?: WaiverRequestItem[];
   services: ServiceItem[];
   insuranceProviders: InsuranceProvider[];
+  insurerServiceRules?: InsurerServiceRule[];
   patientInsurances: PatientInsurance[];
   treatmentPlans: TreatmentPlan[];
   patientFiles: PatientFile[];
@@ -896,10 +898,82 @@ export function createInitialSeed(): MockDatabase {
   ];
 
   const insuranceProviders: InsuranceProvider[] = [
-    { id: 1, name: "AAR Health Uganda", contact: "+256 312 261 318", notes: "50%–80% dental cover depending on plan", is_active: true },
-    { id: 2, name: "UAP Old Mutual", contact: "+256 414 332 700", notes: "Requires pre-authorization for crowns & orthodontics", is_active: true },
-    { id: 3, name: "Jubilee Health Insurance", contact: "+256 312 216 100", notes: "Direct billing for corporate members", is_active: true },
-    { id: 4, name: "Prudential Uganda", contact: "+256 312 225 500", notes: "Standard dental benefit limit UGX 1,500,000/yr", is_active: true },
+    {
+      id: 1,
+      name: "AAR Health Uganda",
+      contact: "+256 312 261 318",
+      notes: "50%–80% dental cover depending on plan",
+      is_active: true,
+      covers_consultation: true,
+      default_copay_percent: 0,
+      covers_medicines: true,
+      requires_signed_form: true,
+      claim_submission_method: "portal",
+      claim_email: "claims@aar.co.ug",
+      portal_url: "https://portal.aar.co.ug",
+      payment_terms_days: 30,
+      claim_notes: "Attach stamped dental claim form.",
+    },
+    {
+      id: 2,
+      name: "UAP Old Mutual",
+      contact: "+256 414 332 700",
+      notes: "Requires pre-authorization for crowns & orthodontics",
+      is_active: true,
+      covers_consultation: true,
+      default_copay_percent: 0,
+      covers_medicines: true,
+      requires_signed_form: true,
+      claim_submission_method: "email",
+      claim_email: "dentalclaims@uapoldmutual.ug",
+      portal_url: null,
+      payment_terms_days: 45,
+      claim_notes: null,
+    },
+    {
+      id: 3,
+      name: "Jubilee Health Insurance",
+      contact: "+256 312 216 100",
+      notes: "Direct billing for corporate members",
+      is_active: true,
+      covers_consultation: true,
+      default_copay_percent: 0,
+      covers_medicines: true,
+      requires_signed_form: true,
+      claim_submission_method: "portal",
+      claim_email: "claims@jubilee.co.ug",
+      portal_url: null,
+      payment_terms_days: 30,
+      claim_notes: null,
+    },
+    {
+      id: 4,
+      name: "Prudential Uganda",
+      contact: "+256 312 225 500",
+      notes: "Standard dental benefit limit UGX 1,500,000/yr",
+      is_active: true,
+      covers_consultation: true,
+      default_copay_percent: 10,
+      covers_medicines: true,
+      requires_signed_form: true,
+      claim_submission_method: "email",
+      claim_email: null,
+      portal_url: null,
+      payment_terms_days: 30,
+      claim_notes: null,
+    },
+  ];
+
+  const insurerServiceRules: InsurerServiceRule[] = [
+    {
+      id: 1,
+      insurance_provider_id: 2,
+      service_id: null,
+      category: "Prosthodontics",
+      coverage: "covered",
+      requires_preauth: true,
+      notes: "Submit periapical X-ray for pre-authorization.",
+    },
   ];
 
   const patientInsurances: PatientInsurance[] = [
@@ -908,10 +982,27 @@ export function createInitialSeed(): MockDatabase {
       patient_id: 101,
       insurance_provider_id: 1,
       provider_name: "AAR Health Uganda",
+      provider_is_active: true,
+      covers_consultation: true,
       member_number: "AAR-UG-448210",
+      member_number_missing: false,
       policy_number: "CORP-2026-91",
       coverage_notes: "50% covered on restorative & endodontic procedures",
+      relationship_to_principal: "self",
+      principal_name: null,
+      principal_member_number: null,
+      employer_name: null,
+      scheme_name: "Corporate Dental Gold",
+      valid_from: "2026-01-01",
+      valid_to: "2027-12-31",
+      copay_percent_override: null,
+      verification_status: "verified",
+      verified_by: 3,
+      verified_by_name: "Nakato Brenda",
+      verified_at: "2026-12-01T09:00:00+03:00",
+      verification_note: "Confirmed active member card on AAR portal",
       is_active: true,
+      eligibility: { eligible: true, reason: null, message: null },
     },
   ];
 
@@ -1312,6 +1403,7 @@ export function createInitialSeed(): MockDatabase {
     waiverRequests: [],
     services,
     insuranceProviders,
+    insurerServiceRules,
     patientInsurances,
     treatmentPlans,
     patientFiles,

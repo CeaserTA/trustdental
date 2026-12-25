@@ -68,6 +68,7 @@ class VisitResource extends JsonResource
             'patient_id' => $this->patient_id,
             'patient_name' => $this->patient?->full_name ?? '',
             'patient_number' => $this->patient?->patient_number ?? '',
+            'insurance_summary' => $this->patient?->insuranceSummary(),
             'appointment_id' => $this->appointment_id,
             'dentist_id' => $this->dentist_id,
             'dentist_name' => $this->dentist?->name ?? '',

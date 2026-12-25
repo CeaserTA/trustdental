@@ -71,6 +71,8 @@ class VisitBillingService
                 'provider_name' => $pi->provider->name,
                 'member_number' => $pi->member_number,
                 'is_active' => (bool) $pi->is_active,
+                'verification_status' => $pi->verification_status ?? PatientInsurance::VERIFICATION_UNVERIFIED,
+                'eligibility' => $pi->eligibility(),
             ])
             ->values()
             ->all();
@@ -321,7 +323,13 @@ class VisitBillingService
             $insuranceProviderName = isset($data['insurance_provider_name'])
                 ? trim((string) $data['insurance_provider_name']) ?: null
                 : null;
-            if ($insuranceAmount > 0 && $insuranceProviderName === null) {
+            $insuranceProviderId = isset($data['insurance_provider_id']) && $data['insurance_provider_id'] !== ''
+                ? (int) $data['insurance_provider_id']
+                : null;
+            $patientInsuranceId = isset($data['patient_insurance_id']) && $data['patient_insurance_id'] !== ''
+                ? (int) $data['patient_insurance_id']
+                : null;
+            if ($insuranceAmount > 0 && $insuranceProviderName === null && $insuranceProviderId === null && $patientInsuranceId === null) {
                 throw new HttpException(422, 'Select or enter an insurance provider when applying an insurance amount.');
             }
 
@@ -334,6 +342,8 @@ class VisitBillingService
                 'discount_reason' => $discountReason,
                 'insurance_amount' => $insuranceAmount,
                 'insurance_provider_name' => $insuranceProviderName,
+                'insurance_provider_id' => $insuranceProviderId,
+                'patient_insurance_id' => $patientInsuranceId,
                 'strict_caps' => true,
                 'items' => $items,
             ]);

@@ -1,12 +1,17 @@
 import { apiRequest } from "@/api/client";
 import type {
+  ClaimSubmissionMethod,
   InsuranceProvider,
+  InsuranceRelationship,
+  InsurerRuleCoverage,
+  InsurerServiceRule,
   Invoice,
   InvoiceType,
   PaginatedResponse,
   PatientInsurance,
   Payment,
   PaymentMethod,
+  ResolvedServiceRule,
   ServiceItem,
   SingleResponse,
 } from "@/api/types";
@@ -29,6 +34,8 @@ export interface CreateInvoicePayload {
   discount_reason?: string | null;
   insurance_amount?: number;
   insurance_provider_name?: string | null;
+  insurance_provider_id?: number | null;
+  patient_insurance_id?: number | null;
   items: Array<{
     service_id?: number | null;
     treatment_plan_item_id?: number | null;
@@ -45,6 +52,47 @@ export interface RecordPaymentPayload {
   reference?: string | null;
   paid_at?: string;
   notes?: string | null;
+}
+
+export interface SaveInsuranceProviderPayload {
+  name: string;
+  contact: string;
+  notes?: string | null;
+  is_active?: boolean;
+  covers_consultation?: boolean;
+  default_copay_percent?: number;
+  covers_medicines?: boolean;
+  requires_signed_form?: boolean;
+  claim_submission_method?: ClaimSubmissionMethod | null;
+  claim_email?: string | null;
+  portal_url?: string | null;
+  payment_terms_days?: number | null;
+  claim_notes?: string | null;
+}
+
+export interface SaveInsurerServiceRulePayload {
+  service_id?: number | null;
+  category?: string | null;
+  coverage: InsurerRuleCoverage;
+  requires_preauth?: boolean;
+  notes?: string | null;
+}
+
+export interface SavePatientInsurancePayload {
+  insurance_provider_id: number;
+  member_number: string;
+  policy_number?: string | null;
+  coverage_notes?: string | null;
+  relationship_to_principal?: InsuranceRelationship;
+  principal_name?: string | null;
+  principal_member_number?: string | null;
+  employer_name?: string | null;
+  scheme_name?: string | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+  copay_percent_override?: number | null;
+  is_active?: boolean;
+  reason?: string | null;
 }
 
 export const billingApi = {
@@ -113,28 +161,75 @@ export const billingApi = {
       body: outOfStock !== undefined ? { out_of_stock: outOfStock } : {},
     });
   },
-  listInsuranceProviders() {
+  listInsuranceProviders(params?: { is_active?: boolean }) {
     return apiRequest<{ data: InsuranceProvider[] }>("/insurance-providers", {
       method: "GET",
       module: "billing",
+      query: params ? { ...params } : undefined,
     });
   },
-  createInsuranceProvider(payload: Omit<InsuranceProvider, "id">) {
+  createInsuranceProvider(payload: SaveInsuranceProviderPayload) {
     return apiRequest<SingleResponse<InsuranceProvider>>("/insurance-providers", {
       method: "POST",
       module: "billing",
       body: payload,
     });
   },
-  updateInsuranceProvider(
-    id: number,
-    payload: Partial<Pick<InsuranceProvider, "name" | "contact" | "notes" | "is_active" | "covers_consultation">>
-  ) {
+  updateInsuranceProvider(id: number, payload: Partial<SaveInsuranceProviderPayload>) {
     return apiRequest<SingleResponse<InsuranceProvider>>(`/insurance-providers/${id}`, {
       method: "PUT",
       module: "billing",
       body: payload,
     });
+  },
+  listProviderRules(providerId: number) {
+    return apiRequest<{ data: InsurerServiceRule[] }>(
+      `/insurance-providers/${providerId}/service-rules`,
+      {
+        method: "GET",
+        module: "billing",
+      }
+    );
+  },
+  createProviderRule(providerId: number, payload: SaveInsurerServiceRulePayload) {
+    return apiRequest<SingleResponse<InsurerServiceRule>>(
+      `/insurance-providers/${providerId}/service-rules`,
+      {
+        method: "POST",
+        module: "billing",
+        body: payload,
+      }
+    );
+  },
+  updateProviderRule(
+    providerId: number,
+    ruleId: number,
+    payload: Partial<SaveInsurerServiceRulePayload>
+  ) {
+    return apiRequest<SingleResponse<InsurerServiceRule>>(
+      `/insurance-providers/${providerId}/service-rules/${ruleId}`,
+      {
+        method: "PUT",
+        module: "billing",
+        body: payload,
+      }
+    );
+  },
+  deleteProviderRule(providerId: number, ruleId: number) {
+    return apiRequest<void>(`/insurance-providers/${providerId}/service-rules/${ruleId}`, {
+      method: "DELETE",
+      module: "billing",
+    });
+  },
+  resolveProviderRule(providerId: number, serviceId: number) {
+    return apiRequest<SingleResponse<ResolvedServiceRule>>(
+      `/insurance-providers/${providerId}/service-rules/resolve`,
+      {
+        method: "GET",
+        module: "billing",
+        query: { service_id: serviceId },
+      }
+    );
   },
   listPatientInsurances(patientId: number) {
     return apiRequest<{ data: PatientInsurance[] }>(`/patients/${patientId}/insurances`, {
@@ -142,19 +237,45 @@ export const billingApi = {
       module: "billing",
     });
   },
-  addPatientInsurance(
-    patientId: number,
-    payload: {
-      insurance_provider_id: number;
-      member_number: string;
-      policy_number?: string | null;
-      coverage_notes?: string | null;
-    }
-  ) {
+  addPatientInsurance(patientId: number, payload: SavePatientInsurancePayload) {
     return apiRequest<SingleResponse<PatientInsurance>>(`/patients/${patientId}/insurances`, {
       method: "POST",
       module: "billing",
       body: payload,
     });
+  },
+  updatePatientInsurance(
+    patientId: number,
+    insuranceId: number,
+    payload: Partial<SavePatientInsurancePayload>
+  ) {
+    return apiRequest<SingleResponse<PatientInsurance>>(
+      `/patients/${patientId}/insurances/${insuranceId}`,
+      {
+        method: "PUT",
+        module: "billing",
+        body: payload,
+      }
+    );
+  },
+  verifyPatientInsurance(patientId: number, insuranceId: number, note: string) {
+    return apiRequest<SingleResponse<PatientInsurance>>(
+      `/patients/${patientId}/insurances/${insuranceId}/verify`,
+      {
+        method: "POST",
+        module: "billing",
+        body: { note },
+      }
+    );
+  },
+  rejectPatientInsuranceVerification(patientId: number, insuranceId: number, note: string) {
+    return apiRequest<SingleResponse<PatientInsurance>>(
+      `/patients/${patientId}/insurances/${insuranceId}/reject-verification`,
+      {
+        method: "POST",
+        module: "billing",
+        body: { note },
+      }
+    );
   },
 };

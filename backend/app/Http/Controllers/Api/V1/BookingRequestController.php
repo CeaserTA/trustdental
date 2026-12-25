@@ -122,13 +122,8 @@ class BookingRequestController
                     'registration_source' => 'website',
                 ]);
             }
-            if ($row->insurance_provider_id && ! $patient->insurances()->where('insurance_provider_id', $row->insurance_provider_id)->exists()) {
-                $patient->insurances()->create([
-                    'insurance_provider_id' => $row->insurance_provider_id, 'member_number' => '',
-                    'coverage_notes' => 'Reported on '.$row->reference.'. Verify coverage with the patient.',
-                    'is_active' => true,
-                ]);
-            }
+            // Do NOT auto-create an unverified/blank patient_insurances policy on booking confirmation;
+            // insurance_provider_id remains on booking_requests as an online-reported hint for reception.
             if ($row->insurance_other) {
                 $patient->update(['notes' => trim($patient->notes."\nInsurance reported on ".$row->reference.': '.$row->insurance_other)]);
             }

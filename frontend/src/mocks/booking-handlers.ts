@@ -40,16 +40,9 @@ function requests(db: MockDatabase) {
   return db.bookingRequests ??= seedBookingRequests(db);
 }
 
-function followUp(db: MockDatabase, booking: BookingRequest, patient: Patient) {
-  const provider = db.insuranceProviders.find(item => item.id === booking.insurance_provider_id);
-  if (provider && !db.patientInsurances.some(item => item.patient_id === patient.id && item.insurance_provider_id === provider.id)) {
-    db.patientInsurances.push({
-      id: Math.max(0, ...db.patientInsurances.map(item => item.id)) + 1,
-      patient_id: patient.id, insurance_provider_id: provider.id, provider_name: provider.name,
-      member_number: "", policy_number: null, coverage_notes: `Reported on ${booking.reference}. Verify coverage with the patient.`,
-      is_active: true,
-    });
-  }
+function followUp(_db: MockDatabase, booking: BookingRequest, patient: Patient) {
+  // Do NOT auto-create an unverified/blank patient_insurances policy on booking confirmation;
+  // booking.insurance_provider_id stays on the booking request as a hint for reception.
   if (booking.insurance_other) {
     const note = `Insurance reported on ${booking.reference}: ${booking.insurance_other}`;
     patient.notes = [patient.notes, note].filter(Boolean).join("\n");

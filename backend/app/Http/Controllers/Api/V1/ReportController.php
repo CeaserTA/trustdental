@@ -207,7 +207,15 @@ class ReportController extends Controller
             ->with(['patient', 'consultationInvoice', 'consultationClearedBy'])
             ->whereIn('consultation_cleared_via', [Visit::CLEARED_INSURANCE, Visit::CLEARED_WAIVER])
             ->whereNotNull('consultation_cleared_at')
+            ->whereNotIn('status', [Visit::STATUS_CANCELLED, Visit::STATUS_LEFT_WITHOUT_BEING_SEEN])
             ->whereBetween('consultation_cleared_at', [$fromUtc->toDateTimeString(), $toUtc->toDateTimeString()])
+            ->where(function ($q) {
+                $q->where('consultation_cleared_via', Visit::CLEARED_WAIVER)
+                    ->orWhere(function ($iq) {
+                        $iq->where('consultation_cleared_via', Visit::CLEARED_INSURANCE)
+                            ->whereHas('consultationInvoice', fn ($inv) => $inv->where('status', '!=', Invoice::STATUS_VOID));
+                    });
+            })
             ->orderByDesc('consultation_cleared_at')
             ->get();
 

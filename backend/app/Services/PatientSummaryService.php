@@ -131,15 +131,19 @@ class PatientSummaryService
                 $query->whereExists(function ($sub) {
                     $sub->selectRaw('1')
                         ->from('patient_insurances')
+                        ->join('insurance_providers', 'insurance_providers.id', '=', 'patient_insurances.insurance_provider_id')
                         ->whereColumn('patient_insurances.patient_id', 'patients.id')
-                        ->where('patient_insurances.is_active', true);
+                        ->where('patient_insurances.is_active', true)
+                        ->where('insurance_providers.is_active', true);
                 });
             } elseif ($insurance === 'self_pay') {
                 $query->whereNotExists(function ($sub) {
                     $sub->selectRaw('1')
                         ->from('patient_insurances')
+                        ->join('insurance_providers', 'insurance_providers.id', '=', 'patient_insurances.insurance_provider_id')
                         ->whereColumn('patient_insurances.patient_id', 'patients.id')
-                        ->where('patient_insurances.is_active', true);
+                        ->where('patient_insurances.is_active', true)
+                        ->where('insurance_providers.is_active', true);
                 });
             }
         }
@@ -210,8 +214,10 @@ class PatientSummaryService
 
             $insuredCount = (int) DB::table('patient_insurances')
                 ->join('patients', 'patients.id', '=', 'patient_insurances.patient_id')
+                ->join('insurance_providers', 'insurance_providers.id', '=', 'patient_insurances.insurance_provider_id')
                 ->whereNull('patients.deleted_at')
                 ->where('patient_insurances.is_active', true)
+                ->where('insurance_providers.is_active', true)
                 ->distinct('patient_insurances.patient_id')
                 ->count('patient_insurances.patient_id');
 
@@ -318,8 +324,10 @@ class PatientSummaryService
         $totalPatients = (int) DB::table('patients')->whereNull('deleted_at')->count();
         $insuredCount = (int) DB::table('patient_insurances')
             ->join('patients', 'patients.id', '=', 'patient_insurances.patient_id')
+            ->join('insurance_providers', 'insurance_providers.id', '=', 'patient_insurances.insurance_provider_id')
             ->whereNull('patients.deleted_at')
             ->where('patient_insurances.is_active', true)
+            ->where('insurance_providers.is_active', true)
             ->distinct('patient_insurances.patient_id')
             ->count('patient_insurances.patient_id');
 
@@ -340,6 +348,7 @@ class PatientSummaryService
             ->join('insurance_providers', 'insurance_providers.id', '=', 'patient_insurances.insurance_provider_id')
             ->whereNull('patients.deleted_at')
             ->where('patient_insurances.is_active', true)
+            ->where('insurance_providers.is_active', true)
             ->selectRaw('insurance_providers.id, insurance_providers.name, COUNT(DISTINCT patient_insurances.patient_id) AS patient_count')
             ->groupBy('insurance_providers.id', 'insurance_providers.name')
             ->orderByDesc('patient_count')
@@ -358,14 +367,18 @@ class PatientSummaryService
         if ($providers->count() > $topLimit) {
             $otherInsuredCount = (int) DB::table('patient_insurances')
                 ->join('patients', 'patients.id', '=', 'patient_insurances.patient_id')
+                ->join('insurance_providers', 'insurance_providers.id', '=', 'patient_insurances.insurance_provider_id')
                 ->whereNull('patients.deleted_at')
                 ->where('patient_insurances.is_active', true)
+                ->where('insurance_providers.is_active', true)
                 ->whereNotIn('patient_insurances.insurance_provider_id', $topIds)
                 ->whereNotExists(function ($sub) use ($topIds) {
                     $sub->selectRaw('1')
                         ->from('patient_insurances AS pi2')
+                        ->join('insurance_providers AS ip2', 'ip2.id', '=', 'pi2.insurance_provider_id')
                         ->whereColumn('pi2.patient_id', 'patient_insurances.patient_id')
                         ->where('pi2.is_active', true)
+                        ->where('ip2.is_active', true)
                         ->whereIn('pi2.insurance_provider_id', $topIds);
                 })
                 ->distinct('patient_insurances.patient_id')

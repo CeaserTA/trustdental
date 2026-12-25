@@ -68,7 +68,7 @@ class PatientController extends Controller
         $this->authorize('viewAny', Patient::class);
 
         $role = $request->user()->role;
-        $query = Patient::query()->with('medicalHistory');
+        $query = Patient::query()->with(['medicalHistory', 'insurances.provider']);
 
         if ($role !== Role::Accountant) {
             $query->addSelect([
@@ -276,7 +276,7 @@ class PatientController extends Controller
     {
         $this->authorize('view', $patient);
 
-        $patient->load(['emergencyContacts', 'medicalHistory.updatedBy', 'dentalHistory']);
+        $patient->load(['emergencyContacts', 'medicalHistory.updatedBy', 'dentalHistory', 'insurances.provider']);
 
         return response()->json([
             'data' => new PatientDetailResource($patient),

@@ -82,6 +82,8 @@ class InvoiceController extends Controller
             'discount_reason' => ['nullable', 'string', 'max:255'],
             'insurance_amount' => ['nullable', 'integer', 'min:0'],
             'insurance_provider_name' => ['nullable', 'string', 'max:150'],
+            'insurance_provider_id' => ['nullable', 'integer', 'exists:insurance_providers,id'],
+            'patient_insurance_id' => ['nullable', 'integer', 'exists:patient_insurances,id'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.service_id' => ['nullable', 'integer', 'exists:services,id'],
             'items.*.treatment_plan_item_id' => ['nullable', 'integer', 'exists:treatment_plan_items,id'],

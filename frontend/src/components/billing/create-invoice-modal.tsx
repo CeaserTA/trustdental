@@ -11,6 +11,7 @@ import {
   requiresDiscountApproval,
 } from "@/lib/billing-math";
 import { formatUGX } from "@/lib/formatters";
+import { insuranceKeys } from "@/lib/insurance-keys";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FormField } from "@/components/ui/form-field";
@@ -113,7 +114,7 @@ export function CreateInvoiceModal({
   });
 
   const patientInsurancesQuery = useQuery({
-    queryKey: ["billing", "patient-insurances", patientId],
+    queryKey: insuranceKeys.patientPolicies(patientId),
     queryFn: () => billingApi.listPatientInsurances(patientId),
     enabled: open && patientId > 0,
   });
@@ -121,7 +122,7 @@ export function CreateInvoiceModal({
   const activePatientInsurances = React.useMemo(() => {
     const seen = new Set<string>();
     return (patientInsurancesQuery.data?.data ?? []).filter((ins) => {
-      if (!ins.is_active || !ins.provider_name) return false;
+      if (!ins.is_active || ins.provider_is_active === false || !ins.provider_name) return false;
       if (seen.has(ins.provider_name)) return false;
       seen.add(ins.provider_name);
       return true;
@@ -207,6 +208,15 @@ export function CreateInvoiceModal({
       setServerError("Add at least one billable line item.");
       return;
     }
+    if (insuranceAmount > 0 && !insuranceProviderName.trim()) {
+      setServerError("Select an insurance provider or enter an insurer name when applying an insurance portion.");
+      return;
+    }
+
+    const matchedPolicy =
+      insuranceAmount > 0
+        ? activePatientInsurances.find((i) => i.provider_name === insuranceProviderName.trim())
+        : undefined;
 
     setSubmitting(true);
     try {
@@ -220,6 +230,8 @@ export function CreateInvoiceModal({
         insurance_amount: insuranceAmount,
         insurance_provider_name:
           insuranceAmount > 0 ? insuranceProviderName.trim() || null : null,
+        insurance_provider_id: matchedPolicy ? matchedPolicy.insurance_provider_id : null,
+        patient_insurance_id: matchedPolicy ? matchedPolicy.id : null,
         items: lines.map((l) => ({
           service_id: l.service_id,
           treatment_plan_item_id: l.treatment_plan_item_id,
@@ -439,7 +451,7 @@ export function CreateInvoiceModal({
           ) : null}
 
           {insuranceAmount > 0 ? (
-            <FormField label="Insurance provider" htmlFor="ci-ins-provider">
+            <FormField label="Insurance provider" htmlFor="ci-ins-provider" required>
               {activePatientInsurances.length > 0 ? (
                 <Select
                   value={insuranceProviderName}

@@ -292,6 +292,16 @@ export const clinicalApi = {
       }
     );
   },
+  revertConsultationClearance(visitId: number, reason: string) {
+    return apiRequest<SingleResponse<VisitSummary>>(
+      `/visits/${visitId}/consultation/revert-clearance`,
+      {
+        method: "POST",
+        module: "clinical",
+        body: { reason },
+      }
+    );
+  },
   waiveConsultation(visitId: number, reason: string) {
     return apiRequest<SingleResponse<VisitSummary>>(`/visits/${visitId}/consultation/waive`, {
       method: "POST",
@@ -370,6 +380,8 @@ export const clinicalApi = {
       discount_reason?: string | null;
       insurance_amount?: number;
       insurance_provider_name?: string | null;
+      insurance_provider_id?: number | null;
+      patient_insurance_id?: number | null;
       due_date?: string | null;
       no_charge_note?: string | null;
     } = {}

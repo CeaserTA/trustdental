@@ -6,9 +6,11 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
+  Info,
   Pencil,
   Plus,
   Printer,
+  Shield,
   Stethoscope,
   Trash2,
 } from "lucide-react";
@@ -27,6 +29,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { AppointmentDetailModal } from "@/components/appointments/appointment-detail-modal";
 import { AppointmentFormModal } from "@/components/appointments/appointment-form-modal";
+import { InsuranceSummaryBadge } from "@/components/billing/insurance-badge";
 import { PatientBillingTab } from "@/components/billing/patient-billing-tab";
 import { PatientFilesTab } from "@/components/clinical/patient-files-tab";
 import { PatientTreatmentPlansTab } from "@/components/clinical/patient-treatment-plans-tab";
@@ -199,6 +202,17 @@ export function PatientDetailPage() {
                 <Badge variant="neutral" className="tabular-nums">
                   {patient.patient_number}
                 </Badge>
+                {patient.insurance_summary ? (
+                  <InsuranceSummaryBadge summary={patient.insurance_summary} />
+                ) : canViewBilling ? (
+                  <Link
+                    to={`/patients/${patient.id}?tab=billing&addInsurance=1`}
+                    className="inline-flex items-center gap-xs font-label text-label-sm text-primary hover:underline"
+                  >
+                    <Shield className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Add insurance</span>
+                  </Link>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-lg font-body text-body-md text-text-secondary">
                 <span>
@@ -241,6 +255,28 @@ export function PatientDetailPage() {
               ) : null}
             </div>
           </div>
+
+          {/* Website-reported insurer hint (Admin, Receptionist, Accountant) */}
+          {canViewBilling && patient.reported_online_insurance ? (
+            <div className="flex flex-wrap items-center justify-between gap-sm rounded border border-primary-tint-border bg-primary-tint px-md py-sm">
+              <div className="flex items-center gap-sm font-body text-body-md text-primary-tint-text">
+                <Info className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  Reported online: <strong>{patient.reported_online_insurance.provider_name}</strong>. Add and verify the policy.
+                </span>
+              </div>
+              {can(user?.role, "billing.create_invoice") ? (
+                <Button variant="primary" size="sm" asChild>
+                  <Link
+                    to={`/patients/${patient.id}?tab=billing&addInsurance=1&providerId=${patient.reported_online_insurance.provider_id}`}
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Add insurance</span>
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* Red clinical alert strip for allergies & serious conditions (never shown to Accountant) */}
           {hasClinicalAlert ? (
@@ -686,6 +722,7 @@ export function PatientDetailPage() {
               patient_number: patient.patient_number,
             }}
             canCreateInvoice={can(user?.role, "billing.create_invoice")}
+            reportedOnlineInsurance={patient.reported_online_insurance}
           />
         ) : null}
 

@@ -158,8 +158,8 @@ class WebsiteBookingTest extends TestCase
             ->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.confirmed_starts_at', $input['starts_at'])
             ->json('data');
         $this->assertDatabaseHas('appointments', ['id' => $confirmed['appointment_id'], 'status' => 'confirmed', 'starts_at' => '2027-01-05 10:00:00']);
-        $this->assertDatabaseHas('patient_insurances', ['patient_id' => $patient->id, 'insurance_provider_id' => $provider->id]);
-        $this->assertDatabaseHas('booking_requests', ['id' => $row->id, 'phone' => null, 'ip_hash' => null, 'patient_id' => $patient->id]);
+        $this->assertDatabaseMissing('patient_insurances', ['patient_id' => $patient->id, 'insurance_provider_id' => $provider->id]);
+        $this->assertDatabaseHas('booking_requests', ['id' => $row->id, 'phone' => null, 'ip_hash' => null, 'patient_id' => $patient->id, 'insurance_provider_id' => $provider->id]);
         $this->postJson($path.'/confirm', $input)->assertConflict();
     }
 

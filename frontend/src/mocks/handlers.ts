@@ -16,7 +16,7 @@ import {
   requiresDiscountApproval,
 } from "@/lib/billing-math";
 import { computeFinancialReports } from "@/lib/report-utils";
-import { formatPhoneUG, formatTime } from "@/lib/formatters";
+import { formatPhoneUG, formatTime, getClinicTodayIso } from "@/lib/formatters";
 import { normalizePhoneDigits } from "@/lib/patient-schemas";
 import { can, type Role } from "@/lib/permissions";
 import { loadMockDb, resetMockDb, saveMockDb, stripPassword } from "@/mocks/db";
@@ -1928,19 +1928,61 @@ export const handlers = [
       return HttpResponse.json({ message: `Visit status is '${visit.status}'.` }, { status: 409 });
     }
     const pi = (db.patientInsurances ?? []).find(
-      (i) => i.id === Number(body.patient_insurance_id) && i.patient_id === visit.patient_id && i.is_active
+      (i) => i.id === Number(body.patient_insurance_id) && i.patient_id === visit.patient_id
     );
     const provider = pi
       ? (db.insuranceProviders ?? []).find((p) => p.id === pi.insurance_provider_id)
       : null;
-    if (!pi || !provider || !provider.is_active || provider.covers_consultation === false) {
-      return HttpResponse.json({ message: "Insurance policy does not cover consultation fees." }, { status: 422 });
+    const todayIso = getClinicTodayIso();
+    if (!pi || !pi.is_active) {
+      return HttpResponse.json({ message: "This insurance policy is inactive." }, { status: 422 });
+    }
+    if (!provider || !provider.is_active) {
+      return HttpResponse.json({ message: "The insurance provider is inactive." }, { status: 422 });
+    }
+    if (!pi.member_number.trim()) {
+      return HttpResponse.json({ message: "Member number is missing." }, { status: 422 });
+    }
+    if ((pi.verification_status ?? "unverified") !== "verified") {
+      return HttpResponse.json({ message: "This insurance policy has not been verified yet." }, { status: 422 });
+    }
+    if (pi.valid_to && todayIso > pi.valid_to) {
+      return HttpResponse.json({ message: `Policy expired on ${pi.valid_to}.` }, { status: 422 });
+    }
+    if (provider.covers_consultation === false) {
+      return HttpResponse.json({ message: `${provider.name} does not cover consultation fees.` }, { status: 422 });
     }
     visit.status = "waiting_for_doctor";
     visit.consultation_cleared_via = "insurance";
     visit.consultation_cleared_at = new Date().toISOString();
     visit.consultation_balance = 0;
     visit.consultation_invoice_status = "paid";
+    saveMockDb(db);
+    return HttpResponse.json({ data: visit });
+  }),
+
+  http.post("/api/v1/visits/:id/consultation/revert-clearance", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (user.role !== "admin" && user.role !== "receptionist") return forbidden();
+    const body = (await request.json()) as { reason?: string };
+    if (!body.reason || body.reason.trim().length < 3) {
+      return HttpResponse.json({ message: "A reason is required to revert insurance clearance." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const visit = (db.visits ?? []).find((v) => v.id === Number(params.id));
+    if (!visit) return HttpResponse.json({ message: "Visit not found." }, { status: 404 });
+    if (visit.status !== "waiting_for_doctor" || visit.consultation_cleared_via !== "insurance") {
+      return HttpResponse.json(
+        { message: `Cannot revert clearance when status is '${visit.status}'.` },
+        { status: 409 }
+      );
+    }
+    visit.status = "awaiting_consultation_fee";
+    visit.consultation_cleared_via = null;
+    visit.consultation_cleared_at = null;
+    visit.consultation_balance = visit.consultation_fee_amount ?? 50000;
+    visit.consultation_invoice_status = "issued";
     saveMockDb(db);
     return HttpResponse.json({ data: visit });
   }),
@@ -2640,37 +2682,64 @@ export const handlers = [
     return HttpResponse.json({ data: svc });
   }),
 
-  http.get("/api/v1/insurance-providers", () => {
+  http.get("/api/v1/insurance-providers", ({ request }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     if (!can(user.role, "billing.view")) return forbidden();
     const db = loadMockDb();
-    return HttpResponse.json({ data: db.insuranceProviders ?? [] });
+    const url = new URL(request.url);
+    const activeParam = url.searchParams.get("is_active");
+    let rows = (db.insuranceProviders ?? []).map((p) => ({
+      ...p,
+      service_rules_count: (db.insurerServiceRules ?? []).filter(
+        (r) => r.insurance_provider_id === p.id
+      ).length,
+    }));
+    if (activeParam !== null) {
+      const want = activeParam === "true" || activeParam === "1";
+      rows = rows.filter((p) => Boolean(p.is_active) === want);
+    }
+    return HttpResponse.json({ data: rows });
   }),
 
   http.post("/api/v1/insurance-providers", async ({ request }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     if (!can(user.role, "billing.manage_catalog")) return forbidden();
-    const body = (await request.json()) as {
-      name?: string;
-      contact?: string;
-      notes?: string | null;
-      is_active?: boolean;
-    };
-    if (!body.name?.trim()) {
-      return HttpResponse.json({ message: "Provider name is required." }, { status: 422 });
+    const body = (await request.json()) as Record<string, unknown>;
+    const name = String(body.name ?? "").trim();
+    const contact = String(body.contact ?? "").trim();
+    if (!name || !contact) {
+      return HttpResponse.json(
+        { message: "Provider name and contact phone are required." },
+        { status: 422 }
+      );
     }
     const db = loadMockDb();
     db.insuranceProviders = db.insuranceProviders ?? [];
     const nextId = Math.max(0, ...db.insuranceProviders.map((p) => p.id)) + 1;
     const created = {
       id: nextId,
-      name: body.name.trim(),
-      contact: body.contact?.trim() || "",
-      notes: body.notes?.trim() || null,
-      is_active: body.is_active ?? true,
-      covers_consultation: (body as { covers_consultation?: boolean }).covers_consultation ?? true,
+      name,
+      contact,
+      notes: typeof body.notes === "string" ? body.notes.trim() || null : null,
+      is_active: body.is_active !== undefined ? Boolean(body.is_active) : true,
+      covers_consultation:
+        body.covers_consultation !== undefined ? Boolean(body.covers_consultation) : true,
+      default_copay_percent: Number(body.default_copay_percent ?? 0),
+      covers_medicines:
+        body.covers_medicines !== undefined ? Boolean(body.covers_medicines) : true,
+      requires_signed_form:
+        body.requires_signed_form !== undefined ? Boolean(body.requires_signed_form) : true,
+      claim_submission_method: (body.claim_submission_method as "email" | "portal" | "hand_delivery" | "other" | null) ?? null,
+      claim_email: typeof body.claim_email === "string" ? body.claim_email.trim() || null : null,
+      portal_url: typeof body.portal_url === "string" ? body.portal_url.trim() || null : null,
+      payment_terms_days:
+        body.payment_terms_days !== undefined && body.payment_terms_days !== null
+          ? Number(body.payment_terms_days)
+          : null,
+      claim_notes: typeof body.claim_notes === "string" ? body.claim_notes.trim() || null : null,
+      service_rules_count: 0,
     };
     db.insuranceProviders.push(created);
     saveMockDb(db);
@@ -2690,12 +2759,162 @@ export const handlers = [
     return HttpResponse.json({ data: provider });
   }),
 
+  http.get("/api/v1/insurance-providers/:id/service-rules", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.view")) return forbidden();
+    const db = loadMockDb();
+    const pid = Number(params.id);
+    const rules = (db.insurerServiceRules ?? [])
+      .filter((r) => r.insurance_provider_id === pid)
+      .map((r) => {
+        const svc = r.service_id ? db.services.find((s) => s.id === r.service_id) : null;
+        return {
+          ...r,
+          service_code: svc?.code ?? r.service_code ?? null,
+          service_name: svc?.name ?? r.service_name ?? null,
+        };
+      });
+    return HttpResponse.json({ data: rules });
+  }),
+
+  http.post("/api/v1/insurance-providers/:id/service-rules", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.manage_catalog")) return forbidden();
+    const pid = Number(params.id);
+    const body = (await request.json()) as {
+      service_id?: number | null;
+      category?: string | null;
+      coverage?: "covered" | "excluded";
+      requires_preauth?: boolean;
+      notes?: string | null;
+    };
+    const serviceId = body.service_id ? Number(body.service_id) : null;
+    const category = body.category?.trim() || null;
+    if ((serviceId === null && category === null) || (serviceId !== null && category !== null)) {
+      return HttpResponse.json(
+        { message: "Set either a specific service or a service category, not both." },
+        { status: 422 }
+      );
+    }
+    const db = loadMockDb();
+    db.insurerServiceRules = db.insurerServiceRules ?? [];
+    const duplicate = db.insurerServiceRules.find(
+      (r) =>
+        r.insurance_provider_id === pid &&
+        (serviceId !== null
+          ? r.service_id === serviceId
+          : r.service_id === null && (r.category ?? "").toLowerCase() === (category ?? "").toLowerCase())
+    );
+    if (duplicate) {
+      return HttpResponse.json({ message: "A matching rule already exists for this provider." }, { status: 409 });
+    }
+    const svc = serviceId ? db.services.find((s) => s.id === serviceId) : null;
+    const nextId = Math.max(0, ...db.insurerServiceRules.map((r) => r.id)) + 1;
+    const created = {
+      id: nextId,
+      insurance_provider_id: pid,
+      service_id: serviceId,
+      service_code: svc?.code ?? null,
+      service_name: svc?.name ?? null,
+      category,
+      coverage: body.coverage ?? "covered",
+      requires_preauth: Boolean(body.requires_preauth),
+      notes: body.notes?.trim() || null,
+    };
+    db.insurerServiceRules.push(created);
+    saveMockDb(db);
+    return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.delete("/api/v1/insurance-providers/:id/service-rules/:ruleId", ({ params }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.manage_catalog")) return forbidden();
+    const db = loadMockDb();
+    db.insurerServiceRules = (db.insurerServiceRules ?? []).filter(
+      (r) => !(r.insurance_provider_id === Number(params.id) && r.id === Number(params.ruleId))
+    );
+    saveMockDb(db);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get("/api/v1/insurance-providers/:id/service-rules/resolve", ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.view")) return forbidden();
+    const pid = Number(params.id);
+    const serviceId = Number(new URL(request.url).searchParams.get("service_id"));
+    const db = loadMockDb();
+    const svc = db.services.find((s) => s.id === serviceId);
+    if (!svc) return HttpResponse.json({ message: "Service not found." }, { status: 422 });
+    const rules = (db.insurerServiceRules ?? []).filter((r) => r.insurance_provider_id === pid);
+    const svcRule = rules.find((r) => r.service_id === svc.id);
+    const catRule = !svcRule
+      ? rules.find(
+          (r) => r.service_id === null && (r.category ?? "").toLowerCase() === svc.category.toLowerCase()
+        )
+      : undefined;
+    const matched = svcRule ?? catRule ?? null;
+    const source = svcRule ? "service" : catRule ? "category" : "default";
+    return HttpResponse.json({
+      data: {
+        insurance_provider_id: pid,
+        service_id: svc.id,
+        service_name: svc.name,
+        service_category: svc.category,
+        coverage: matched ? matched.coverage : "covered",
+        requires_preauth: matched ? Boolean(matched.requires_preauth) : false,
+        source,
+        rule_id: matched ? matched.id : null,
+        notes: matched ? matched.notes : null,
+      },
+    });
+  }),
+
   http.get("/api/v1/patients/:id/insurances", ({ params }) => {
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     if (!can(user.role, "billing.view")) return forbidden();
     const db = loadMockDb();
-    const list = (db.patientInsurances ?? []).filter((pi) => pi.patient_id === Number(params.id));
+    const todayIso = getClinicTodayIso();
+    const list = (db.patientInsurances ?? [])
+      .filter((pi) => pi.patient_id === Number(params.id))
+      .map((pi) => {
+        const provider = (db.insuranceProviders ?? []).find(
+          (p) => p.id === pi.insurance_provider_id
+        );
+        const memberMissing = !pi.member_number.trim();
+        let eligibility: NonNullable<typeof pi.eligibility> = {
+          eligible: true,
+          reason: null,
+          message: null,
+        };
+        if (!pi.is_active) {
+          eligibility = { eligible: false, reason: "inactive_policy", message: "This insurance policy is inactive." };
+        } else if (!provider || !provider.is_active) {
+          eligibility = { eligible: false, reason: "inactive_provider", message: "The insurance provider is inactive." };
+        } else if (memberMissing) {
+          eligibility = { eligible: false, reason: "member_number_missing", message: "Member number is missing." };
+        } else if ((pi.verification_status ?? "unverified") === "rejected") {
+          eligibility = { eligible: false, reason: "rejected", message: "Insurance verification was rejected." };
+        } else if ((pi.verification_status ?? "unverified") !== "verified") {
+          eligibility = { eligible: false, reason: "unverified", message: "This insurance policy has not been verified yet." };
+        } else if (pi.valid_from && todayIso < pi.valid_from) {
+          eligibility = { eligible: false, reason: "not_yet_valid", message: `Policy is not valid until ${pi.valid_from}.` };
+        } else if (pi.valid_to && todayIso > pi.valid_to) {
+          eligibility = { eligible: false, reason: "expired", message: `Policy expired on ${pi.valid_to}.` };
+        }
+        return {
+          ...pi,
+          provider_name: provider?.name ?? pi.provider_name,
+          provider_is_active: provider?.is_active ?? false,
+          covers_consultation: provider?.covers_consultation ?? true,
+          member_number_missing: memberMissing,
+          eligibility,
+        };
+      });
     return HttpResponse.json({ data: list });
   }),
 
@@ -2703,37 +2922,159 @@ export const handlers = [
     const user = getAuthedUser();
     if (!user) return unauthenticated();
     if (!can(user.role, "billing.create_invoice")) return forbidden();
-    const body = (await request.json()) as {
-      insurance_provider_id?: number;
-      member_number?: string;
-      policy_number?: string | null;
-      coverage_notes?: string | null;
-    };
+    const body = (await request.json()) as Record<string, unknown>;
     const db = loadMockDb();
     const provider = (db.insuranceProviders ?? []).find(
       (p) => p.id === Number(body.insurance_provider_id)
     );
-    if (!provider || !body.member_number?.trim()) {
+    const memberNumber = String(body.member_number ?? "").trim();
+    if (!memberNumber) {
+      return HttpResponse.json({ message: "Member number is required." }, { status: 422 });
+    }
+    if (!provider || !provider.is_active) {
       return HttpResponse.json(
-        { message: "Select an insurance provider and enter a member number." },
+        { message: "The selected insurance provider is inactive." },
         { status: 422 }
       );
     }
     db.patientInsurances = db.patientInsurances ?? [];
+    const existing = db.patientInsurances.find(
+      (pi) =>
+        pi.patient_id === Number(params.id) &&
+        pi.insurance_provider_id === provider.id &&
+        pi.is_active
+    );
+    if (existing) {
+      return HttpResponse.json(
+        {
+          message: `This patient already has an active policy with ${provider.name}.`,
+          existing_policy_id: existing.id,
+        },
+        { status: 409 }
+      );
+    }
     const nextId = Math.max(0, ...db.patientInsurances.map((pi) => pi.id)) + 1;
     const created = {
       id: nextId,
       patient_id: Number(params.id),
       insurance_provider_id: provider.id,
       provider_name: provider.name,
-      member_number: body.member_number.trim(),
-      policy_number: body.policy_number?.trim() || null,
-      coverage_notes: body.coverage_notes?.trim() || null,
+      provider_is_active: provider.is_active,
+      covers_consultation: provider.covers_consultation ?? true,
+      member_number: memberNumber,
+      member_number_missing: false,
+      policy_number: typeof body.policy_number === "string" ? body.policy_number.trim() || null : null,
+      coverage_notes: typeof body.coverage_notes === "string" ? body.coverage_notes.trim() || null : null,
+      relationship_to_principal: (body.relationship_to_principal as "self" | "spouse" | "child" | "parent" | "other") ?? "self",
+      principal_name: typeof body.principal_name === "string" ? body.principal_name.trim() || null : null,
+      principal_member_number: typeof body.principal_member_number === "string" ? body.principal_member_number.trim() || null : null,
+      employer_name: typeof body.employer_name === "string" ? body.employer_name.trim() || null : null,
+      scheme_name: typeof body.scheme_name === "string" ? body.scheme_name.trim() || null : null,
+      valid_from: typeof body.valid_from === "string" ? body.valid_from || null : null,
+      valid_to: typeof body.valid_to === "string" ? body.valid_to || null : null,
+      copay_percent_override:
+        body.copay_percent_override !== undefined && body.copay_percent_override !== null
+          ? Number(body.copay_percent_override)
+          : null,
+      verification_status: "unverified" as const,
+      verified_by: null,
+      verified_by_name: null,
+      verified_at: null,
+      verification_note: null,
       is_active: true,
+      eligibility: {
+        eligible: false,
+        reason: "unverified" as const,
+        message: "This insurance policy has not been verified yet.",
+      },
     };
     db.patientInsurances.push(created);
     saveMockDb(db);
     return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.put("/api/v1/patients/:id/insurances/:insId", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.create_invoice")) return forbidden();
+    const db = loadMockDb();
+    const policy = (db.patientInsurances ?? []).find(
+      (pi) => pi.id === Number(params.insId) && pi.patient_id === Number(params.id)
+    );
+    if (!policy) return HttpResponse.json({ message: "Policy not found." }, { status: 404 });
+    const body = (await request.json()) as Record<string, unknown>;
+    const sensitive = [
+      "insurance_provider_id",
+      "member_number",
+      "valid_from",
+      "valid_to",
+      "relationship_to_principal",
+      "principal_name",
+      "principal_member_number",
+    ] as const;
+    const changedSensitive =
+      policy.verification_status === "verified" &&
+      sensitive.some((k) => k in body && (body[k] ?? null) !== ((policy as unknown as Record<string, unknown>)[k] ?? null));
+
+    Object.assign(policy, body);
+    if (changedSensitive) {
+      policy.verification_status = "unverified";
+      policy.verified_by = null;
+      policy.verified_by_name = null;
+      policy.verified_at = null;
+      policy.verification_note = null;
+    }
+    saveMockDb(db);
+    return HttpResponse.json({ data: policy });
+  }),
+
+  http.post("/api/v1/patients/:id/insurances/:insId/verify", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.create_invoice")) return forbidden();
+    const body = (await request.json()) as { note?: string };
+    if (!body.note || body.note.trim().length < 5) {
+      return HttpResponse.json({ message: "Verification note must be at least 5 characters." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const policy = (db.patientInsurances ?? []).find(
+      (pi) => pi.id === Number(params.insId) && pi.patient_id === Number(params.id)
+    );
+    if (!policy) return HttpResponse.json({ message: "Policy not found." }, { status: 404 });
+    if (!policy.member_number.trim()) {
+      return HttpResponse.json({ message: "Member number is required before verification." }, { status: 422 });
+    }
+    policy.verification_status = "verified";
+    policy.verified_by = user.id;
+    policy.verified_by_name = user.name;
+    policy.verified_at = new Date().toISOString();
+    policy.verification_note = body.note.trim();
+    policy.eligibility = { eligible: true, reason: null, message: null };
+    saveMockDb(db);
+    return HttpResponse.json({ data: policy });
+  }),
+
+  http.post("/api/v1/patients/:id/insurances/:insId/reject-verification", async ({ params, request }) => {
+    const user = getAuthedUser();
+    if (!user) return unauthenticated();
+    if (!can(user.role, "billing.create_invoice")) return forbidden();
+    const body = (await request.json()) as { note?: string };
+    if (!body.note || body.note.trim().length < 3) {
+      return HttpResponse.json({ message: "A note is required when rejecting verification." }, { status: 422 });
+    }
+    const db = loadMockDb();
+    const policy = (db.patientInsurances ?? []).find(
+      (pi) => pi.id === Number(params.insId) && pi.patient_id === Number(params.id)
+    );
+    if (!policy) return HttpResponse.json({ message: "Policy not found." }, { status: 404 });
+    policy.verification_status = "rejected";
+    policy.verified_by = user.id;
+    policy.verified_by_name = user.name;
+    policy.verified_at = new Date().toISOString();
+    policy.verification_note = body.note.trim();
+    policy.eligibility = { eligible: false, reason: "rejected", message: "Insurance verification was rejected." };
+    saveMockDb(db);
+    return HttpResponse.json({ data: policy });
   }),
 
   http.get("/api/v1/invoices", ({ request }) => {

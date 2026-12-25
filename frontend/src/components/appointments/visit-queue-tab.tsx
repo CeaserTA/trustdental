@@ -24,6 +24,7 @@ import {
   billingApi,
   clinicalApi,
   patientsApi,
+  type PatientInsurance,
   type VisitNeedingReviewItem,
   type VisitStatus,
   type VisitSummary,
@@ -31,7 +32,10 @@ import {
 import { useAuth } from "@/context/auth-context";
 import { getPlainErrorMessage } from "@/lib/api-errors";
 import { formatClinicDayLabel, formatDateTime, formatTime, formatUGX, getClinicTodayIso } from "@/lib/formatters";
+import { insuranceKeys } from "@/lib/insurance-keys";
 import { formatWaitingDuration, VISIT_STATUS_LABELS, visitStatusVariant } from "@/lib/visit-utils";
+import { InsuranceSummaryBadge } from "@/components/billing/insurance-badge";
+import { VerifyInsuranceModal } from "@/components/billing/patient-insurance-modals";
 import { RecordPaymentModal } from "@/components/billing/record-payment-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -138,8 +142,11 @@ export function VisitQueueTab() {
   // Insurance clearance dialog state
   const [insuringVisit, setInsuringVisit] = React.useState<VisitSummary | null>(null);
   const [selectedInsuranceId, setSelectedInsuranceId] = React.useState("");
+  const [verifyingPolicyInQueue, setVerifyingPolicyInQueue] = React.useState<PatientInsurance | null>(null);
+  const [revertingVisit, setRevertingVisit] = React.useState<VisitSummary | null>(null);
+  const [revertReason, setRevertReason] = React.useState("");
   const patientInsurancesQuery = useQuery({
-    queryKey: ["patients", insuringVisit?.patient_id, "insurances"],
+    queryKey: insuranceKeys.patientPolicies(insuringVisit?.patient_id ?? 0),
     queryFn: () => billingApi.listPatientInsurances(insuringVisit!.patient_id),
     enabled: Boolean(insuringVisit),
   });
@@ -271,6 +278,28 @@ export function VisitQueueTab() {
       toast({
         variant: "error",
         title: "Could not clear via insurance",
+        description: getPlainErrorMessage(err),
+      });
+    },
+  });
+
+  const revertClearanceMutation = useMutation({
+    mutationFn: ({ visitId, reason }: { visitId: number; reason: string }) =>
+      clinicalApi.revertConsultationClearance(visitId, reason),
+    onSuccess: (res) => {
+      invalidateQueue();
+      toast({
+        variant: "info",
+        title: "Insurance clearance reverted",
+        description: `${res.data.patient_name ?? "Patient"} returned to Awaiting fee.`,
+      });
+      setRevertingVisit(null);
+      setRevertReason("");
+    },
+    onError: (err) => {
+      toast({
+        variant: "error",
+        title: "Could not revert clearance",
         description: getPlainErrorMessage(err),
       });
     },
@@ -417,15 +446,27 @@ export function VisitQueueTab() {
   const clinicStatusMessage = meta?.clinic_status_message;
   const displayDate = meta?.date ?? getClinicTodayIso();
 
-  const qualifyingInsurances = React.useMemo(() => {
-    const all = patientInsurancesQuery.data?.data ?? [];
-    return all.filter(
-      (ins) =>
-        ins.is_active &&
+  const allPatientInsurances = patientInsurancesQuery.data?.data ?? [];
+
+  const isPolicyQualifyingForConsultation = React.useCallback((ins: PatientInsurance) => {
+    const eligible = ins.eligibility
+      ? ins.eligibility.eligible
+      : ins.is_active &&
         ins.provider_is_active !== false &&
-        ins.covers_consultation !== false
-    );
-  }, [patientInsurancesQuery.data]);
+        ins.verification_status === "verified" &&
+        ins.member_number.trim() !== "";
+    return eligible && ins.covers_consultation !== false;
+  }, []);
+
+  const qualifyingInsurances = React.useMemo(
+    () => allPatientInsurances.filter(isPolicyQualifyingForConsultation),
+    [allPatientInsurances, isPolicyQualifyingForConsultation]
+  );
+
+  const ineligibleInsurances = React.useMemo(
+    () => allPatientInsurances.filter((ins) => !isPolicyQualifyingForConsultation(ins)),
+    [allPatientInsurances, isPolicyQualifyingForConsultation]
+  );
 
   React.useEffect(() => {
     if (insuringVisit && qualifyingInsurances.length > 0 && !selectedInsuranceId) {
@@ -611,6 +652,12 @@ export function VisitQueueTab() {
                           <span className="font-caption text-caption tabular-nums text-text-secondary">
                             {visit.patient_number}
                           </span>
+                        ) : null}
+                        {visit.insurance_summary ? (
+                          <InsuranceSummaryBadge
+                            summary={visit.insurance_summary}
+                            className="mt-xs w-fit"
+                          />
                         ) : null}
                       </div>
                     </td>
@@ -828,6 +875,20 @@ export function VisitQueueTab() {
 
                         {canReceptionManageWaiting ? (
                           <>
+                            {visit.consultation_cleared_via === "insurance" ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setRevertReason("");
+                                  setRevertingVisit(visit);
+                                }}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Revert clearance</span>
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               variant="secondary"
@@ -1219,38 +1280,95 @@ export function VisitQueueTab() {
             <p className="font-body text-body-md text-text-secondary">
               Loading patient insurance records...
             </p>
-          ) : qualifyingInsurances.length === 0 ? (
+          ) : (
             <div className="flex flex-col gap-md">
-              <div
-                role="alert"
-                className="rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text"
-              >
-                No active insurance policy on file covers consultation fees for this patient.
-              </div>
-              {insuringVisit ? (
-                <Link
-                  to={`/patients/${insuringVisit.patient_id}?tab=billing`}
-                  className="font-label text-label-sm text-primary hover:underline"
-                >
-                  Open patient Billing tab to add insurance
-                </Link>
+              {qualifyingInsurances.length === 0 ? (
+                <div className="flex flex-col gap-sm">
+                  <div
+                    role="alert"
+                    className="rounded border border-status-pending-border bg-status-pending-bg px-md py-sm font-body text-body-md text-status-pending-text"
+                  >
+                    No verified, eligible insurance policy on file covers consultation fees for this patient.
+                  </div>
+                  {insuringVisit ? (
+                    <Link
+                      to={`/patients/${insuringVisit.patient_id}?tab=billing`}
+                      className="font-label text-label-sm text-primary hover:underline"
+                    >
+                      Open patient Billing tab to add or manage insurance
+                    </Link>
+                  ) : null}
+                </div>
+              ) : (
+                <FormField label="Select eligible insurance policy" htmlFor="qi-ins" required>
+                  <Select value={selectedInsuranceId} onValueChange={setSelectedInsuranceId}>
+                    <SelectTrigger id="qi-ins">
+                      <SelectValue placeholder="Choose insurance policy" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {qualifyingInsurances.map((ins) => (
+                        <SelectItem key={ins.id} value={String(ins.id)}>
+                          {ins.provider_name} · Member #{ins.member_number}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              )}
+
+              {ineligibleInsurances.length > 0 ? (
+                <div className="flex flex-col gap-xs rounded border border-border bg-surface-subtle/50 p-md">
+                  <span className="font-label text-label-sm text-text-secondary">
+                    Ineligible policies on file
+                  </span>
+                  <div className="divide-y divide-border">
+                    {ineligibleInsurances.map((ins) => {
+                      const reasonText =
+                        ins.eligibility && !ins.eligibility.eligible
+                          ? ins.eligibility.message ?? ins.eligibility.reason
+                          : ins.covers_consultation === false
+                            ? `${ins.provider_name} does not cover consultation fees.`
+                            : "Not eligible";
+                      const canQuickVerify =
+                        canManageQueue &&
+                        ins.is_active &&
+                        ins.provider_is_active !== false &&
+                        ins.covers_consultation !== false &&
+                        !ins.member_number_missing &&
+                        ins.member_number.trim() !== "" &&
+                        (ins.verification_status ?? "unverified") !== "verified";
+
+                      return (
+                        <div
+                          key={ins.id}
+                          className="flex flex-wrap items-center justify-between gap-sm py-xs first:pt-0 last:pb-0"
+                        >
+                          <div className="flex flex-col">
+                            <span className="font-body text-body-medium text-text-primary">
+                              {ins.provider_name}
+                              {ins.member_number.trim() ? ` · #${ins.member_number}` : ""}
+                            </span>
+                            <span className="font-caption text-caption text-status-pending-text">
+                              {reasonText}
+                            </span>
+                          </div>
+                          {canQuickVerify ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setVerifyingPolicyInQueue(ins)}
+                            >
+                              <span>Verify now</span>
+                            </Button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               ) : null}
             </div>
-          ) : (
-            <FormField label="Select active insurance policy" htmlFor="qi-ins" required>
-              <Select value={selectedInsuranceId} onValueChange={setSelectedInsuranceId}>
-                <SelectTrigger id="qi-ins">
-                  <SelectValue placeholder="Choose insurance policy" />
-                </SelectTrigger>
-                <SelectContent>
-                  {qualifyingInsurances.map((ins) => (
-                    <SelectItem key={ins.id} value={String(ins.id)}>
-                      {ins.provider_name} · Member #{ins.member_number}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
           )}
 
           <ModalFooter>
@@ -1274,6 +1392,65 @@ export function VisitQueueTab() {
               }
             >
               {insuranceClearMutation.isPending ? "Clearing..." : "Confirm insurance coverage"}
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      {/* Inline Verify Now Modal from Queue Clearance Dialog */}
+      <VerifyInsuranceModal
+        open={Boolean(verifyingPolicyInQueue)}
+        onOpenChange={(open) => !open && setVerifyingPolicyInQueue(null)}
+        mode="verify"
+        patientId={insuringVisit?.patient_id ?? 0}
+        policy={verifyingPolicyInQueue}
+        onCompleted={(updated) => {
+          if (updated.eligibility?.eligible && updated.covers_consultation !== false) {
+            setSelectedInsuranceId(String(updated.id));
+          }
+        }}
+      />
+
+      {/* Revert Insurance Clearance Modal */}
+      <Modal
+        open={Boolean(revertingVisit)}
+        onOpenChange={(open) => {
+          if (!open) setRevertingVisit(null);
+        }}
+      >
+        <ModalContent
+          title="Revert insurance clearance"
+          description={
+            revertingVisit
+              ? `Set ${revertingVisit.patient_name ?? "this patient"}'s consultation invoice back to unpaid and return the visit to Awaiting fee.`
+              : undefined
+          }
+        >
+          <FormField label="Reason for reverting clearance" htmlFor="revert-clr-reason" required>
+            <Textarea
+              id="revert-clr-reason"
+              value={revertReason}
+              onChange={(e) => setRevertReason(e.target.value)}
+              placeholder="e.g. Cleared under wrong insurer — patient paying cash"
+            />
+          </FormField>
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={() => setRevertingVisit(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={revertReason.trim().length < 3 || revertClearanceMutation.isPending}
+              onClick={() =>
+                revertingVisit &&
+                revertClearanceMutation.mutate({
+                  visitId: revertingVisit.id,
+                  reason: revertReason.trim(),
+                })
+              }
+            >
+              {revertClearanceMutation.isPending ? "Reverting..." : "Revert clearance"}
             </Button>
           </ModalFooter>
         </ModalContent>

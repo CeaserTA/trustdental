@@ -266,6 +266,10 @@ class ConsultationGateTest extends TestCase
             'patient_id' => $this->patient->id,
             'insurance_provider_id' => $coveringProvider->id,
             'member_number' => 'UAP-ACTIVE',
+            'verification_status' => PatientInsurance::VERIFICATION_VERIFIED,
+            'verified_by' => $this->reception->id,
+            'verified_at' => now(),
+            'verification_note' => 'Verified active card on portal',
             'is_active' => true,
         ]);
 
@@ -662,6 +666,10 @@ class ConsultationGateTest extends TestCase
             'patient_id' => $this->patient->id,
             'insurance_provider_id' => $provider->id,
             'member_number' => 'UAP-777',
+            'verification_status' => PatientInsurance::VERIFICATION_VERIFIED,
+            'verified_by' => $this->reception->id,
+            'verified_at' => now(),
+            'verification_note' => 'Confirmed active UAP cover',
             'is_active' => true,
         ]);
 
